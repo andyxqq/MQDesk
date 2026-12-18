@@ -939,6 +939,9 @@ output {
   select::picker(select) {
     appearance: base-select;
   }
+  .address select {
+    align-items: center;
+  }
   select::picker-icon {
     color: var(--mute);
   }
