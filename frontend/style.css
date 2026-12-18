@@ -544,17 +544,20 @@ em {
   background: #fbfcff;
 }
 .detail {
+  display: flex;
+  flex-direction: column;
   margin: 0 44px 14px 204px;
   padding: 10px 12px;
   background: #f0f4fa;
   border-radius: 10px;
 }
 .detail-actions {
+  order: 1;
   display: flex;
   flex-wrap: wrap;
   justify-content: flex-end;
   gap: 4px;
-  margin-bottom: 6px;
+  margin-top: 6px;
 }
 .detail-actions button {
   gap: 4px;
