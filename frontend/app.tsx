@@ -1,4 +1,11 @@
-import { useState, useRef, useEffect, useMemo, type ReactNode } from "react";
+import {
+  Fragment,
+  useState,
+  useRef,
+  useEffect,
+  useMemo,
+  type ReactNode,
+} from "react";
 import { createRoot } from "react-dom/client";
 import {
   Plus,
@@ -103,6 +110,7 @@ function connection(
 ) {
   return {
     id: crypto.randomUUID(),
+    group: "",
     real: false,
     mqttState: "offline" as MQTTState,
     username: "",
@@ -133,6 +141,7 @@ type Connection = ReturnType<typeof connection>;
 
 function profileSettings({
   id,
+  group,
   name,
   host,
   port,
@@ -148,6 +157,7 @@ function profileSettings({
 }: Connection) {
   return {
     id,
+    group,
     name,
     host,
     port,
@@ -187,7 +197,21 @@ const initial = [
   ),
   connection("本地调试", "127.0.0.1", true, seed.slice(4, 10)),
   connection("EMQX 公共测试", "broker.emqx.io"),
-];
+].map((profile) => ({ ...profile, group: "调试环境" }));
+const groupsKey = "mqdesk.groups";
+function storedGroups(): string[] {
+  try {
+    const names = JSON.parse(localStorage.getItem(groupsKey) ?? "[]");
+    return Array.isArray(names)
+      ? names.filter((name) => typeof name === "string" && name.trim())
+      : [];
+  } catch {
+    return [];
+  }
+}
+function supported(profile: Connection) {
+  return profile.protocol === "mqtt" && profile.version === "3.1.1";
+}
 function Icon({
   title,
   children,
@@ -246,7 +270,8 @@ function App() {
     [idx, select] = useState(0),
     [hidden, toggle] = useState(false),
     [drawer, open] = useState(false),
-    [fold, collapse] = useState(false),
+    [createdGroups, setCreatedGroups] = useState(storedGroups),
+    [folded, setFolded] = useState<string[]>([]),
     [filter, filterBy] = useState(""),
     [query, search] = useState(""),
     [direction, show] = useState("全部"),
@@ -272,7 +297,13 @@ function App() {
     Object.fromEntries(
       subs.filter((s) => s.enabled).map((s) => [s.topic, s.qos]),
     );
+  const groups = [
+    ...new Set([...connections.map((item) => item.group), ...createdGroups]),
+  ].filter(Boolean);
   function start(profile: Connection) {
+    if (!supported(profile)) {
+      return tell("桌面端当前仅支持 MQTT 3.1.1 / TCP，无法连接此配置");
+    }
     if (sessions.current.has(profile.id)) return;
     const id = crypto.randomUUID();
     patchProfile(profile.id, { mqttState: "connecting", online: false });
@@ -548,31 +579,76 @@ function App() {
                   <PanelLeft />
                 </Icon>
               )}
-              <Icon
-                title="新建连接"
-                onClick={() => {
-                  if (profilesReady) dialog("新建连接");
-                }}
+              <button
+                className="icon create-trigger"
+                title="新建"
+                aria-label="新建"
+                popoverTarget="create-menu"
+                disabled={!profilesReady}
               >
                 <Plus />
-              </Icon>
+              </button>
+              <div
+                id="create-menu"
+                className="create-menu"
+                popover="auto"
+              >
+                {["新建连接", "新建分组"].map((action) => (
+                  <button
+                    key={action}
+                    onClick={(event) => {
+                      event.currentTarget.parentElement!.hidePopover();
+                      dialog(action);
+                    }}
+                  >
+                    {action === "新建连接" ? <Server /> : <FolderOpen />}{" "}
+                    {action}
+                  </button>
+                ))}
+              </div>
             </header>
-            <button className="folder" onClick={() => collapse(!fold)}>
-              {fold ? <ChevronRight /> : <ChevronDown />}
-              <FolderOpen /> 调试环境
-            </button>
-            {!fold &&
-              connections.map((item, i) => (
-                <button
-                  key={item.id}
-                  className={"nav " + (idx === i ? "chosen" : "")}
-                  onClick={() => switchTo(i)}
-                >
-                  <Server />
-                  <span>{item.name}</span>
-                  <i className={item.online ? "green" : ""} />
-                </button>
-              ))}
+            {["", ...groups].map((group) => (
+              <Fragment key={group}>
+                {group && (
+                  <button
+                    className="folder"
+                    aria-expanded={!folded.includes(group)}
+                    onClick={() =>
+                      setFolded(
+                        folded.includes(group)
+                          ? folded.filter((name) => name !== group)
+                          : [...folded, group],
+                      )
+                    }
+                  >
+                    {folded.includes(group) ? (
+                      <ChevronRight />
+                    ) : (
+                      <ChevronDown />
+                    )}
+                    <FolderOpen /> <span>{group}</span>
+                  </button>
+                )}
+                {!folded.includes(group) &&
+                  connections
+                    .filter((item) => item.group === group)
+                    .map((item) => (
+                      <button
+                        key={item.id}
+                        className={
+                          "nav " +
+                          (group ? "" : "root-connection ") +
+                          (c.id === item.id ? "chosen" : "")
+                        }
+                        onClick={() => switchTo(connections.indexOf(item))}
+                      >
+                        <Server />
+                        <span>{item.name}</span>
+                        <i className={item.online ? "green" : ""} />
+                      </button>
+                    ))}
+              </Fragment>
+            ))}
           </section>
           <section className="subs">
             <header>
@@ -883,7 +959,37 @@ function App() {
         </main>
         {modal && (
           <Modal title={modal} close={close}>
-            {modal === "清空记录" ? (
+            {modal === "新建分组" ? (
+              <form
+                onSubmit={(event) => {
+                  event.preventDefault();
+                  const name = String(
+                    new FormData(event.currentTarget).get("group"),
+                  ).trim();
+                  if (!name || name === "根目录" || groups.includes(name))
+                    return tell("请输入非空且不与根目录或已有分组重名的名称");
+                  const next = [...createdGroups, name];
+                  try {
+                    localStorage.setItem(groupsKey, JSON.stringify(next));
+                  } catch {
+                    return tell("保存分组失败，请检查本地存储空间");
+                  }
+                  setCreatedGroups(next);
+                  close();
+                }}
+              >
+                <label>
+                  分组名称
+                  <input name="group" autoFocus required />
+                </label>
+                <footer>
+                  <button type="button" className="btn" onClick={close}>
+                    取消
+                  </button>
+                  <button className="primary btn">创建</button>
+                </footer>
+              </form>
+            ) : modal === "清空记录" ? (
               <>
                 <p>清空当前连接的全部消息？此操作无法撤销。</p>
                 <footer>
@@ -1034,6 +1140,7 @@ function App() {
               </form>
             ) : (
               <ConnectionForm
+                groups={groups}
                 current={modal === "连接设置" ? c : undefined}
                 saving={savingProfile}
                 save={async (v) => {
@@ -1054,8 +1161,10 @@ function App() {
                       setSavingProfile(false);
                     }
                   }
+                  setFolded((prev) => prev.filter((name) => name !== v.group));
                   if (modal === "连接设置") {
                     const {
+                      group,
                       name,
                       host,
                       port,
@@ -1073,6 +1182,7 @@ function App() {
                     const reconnect = c.real && sessions.current.has(c.id);
                     if (reconnect) stop(c);
                     patch({
+                      group,
                       name,
                       host,
                       port,
@@ -1092,11 +1202,11 @@ function App() {
                           ? Date.now() + Number(interval) * 1000
                           : c.retryAt,
                     });
-                    if (reconnect) start(v);
+                    if (reconnect && supported(v)) start(v);
                   } else {
                     setConnections((prev) => [...prev, v]);
                     switchTo(connections.length);
-                    if (v.real) start(v);
+                    if (v.real && supported(v)) start(v);
                   }
                   close();
                 }}
@@ -1112,11 +1222,13 @@ function App() {
   );
 }
 function ConnectionForm({
+  groups,
   current,
   save,
   close,
   saving,
 }: {
+  groups: string[];
   current?: Connection;
   save: (v: Connection) => void;
   close: () => void;
@@ -1136,22 +1248,37 @@ function ConnectionForm({
         save({ ...draft, interval: draft.interval || "5" });
       }}
     >
-      <label>
-        连接名称
-        <input
-          required
-          autoFocus
-          pattern=".*\S.*"
-          placeholder="开发环境"
-          value={draft.name}
-          onChange={(e) => set({ ...draft, name: e.target.value })}
-        />
-      </label>
+      <div className="address">
+        <label>
+          连接名称
+          <input
+            required
+            autoFocus
+            pattern=".*\S.*"
+            placeholder="开发环境"
+            value={draft.name}
+            onChange={(e) => set({ ...draft, name: e.target.value })}
+          />
+        </label>
+        <label>
+          分组
+          <select
+            value={draft.group}
+            onChange={(event) => set({ ...draft, group: event.target.value })}
+          >
+            <option value="">根目录</option>
+            {groups.map((group) => (
+              <option key={group} value={group}>
+                {group}
+              </option>
+            ))}
+          </select>
+        </label>
+      </div>
       <div className="address">
         <label>
           协议
           <select
-            disabled={draft.real}
             value={draft.protocol}
             onChange={(e) =>
               set({
@@ -1234,10 +1361,10 @@ function ConnectionForm({
         <label>
           MQTT 版本
           <select
-            disabled={draft.real}
             value={draft.version}
             onChange={(e) => set({ ...draft, version: e.target.value })}
           >
+            {draft.version === "3.1" && <option>3.1</option>}
             <option>3.1.1</option>
             <option>5.0</option>
           </select>
@@ -1289,7 +1416,9 @@ function ConnectionForm({
       </div>
       <p>
         {draft.real
-          ? "当前支持 MQTT 3.1.1 / TCP。"
+          ? supported(draft)
+            ? "当前支持 MQTT 3.1.1 / TCP。"
+            : "桌面端仅支持 MQTT 3.1.1 / TCP。此配置仅保存，不会连接。"
           : "仅在本地模拟连接，不会访问此地址。刷新后恢复样例。"}
       </p>
       <footer>
@@ -1302,7 +1431,9 @@ function ConnectionForm({
             : current
               ? "保存"
               : draft.real
-                ? "连接"
+                ? supported(draft)
+                  ? "连接"
+                  : "仅保存"
                 : "模拟连接"}
         </button>
       </footer>

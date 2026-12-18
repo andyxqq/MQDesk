@@ -109,8 +109,18 @@ async function verifyMQTT(page, host, port, broker) {
   const subscriber = `A-${randomUUID().slice(0, 12)}`;
   const publisher = `B-${randomUUID().slice(0, 12)}`;
   async function connect(id) {
+    await button(page, "新建").click();
     await button(page, "新建连接").click();
     const form = page.getByRole("dialog");
+    if (id === subscriber) {
+      await form.getByLabel("分组").selectOption("调试环境");
+      await form.getByLabel("协议").selectOption("mqtts");
+      assert.equal(await form.getByLabel("端口").inputValue(), "8883");
+      await form.getByLabel("协议").selectOption("mqtt");
+      await form.getByLabel("MQTT 版本").selectOption("5.0");
+      await button(page, "仅保存").waitFor();
+      await form.getByLabel("MQTT 版本").selectOption("3.1.1");
+    }
     await form.getByLabel("连接名称").fill(id);
     await form.getByLabel("主机地址").fill(host);
     await form.getByLabel("端口").fill(String(port));
@@ -184,6 +194,7 @@ async function verifyRestoredProfile(
   assert.equal(await total(page), "0");
   await button(page, "连接设置").click();
   const form = page.getByRole("dialog");
+  assert.equal(await form.getByLabel("分组").inputValue(), "调试环境");
   assert.equal(await form.getByLabel("主机地址").inputValue(), "127.0.0.1");
   assert.equal(await form.getByLabel("端口").inputValue(), String(port));
   assert.equal(await form.getByLabel("Client ID").inputValue(), subscriber);

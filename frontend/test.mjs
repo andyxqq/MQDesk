@@ -23,7 +23,20 @@ try {
       .evaluate((el) => el.classList.contains("expanded")),
   );
   await page.screenshot({ path: "../MQDesk.png" });
+  await btn("新建").click();
+  await btn("新建分组").click();
+  await page.getByLabel("分组名称").fill("测试分组");
+  await btn("创建").click();
+  await page.reload();
+  const folder = btn("测试分组");
+  await folder.hover();
+  assert.equal((await folder.boundingBox()).width, (await page.locator('.nav').first().boundingBox()).width);
+  await folder.click();
+  await btn("新建").click();
   await btn("新建连接").click();
+  const group = page.getByRole("combobox", { name: "分组" });
+  assert.equal(await group.inputValue(), "");
+  await group.selectOption("测试分组");
   await page.screenshot({ path: "../MQDesk-connection.png" });
   await page.getByPlaceholder("开发环境").fill("测试设备");
   await page.getByPlaceholder("localhost").fill("localhost");
@@ -49,13 +62,19 @@ try {
   await btn("断开").click();
   await page.waitForTimeout(1100);
   await btn("连接").click();
+  await btn("测试设备").waitFor();
+  await folder.click();
+  assert.equal(await btn("测试设备").count(), 0);
   await btn("连接设置").click();
+  assert.equal(await group.inputValue(), "测试分组");
+  await group.selectOption("");
   assert.equal(await keep.inputValue(), "30");
   assert.equal(await period.inputValue(), "1");
   assert(!(await page.getByLabel("Clean Start").isChecked()));
   await auto.uncheck();
   assert(await period.isDisabled());
   await btn("保存").click();
+  await page.locator('.root-connection', { hasText: '测试设备' }).waitFor();
   await btn("模拟掉线").click();
   await page.waitForTimeout(1100);
   await btn("连接").click();
@@ -75,7 +94,7 @@ try {
   await btn("恢复跟随").click();
   await btn("历史").click();
   await page.locator(".history button").first().click();
-  await page.locator(".nav").first().click();
+  await btn("工厂网关").click();
   await btn("格式化").click();
   await page.locator(".cm-content").press("Control+Enter");
   assert.equal(await page.locator("article").count(), 25);
@@ -113,7 +132,7 @@ try {
   await page.keyboard.press("Escape");
   await btn("收起导航").click();
   await btn("打开导航").click();
-  await btn("新建连接").waitFor();
+  await btn("新建").waitFor();
   assert.deepEqual(errors, []);
   console.log("Prototype smoke tests passed");
 } finally {

@@ -11,6 +11,7 @@ import (
 
 type Settings struct {
 	ID            string `json:"id"`
+	Group         string `json:"group"`
 	Name          string `json:"name"`
 	Host          string `json:"host"`
 	Port          string `json:"port"`

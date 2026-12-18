@@ -194,7 +194,17 @@ aside header small {
   padding: 1px 6px;
   border-radius: 6px;
 }
+.create-trigger {
+  anchor-name: --create;
+}
+#create-menu {
+  position-anchor: --create;
+  top: calc(anchor(bottom) + 4px);
+  right: anchor(right);
+}
 .folder {
+  width: 100%;
+  justify-content: flex-start;
   font-size: 13px;
   height: 32px;
   padding: 0 7px;
@@ -210,6 +220,10 @@ aside header small {
   font-weight: 550;
   border-radius: 10px;
 }
+.root-connection {
+  padding-left: 7px;
+}
+.folder span,
 .nav span,
 .subscription span {
   flex: 1;
@@ -727,6 +741,9 @@ aside footer {
 .address label:nth-child(2) {
   flex: 2;
 }
+.address:first-child label:first-child {
+  flex: 3;
+}
 .colors input {
   appearance: none;
   width: 21px;
@@ -884,4 +901,21 @@ output {
   .editor .cm-scroller {
     font-size: 12px;
   }
+}
+.create-menu {
+  inset: auto;
+  position: fixed;
+  margin: 0;
+  min-width: 155px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  padding: 4px;
+  background: #fff;
+  color: #334055;
+  box-shadow: 0 8px 24px #14255224;
+}
+.create-menu button {
+  width: 100%;
+  justify-content: flex-start;
+  padding: 7px 9px;
 }
