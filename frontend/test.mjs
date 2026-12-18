@@ -1,6 +1,6 @@
 import { chromium } from "playwright-core";
 import assert from "node:assert/strict";
-const browser = await chromium.launch({ channel: "msedge" });
+const browser = await chromium.launch({ channel: process.platform === 'darwin' ? 'chrome' : 'msedge' });
 try {
   const page = await browser.newPage({
     viewport: { width: 1320, height: 870 },
@@ -151,7 +151,7 @@ try {
       getComputedStyle(el).textOverflow === 'ellipsis'));
   }
   await page.keyboard.press('Escape');
-  await editor.press("Control+a");
+  await editor.press("ControlOrMeta+a");
   await page.keyboard.insertText("{bad");
   await editor.press("Control+Enter");
   await page.getByText("JSON 格式有误，请检查后发送").waitFor();
@@ -168,7 +168,7 @@ try {
   const first = { data: ['a"}b', { id: 1 }] };
   const raw = `11${JSON.stringify(first)}22[2]FF`;
   const pretty = `11${JSON.stringify(first, null, 2)}22[\n  2\n]FF`;
-  await editor.press('Control+a');
+  await editor.press('ControlOrMeta+a');
   await page.keyboard.insertText(raw);
   await btn('格式化').click();
   await page.getByText('JSON 格式有误，已格式化 2 个 JSON 片段').waitFor();
@@ -176,7 +176,7 @@ try {
   await editor.press('Control+Enter');
   await page.getByText('JSON 格式有误，请检查后发送').waitFor();
   await page.getByLabel('消息格式').selectOption('Text');
-  await editor.press('Control+a');
+  await editor.press('ControlOrMeta+a');
   await page.keyboard.insertText(raw);
   await editor.press('Control+Enter');
   const row = page.locator('article').last();
@@ -221,6 +221,35 @@ try {
   await page.reload();
   await page.locator('aside button[title="设置"]').click();
   assert.equal(await tolerant.isChecked(), false);
+  const menuAction = async (row, name) => {
+    await row.click({ button: 'right' });
+    await page.getByRole('menuitem', { name, exact: true }).click();
+  };
+  const source = page.locator('.nav').first();
+  await menuAction(source, '编辑');
+  const client = page.getByLabel('Client ID');
+  const original = await client.inputValue();
+  await btn('取消').click();
+  await menuAction(source, '复制配置');
+  const clone = page.locator('.nav').filter({ hasText: '副本' });
+  await menuAction(clone, '编辑');
+  assert.notEqual(await client.inputValue(), original);
+  await btn('取消').click();
+  await menuAction(clone, '删除');
+  await btn('确认删除').click();
+  await clone.waitFor({ state: 'detached' });
+  await menuAction(btn('调试环境'), '新建子分组');
+  await page.getByLabel('分组名称').fill('子组');
+  await btn('创建').click();
+  await menuAction(btn('调试环境'), '重命名');
+  await page.getByLabel('分组名称').fill('新环境');
+  await btn('保存').click();
+  await page.getByTitle('新环境/子组').waitFor();
+  await btn('新环境').click();
+  assert.equal(await btn('子组').count(), 0);
+  await menuAction(btn('新环境'), '删除分组');
+  await btn('确认删除').click();
+  await page.locator('.root-connection').first().waitFor();
   assert.deepEqual(errors, []);
   console.log("Prototype smoke tests passed");
 } finally {

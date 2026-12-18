@@ -34,6 +34,10 @@ export function loadProfiles<T>() {
   return desktop!.call("Desktop.Profiles") as Promise<T[]>;
 }
 
+export function moveProfiles(groups: Record<string, string>) {
+  return desktop!.call("Desktop.MoveProfiles", groups);
+}
+
 export function saveProfile(settings: object, password: string) {
   return desktop!.call("Desktop.SaveProfile", settings, password);
 }

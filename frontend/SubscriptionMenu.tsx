@@ -1,27 +1,24 @@
 import { useLayoutEffect, useRef } from "react";
 import { Pause, Play, SquarePen, Trash2 } from "lucide-react";
 
-export type SubscriptionMenuTarget = {
-  topic: string;
+export type MenuTarget = {
   anchor: HTMLElement;
   x: number;
   y: number;
 };
 
-export function SubscriptionMenu({
+export type SubscriptionMenuTarget = MenuTarget & { topic: string };
+
+export function ContextMenu({
   target,
-  enabled,
+  label,
   dismiss,
-  edit,
-  toggle,
-  remove,
+  items,
 }: {
-  target: SubscriptionMenuTarget;
-  enabled: boolean;
+  target: MenuTarget;
+  label: string;
   dismiss: () => void;
-  edit: () => void;
-  toggle: () => void;
-  remove: () => void;
+  items: [React.ReactNode, string, () => void, boolean?][];
 }) {
   const ref = useRef<HTMLDivElement>(null);
   useLayoutEffect(() => {
@@ -32,6 +29,17 @@ export function SubscriptionMenu({
     menu.style.left = `${Math.max(8, left)}px`;
     menu.style.top = `${Math.max(8, top)}px`;
     menu.querySelector("button")?.focus();
+    const outside = (event: Event) => {
+      if (!menu.contains(event.target as Node)) dismiss();
+    };
+    document.addEventListener("pointerdown", outside, true);
+    document.addEventListener("focusin", outside, true);
+    window.addEventListener("blur", dismiss);
+    return () => {
+      document.removeEventListener("pointerdown", outside, true);
+      document.removeEventListener("focusin", outside, true);
+      window.removeEventListener("blur", dismiss);
+    };
   }, [target]);
 
   function perform(action: () => void) {
@@ -43,13 +51,10 @@ export function SubscriptionMenu({
   return (
     <div
       className="subscription-menu"
-      popover="auto"
+      popover="manual"
       role="menu"
-      aria-label={`订阅操作 ${target.topic}`}
+      aria-label={label}
       ref={ref}
-      onToggle={(event) => {
-        if (event.newState === "closed") dismiss();
-      }}
       onKeyDown={(event) => {
         if (event.key === "Escape") {
           event.preventDefault();
@@ -76,20 +81,50 @@ export function SubscriptionMenu({
         items[next].focus();
       }}
     >
-      <button role="menuitem" tabIndex={-1} onClick={() => perform(edit)}>
-        <SquarePen /> 编辑订阅
-      </button>
-      <button role="menuitem" tabIndex={-1} onClick={() => perform(toggle)}>
-        {enabled ? <Pause /> : <Play />} {enabled ? "禁用订阅" : "启用订阅"}
-      </button>
-      <button
-        role="menuitem"
-        className="red"
-        tabIndex={-1}
-        onClick={() => perform(remove)}
-      >
-        <Trash2 /> 取消订阅
-      </button>
+      {items.map(([icon, text, action, danger]) => (
+        <button
+          key={text}
+          role="menuitem"
+          className={danger ? "red" : undefined}
+          tabIndex={-1}
+          onClick={() => perform(action)}
+        >
+          {icon} {text}
+        </button>
+      ))}
     </div>
+  );
+}
+
+export function SubscriptionMenu({
+  target,
+  enabled,
+  dismiss,
+  edit,
+  toggle,
+  remove,
+}: {
+  target: SubscriptionMenuTarget;
+  enabled: boolean;
+  dismiss: () => void;
+  edit: () => void;
+  toggle: () => void;
+  remove: () => void;
+}) {
+  return (
+    <ContextMenu
+      target={target}
+      label={`订阅操作 ${target.topic}`}
+      dismiss={dismiss}
+      items={[
+        [<SquarePen />, "编辑订阅", edit],
+        [
+          enabled ? <Pause /> : <Play />,
+          enabled ? "禁用订阅" : "启用订阅",
+          toggle,
+        ],
+        [<Trash2 />, "取消订阅", remove, true],
+      ]}
+    />
   );
 }

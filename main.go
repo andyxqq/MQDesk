@@ -26,6 +26,10 @@ type Desktop struct {
 	store *storage.Store
 }
 
+func (d Desktop) MoveProfiles(groups map[string]string) error {
+	return d.store.MoveProfiles(groups)
+}
+
 func (d Desktop) Profiles() ([]storage.Profile, error) {
 	return d.store.Profiles()
 }

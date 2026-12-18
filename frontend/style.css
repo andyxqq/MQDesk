@@ -254,6 +254,13 @@ aside header small {
   top: calc(anchor(bottom) + 4px);
   right: anchor(right);
 }
+.folder,
+.nav,
+.subscription,
+.subscription-menu {
+  -webkit-user-select: none;
+  user-select: none;
+}
 .folder {
   width: 100%;
   justify-content: flex-start;
@@ -1057,12 +1064,17 @@ output {
     margin-inline-start: auto;
   }
 }
+.create-menu {
+  min-width: 155px;
+}
+.subscription-menu {
+  width: max-content;
+}
 .create-menu,
 .subscription-menu {
   inset: auto;
   position: fixed;
   margin: 0;
-  min-width: 155px;
   border: 1px solid var(--line);
   border-radius: 10px;
   padding: 4px;

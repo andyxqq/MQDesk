@@ -98,6 +98,20 @@ func (s *Store) Profiles() ([]Profile, error) {
 	return profiles, rows.Err()
 }
 
+func (s *Store) MoveProfiles(groups map[string]string) error {
+	tx, err := s.db.Begin()
+	if err != nil {
+		return err
+	}
+	defer tx.Rollback()
+	for id, group := range groups {
+		if _, err := tx.Exec(`UPDATE profiles SET settings = json_set(settings, '$.group', ?) WHERE id = ?`, group, id); err != nil {
+			return err
+		}
+	}
+	return tx.Commit()
+}
+
 func (s *Store) SaveProfile(settings Settings, password string) error {
 	data, err := json.Marshal(settings)
 	if err != nil {

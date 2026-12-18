@@ -21,6 +21,10 @@ import {
   Search,
   Pause,
   Play,
+  Copy,
+  Link,
+  SquarePen,
+  FolderPlus,
   Trash2,
   Send,
   Braces,
@@ -38,6 +42,8 @@ import { MessageList } from "./MessageList";
 import { formatPayload } from "./formatPayload";
 import { TitleBar } from "./TitleBar";
 import {
+  ContextMenu,
+  type MenuTarget,
   SubscriptionMenu,
   type SubscriptionMenuTarget,
 } from "./SubscriptionMenu";
@@ -52,6 +58,7 @@ import {
   persistSubscriptions,
   publishMQTT,
   savePreferences,
+  moveProfiles,
   saveProfile,
   setMQTTSubscriptions,
   signalReady,
@@ -198,6 +205,7 @@ function profileSettings({
 type SavedProfile = ReturnType<typeof profileSettings> &
   Pick<Connection, "password" | "subscriptions">;
 const historyEnd = Date.now();
+const demoGroupKey = "mqdesk.demoGroup";
 const initial = [
   connection(
     "工厂网关",
@@ -221,7 +229,7 @@ const initial = [
   connection("EMQX 公共测试", "broker.emqx.io"),
 ].map((profile, index) => ({
   ...profile,
-  group: "调试环境",
+  group: localStorage.getItem(demoGroupKey) ?? "调试环境",
   id: `demo-${index}`,
 }));
 const groupsKey = "mqdesk.groups";
@@ -313,6 +321,7 @@ function App() {
     [selectedId, select] = useState(""),
     [hidden, toggle] = useState(false),
     [drawer, open] = useState(false),
+    [groupTarget, setGroupTarget] = useState(""),
     [createdGroups, setCreatedGroups] = useState(storedGroups),
     [folded, setFolded] = useState<string[]>([]),
     [filter, filterBy] = useState(""),
@@ -334,6 +343,9 @@ function App() {
     [preferences, setPreferences] = useState(
       isDesktop ? defaultPreferences : browserPreferences,
     ),
+    [navMenu, setNavMenu] = useState<
+      (MenuTarget & ({ id: string } | { group: string })) | null
+    >(null),
     [subscriptionMenu, setSubscriptionMenu] =
       useState<SubscriptionMenuTarget | null>(null),
     [auto, simulate] = useState(false);
@@ -354,9 +366,79 @@ function App() {
     Object.fromEntries(
       subs.filter((s) => s.enabled).map((s) => [s.topic, s.qos]),
     );
-  const groups = [
-    ...new Set([...connections.map((item) => item.group), ...createdGroups]),
-  ].filter(Boolean);
+  const paths = new Set<string>();
+  for (const path of [
+    ...connections.map((item) => item.group),
+    ...createdGroups,
+  ]) {
+    let prefix = "";
+    for (const part of path.split("/")) {
+      prefix = prefix ? `${prefix}/${part}` : part;
+      if (prefix) paths.add(prefix);
+    }
+  }
+  // Sort by path segments so siblings like A-1 never split A from A/B.
+  const groups = [...paths]
+    .map((path) => path.replaceAll("/", "\0"))
+    .sort()
+    .map((path) => path.replaceAll("\0", "/"));
+  async function changeGroup(name: string) {
+    if (profileWrite.current) return;
+    const deleting = modal === "删除分组";
+    const creating = modal === "新建分组" || modal === "新建子分组";
+    const parent = creating
+      ? groupTarget
+      : groupTarget.split("/").slice(0, -1).join("/");
+    const dest = deleting ? parent : [parent, name].filter(Boolean).join("/");
+    if (
+      !deleting &&
+      (!name || name.includes("/") || name === "根目录" || paths.has(dest))
+    )
+      return tell("名称不能为空、包含 /、使用根目录或与同级分组重名");
+    const affected = (path: string) =>
+      !creating && (path === groupTarget || path.startsWith(groupTarget + "/"));
+    const move = (path: string) =>
+      !affected(path)
+        ? path
+        : deleting
+          ? parent
+          : dest + path.slice(groupTarget.length);
+    const next = deleting
+      ? groups.filter((path) => !affected(path))
+      : creating
+        ? [...groups, dest]
+        : groups.map(move);
+    const changes = Object.fromEntries(
+      connections
+        .filter((item) => item.real && affected(item.group))
+        .map((item) => [item.id, move(item.group)]),
+    );
+    profileWrite.current = true;
+    setSavingProfile(true);
+    const oldDemo = localStorage.getItem(demoGroupKey) ?? "调试环境";
+    try {
+      localStorage.setItem(groupsKey, JSON.stringify(next));
+      if (affected(oldDemo)) localStorage.setItem(demoGroupKey, move(oldDemo));
+      if (Object.keys(changes).length) await moveProfiles(changes);
+      setConnections((prev) =>
+        prev.map((item) =>
+          affected(item.group) ? { ...item, group: move(item.group) } : item,
+        ),
+      );
+      setCreatedGroups(next);
+      setFolded((prev) =>
+        prev.filter((path) => !affected(path) && !dest.startsWith(path + "/")),
+      );
+      dialog("");
+    } catch (error) {
+      tell(`保存分组失败：${String(error)}`);
+      localStorage.setItem(groupsKey, JSON.stringify(createdGroups));
+      localStorage.setItem(demoGroupKey, oldDemo);
+    } finally {
+      profileWrite.current = false;
+      setSavingProfile(false);
+    }
+  }
   function start(profile: Connection) {
     if (!supported(profile)) {
       return tell("桌面端当前仅支持 MQTT 3.1.1 / TCP，无法连接此配置");
@@ -490,6 +572,37 @@ function App() {
       })),
     ]);
     setFolded([]);
+  }
+  const menuConnection =
+    navMenu && "id" in navMenu
+      ? connections.find((item) => item.id === navMenu.id)
+      : undefined;
+  async function copyAddress(value: string) {
+    try {
+      await navigator.clipboard.writeText(value);
+      tell("已复制到剪贴板");
+    } catch {
+      tell("复制失败，请检查剪贴板权限");
+    }
+  }
+  async function cloneConnection(source: Connection) {
+    const { id, client } = connection("", "");
+    try {
+      await addImportedProfiles([
+        {
+          ...profileSettings(source),
+          id,
+          client,
+          name: `${source.name} 副本`,
+          password: source.password,
+          subscriptions: source.subscriptions.map((s) => ({ ...s })),
+        },
+      ]);
+      switchTo(id);
+      tell("已复制配置");
+    } catch (error) {
+      tell(`复制配置失败：${String(error)}`);
+    }
   }
   async function removeConnection() {
     if (profileWrite.current) return;
@@ -735,6 +848,7 @@ function App() {
                     key={action}
                     onClick={(event) => {
                       event.currentTarget.parentElement!.hidePopover();
+                      setGroupTarget("");
                       dialog(action);
                     }}
                   >
@@ -744,48 +858,82 @@ function App() {
                 ))}
               </div>
             </header>
-            {["", ...groups].map((group) => (
-              <Fragment key={group}>
-                {group && (
-                  <button
-                    className="folder"
-                    aria-expanded={!folded.includes(group)}
-                    onClick={() =>
-                      setFolded(
-                        folded.includes(group)
-                          ? folded.filter((name) => name !== group)
-                          : [...folded, group],
-                      )
-                    }
-                  >
-                    {folded.includes(group) ? (
-                      <ChevronRight />
-                    ) : (
-                      <ChevronDown />
-                    )}
-                    <FolderOpen /> <span>{group}</span>
-                  </button>
-                )}
-                {!folded.includes(group) &&
-                  connections
-                    .filter((item) => item.group === group)
-                    .map((item) => (
-                      <button
-                        key={item.id}
-                        className={
-                          "nav " +
-                          (group ? "" : "root-connection ") +
-                          (c.id === item.id ? "chosen" : "")
-                        }
-                        onClick={() => switchTo(item.id)}
-                      >
-                        <Server />
-                        <span>{item.name}</span>
-                        <i className={item.online ? "green" : ""} />
-                      </button>
-                    ))}
-              </Fragment>
-            ))}
+            {["", ...groups]
+              .filter(
+                (group) => !folded.some((path) => group.startsWith(path + "/")),
+              )
+              .map((group) => (
+                <Fragment key={group}>
+                  {group && (
+                    <button
+                      className="folder"
+                      style={{
+                        paddingLeft: 7 + 16 * (group.split("/").length - 1),
+                      }}
+                      onContextMenu={(event) => {
+                        event.preventDefault();
+                        setGroupTarget(group);
+                        setNavMenu({
+                          group,
+                          anchor: event.currentTarget,
+                          x: event.clientX,
+                          y: event.clientY,
+                        });
+                      }}
+                      aria-expanded={!folded.includes(group)}
+                      onClick={() =>
+                        setFolded(
+                          folded.includes(group)
+                            ? folded.filter((name) => name !== group)
+                            : [...folded, group],
+                        )
+                      }
+                    >
+                      {folded.includes(group) ? (
+                        <ChevronRight />
+                      ) : (
+                        <ChevronDown />
+                      )}
+                      <FolderOpen />{" "}
+                      <span title={group}>{group.split("/").at(-1)}</span>
+                    </button>
+                  )}
+                  {!folded.includes(group) &&
+                    connections
+                      .filter((item) => item.group === group)
+                      .map((item) => (
+                        <button
+                          key={item.id}
+                          className={
+                            "nav " +
+                            (group ? "" : "root-connection ") +
+                            (c.id === item.id ? "chosen" : "")
+                          }
+                          style={
+                            group
+                              ? {
+                                  paddingLeft: 7 + 16 * group.split("/").length,
+                                }
+                              : undefined
+                          }
+                          onContextMenu={(event) => {
+                            event.preventDefault();
+                            setNavMenu({
+                              id: item.id,
+                              anchor: event.currentTarget,
+                              x: event.clientX,
+                              y: event.clientY,
+                            });
+                          }}
+                          onClick={() => switchTo(item.id)}
+                        >
+                          <Server />
+                          <span>{item.name}</span>
+                          <i className={item.online ? "green" : ""} />
+                        </button>
+                      ))}
+                </Fragment>
+              ))}
           </section>
           {connections.length > 0 && (
             <>
@@ -910,6 +1058,54 @@ function App() {
             </>
           )}
         </aside>
+        {navMenu && "group" in navMenu && (
+          <ContextMenu
+            target={navMenu}
+            label={`分组操作 ${navMenu.group}`}
+            dismiss={() => setNavMenu(null)}
+            items={[
+              [<FolderPlus />, "新建子分组", () => dialog("新建子分组")],
+              [<SquarePen />, "重命名", () => dialog("重命名分组")],
+              [<Trash2 />, "删除分组", () => dialog("删除分组"), true],
+            ]}
+          />
+        )}
+        {navMenu && menuConnection && (
+          <ContextMenu
+            target={navMenu}
+            label={`连接操作 ${menuConnection.name}`}
+            dismiss={() => setNavMenu(null)}
+            items={[
+              [
+                <Link />,
+                "复制链接",
+                () =>
+                  copyAddress(
+                    `${menuConnection.protocol}://${menuConnection.host}:${menuConnection.port}`,
+                  ),
+              ],
+              [<Copy />, "复制Host", () => copyAddress(menuConnection.host)],
+              [<Copy />, "复制配置", () => cloneConnection(menuConnection)],
+              [
+                <SquarePen />,
+                "编辑",
+                () => {
+                  switchTo(menuConnection.id);
+                  dialog("连接设置");
+                },
+              ],
+              [
+                <Trash2 />,
+                "删除",
+                () => {
+                  switchTo(menuConnection.id);
+                  dialog("删除连接");
+                },
+                true,
+              ],
+            ]}
+          />
+        )}
         {subscriptionMenu && menuSub && (
           <SubscriptionMenu
             target={subscriptionMenu}
@@ -1260,34 +1456,58 @@ function App() {
         </main>
         {modal && (
           <Modal key={modal} title={modal} close={close}>
-            {modal === "新建分组" ? (
+            {modal === "删除分组" ? (
+              <>
+                <p>
+                  删除「{groupTarget}」及其所有子分组？所有连接将移到上一级。
+                </p>
+                <footer>
+                  <button
+                    className="btn"
+                    onClick={close}
+                    disabled={savingProfile}
+                  >
+                    取消
+                  </button>
+                  <button
+                    className="btn danger"
+                    onClick={() => changeGroup("")}
+                    disabled={savingProfile}
+                  >
+                    确认删除
+                  </button>
+                </footer>
+              </>
+            ) : ["新建分组", "新建子分组", "重命名分组"].includes(modal) ? (
               <form
                 onSubmit={(event) => {
                   event.preventDefault();
                   const name = String(
                     new FormData(event.currentTarget).get("group"),
                   ).trim();
-                  if (!name || name === "根目录" || groups.includes(name))
-                    return tell("请输入非空且不与根目录或已有分组重名的名称");
-                  const next = [...createdGroups, name];
-                  try {
-                    localStorage.setItem(groupsKey, JSON.stringify(next));
-                  } catch {
-                    return tell("保存分组失败，请检查本地存储空间");
-                  }
-                  setCreatedGroups(next);
-                  close();
+                  void changeGroup(name);
                 }}
               >
                 <label>
                   分组名称
-                  <input name="group" autoFocus required />
+                  <input
+                    name="group"
+                    defaultValue={
+                      modal === "重命名分组"
+                        ? groupTarget.split("/").at(-1)
+                        : ""
+                    }
+                    autoFocus
+                    required
+                  />
                 </label>
                 <footer>
                   <button type="button" className="btn" onClick={close}>
                     取消
                   </button>
-                  <button className="primary btn">创建</button>
+                  <button className="primary btn" disabled={savingProfile}>
+                    {modal === "重命名分组" ? "保存" : "创建"}
+                  </button>
                 </footer>
               </form>
             ) : modal === "删除连接" ? (
@@ -1485,7 +1705,12 @@ function App() {
                       setSavingProfile(false);
                     }
                   }
-                  setFolded((prev) => prev.filter((name) => name !== v.group));
+                  setFolded((prev) =>
+                    prev.filter(
+                      (name) =>
+                        name !== v.group && !v.group.startsWith(name + "/"),
+                    ),
+                  );
                   if (modal === "连接设置") {
                     const {
                       group,
