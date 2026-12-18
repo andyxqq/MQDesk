@@ -24,30 +24,44 @@ import {
   Trash2,
   Send,
   Braces,
-  SquarePen,
   X,
   Activity,
   FolderOpen,
   History,
   Menu,
+  Ellipsis,
+  Settings as SettingsIcon,
+  ArrowLeft,
 } from "lucide-react";
 import { Editor } from "./Editor";
 import { MessageList } from "./MessageList";
 import { TitleBar } from "./TitleBar";
 import {
+  SubscriptionMenu,
+  type SubscriptionMenuTarget,
+} from "./SubscriptionMenu";
+import {
   connectMQTT,
+  deleteProfile,
+  importProfiles,
   isDesktop,
+  loadPreferences,
   loadProfiles,
   persistSubscriptions,
   publishMQTT,
+  savePreferences,
   saveProfile,
   setMQTTSubscriptions,
   signalReady,
   streamMessages,
   type MQTTState,
   type Message,
+  type Preferences,
 } from "./desktop";
 import "./style.css";
+import "./dark.css";
+import { Settings } from "./Settings";
+import { version } from "./package.json";
 const palette = ["#347cf5", "#9461df", "#ec922e", "#13a590", "#e66080"];
 const time = (d = new Date()) =>
   d.toTimeString().slice(0, 8) +
@@ -108,8 +122,9 @@ function connection(
   online = false,
   logs: Message[] = [],
 ) {
+  const id: string = crypto.randomUUID();
   return {
-    id: crypto.randomUUID(),
+    id,
     group: "",
     real: false,
     mqttState: "offline" as MQTTState,
@@ -197,7 +212,11 @@ const initial = [
   ),
   connection("本地调试", "127.0.0.1", true, seed.slice(4, 10)),
   connection("EMQX 公共测试", "broker.emqx.io"),
-].map((profile) => ({ ...profile, group: "调试环境" }));
+].map((profile, index) => ({
+  ...profile,
+  group: "调试环境",
+  id: `demo-${index}`,
+}));
 const groupsKey = "mqdesk.groups";
 function storedGroups(): string[] {
   try {
@@ -211,6 +230,18 @@ function storedGroups(): string[] {
 }
 function supported(profile: Connection) {
   return profile.protocol === "mqtt" && profile.version === "3.1.1";
+}
+const blankConnection = connection("", "");
+const hiddenDemoKey = (id: string) => `mqdesk.hidden.${id}`;
+const preferencesKey = "mqdesk.preferences";
+const defaultPreferences: Preferences = { theme: "light", closeToTray: false };
+
+function browserPreferences(): Preferences {
+  const theme = localStorage.getItem(preferencesKey);
+  return {
+    ...defaultPreferences,
+    theme: theme === "dark" || theme === "system" ? theme : "light",
+  };
 }
 function Icon({
   title,
@@ -266,8 +297,12 @@ function Modal({
   );
 }
 function App() {
-  const [connections, setConnections] = useState(initial),
-    [idx, select] = useState(0),
+  const [connections, setConnections] = useState(() =>
+      initial.filter(
+        (profile) => !localStorage.getItem(hiddenDemoKey(profile.id)),
+      ),
+    ),
+    [selectedId, select] = useState(""),
     [hidden, toggle] = useState(false),
     [drawer, open] = useState(false),
     [createdGroups, setCreatedGroups] = useState(storedGroups),
@@ -282,8 +317,17 @@ function App() {
     [note, notice] = useState(""),
     [profilesReady, setProfilesReady] = useState(!isDesktop),
     [savingProfile, setSavingProfile] = useState(false),
+    [settingsOpen, setSettingsOpen] = useState(false),
+    [preferences, setPreferences] = useState(
+      isDesktop ? defaultPreferences : browserPreferences,
+    ),
+    [subscriptionMenu, setSubscriptionMenu] =
+      useState<SubscriptionMenuTarget | null>(null),
     [auto, simulate] = useState(false);
-  const c = connections[idx],
+  const c =
+      connections.find((item) => item.id === selectedId) ??
+      connections[0] ??
+      blankConnection,
     timer = useRef<number>(0);
   const subscriptionWrites = useRef(new Set<string>());
   const profileWrite = useRef(false);
@@ -347,8 +391,6 @@ function App() {
     const session = sessions.current.get(c.id);
     if (subscriptionWrites.current.has(c.id))
       return tell("正在更新订阅，请稍候");
-    filterBy("");
-    close();
     if (c.real) {
       subscriptionWrites.current.add(c.id);
       let applied = false;
@@ -372,6 +414,9 @@ function App() {
       }
     }
     patch({ subscriptions });
+    if (!subscriptions.some((item) => item.enabled && item.topic === filter))
+      filterBy("");
+    close();
   }
   const nextRetry = Math.min(
     ...connections.map((item) => item.retryAt || Infinity),
@@ -400,8 +445,10 @@ function App() {
   const close = () => {
     if (!profileWrite.current) dialog("");
   };
-  const switchTo = (i: number) => {
-    select(i);
+  const switchTo = (id: string) => {
+    select(id);
+    setSubscriptionMenu(null);
+    setSettingsOpen(false);
     filterBy("");
     search("");
     show("全部");
@@ -410,7 +457,57 @@ function App() {
     open(false);
     simulate(false);
   };
+  function openSettings() {
+    open(false);
+    setSettingsOpen(true);
+  }
+  async function changePreferences(next: Preferences) {
+    if (isDesktop) await savePreferences(next);
+    else localStorage.setItem(preferencesKey, next.theme);
+    setPreferences(next);
+  }
+  async function addImportedProfiles(profiles: SavedProfile[]) {
+    if (isDesktop) await importProfiles(profiles);
+    setConnections((prev) => [
+      ...prev,
+      ...profiles.map((profile) => ({
+        ...connection("", ""),
+        ...profile,
+        real: isDesktop,
+      })),
+    ]);
+    setFolded([]);
+  }
+  async function removeConnection() {
+    if (profileWrite.current) return;
+    if (subscriptionWrites.current.has(c.id))
+      return tell("正在更新订阅，请稍候");
+    profileWrite.current = true;
+    setSavingProfile(true);
+    try {
+      if (c.real) await deleteProfile(c.id);
+      else if (initial.some((profile) => profile.id === c.id))
+        localStorage.setItem(hiddenDemoKey(c.id), "1");
+      stop(c);
+      const remaining = connections.filter((profile) => profile.id !== c.id);
+      setConnections((current) =>
+        current.filter((profile) => profile.id !== c.id),
+      );
+      switchTo(remaining[0]?.id ?? "");
+      dialog("");
+      tell("已删除连接");
+    } catch (error) {
+      tell(`删除连接失败：${String(error)}`);
+    } finally {
+      profileWrite.current = false;
+      setSavingProfile(false);
+    }
+  }
   const sub = c.subscriptions[editing];
+  const menuIndex = c.subscriptions.findIndex(
+    (item) => item.topic === subscriptionMenu?.topic,
+  );
+  const menuSub = c.subscriptions[menuIndex];
   const incoming = useMemo(
     () => c.logs.reduce((count, m) => count + Number(!m.sent), 0),
     [c.logs],
@@ -455,6 +552,27 @@ function App() {
       .finally(() => setProfilesReady(true));
   }, []);
   useEffect(() => {
+    if (!isDesktop) return;
+    void loadPreferences()
+      .then(setPreferences)
+      .catch((error) => tell(`读取设置失败：${String(error)}`));
+  }, []);
+  useEffect(() => {
+    const dark = window.matchMedia("(prefers-color-scheme: dark)");
+    const apply = () => {
+      document.documentElement.dataset.theme =
+        preferences.theme === "system"
+          ? dark.matches
+            ? "dark"
+            : "light"
+          : preferences.theme;
+    };
+    apply();
+    if (preferences.theme !== "system") return;
+    dark.addEventListener("change", apply);
+    return () => dark.removeEventListener("change", apply);
+  }, [preferences.theme]);
+  useEffect(() => {
     if (profilesReady) signalReady();
   }, [profilesReady]);
   useEffect(() => {
@@ -472,7 +590,7 @@ function App() {
         tell("模拟推送已中断");
       },
     );
-  }, [auto, c.online, idx, simulationTopic]);
+  }, [auto, c.online, c.id, simulationTopic]);
   function format() {
     try {
       patch({ body: JSON.stringify(JSON.parse(c.body), null, 2) });
@@ -551,7 +669,7 @@ function App() {
               <span className="logo">
                 <Activity size={23} strokeWidth={2.6} />
               </span>
-              MQDesk
+              MQ Desk
               <div className="grow" />
               <Icon
                 title="收起导航"
@@ -568,6 +686,9 @@ function App() {
             <header>
               连接 <small>{connections.length}</small>
               <div className="grow" />
+              <Icon title="设置" onClick={openSettings}>
+                <SettingsIcon />
+              </Icon>
               {isDesktop && (
                 <Icon
                   title="收起导航"
@@ -640,7 +761,7 @@ function App() {
                           (group ? "" : "root-connection ") +
                           (c.id === item.id ? "chosen" : "")
                         }
-                        onClick={() => switchTo(connections.indexOf(item))}
+                        onClick={() => switchTo(item.id)}
                       >
                         <Server />
                         <span>{item.name}</span>
@@ -650,315 +771,439 @@ function App() {
               </Fragment>
             ))}
           </section>
-          <section className="subs">
-            <header>
-              订阅 <small>{c.subscriptions.length}</small>
-              <div className="grow" />
-              <Icon
-                title="添加订阅"
-                onClick={() => {
-                  edit(-1);
-                  dialog("添加订阅");
-                }}
-              >
-                <Plus />
-              </Icon>
-            </header>
-            {c.subscriptions.map((s, i) => (
-              <div
-                className={
-                  "subscription " + (filter === s.topic ? "chosen" : "")
-                }
-                key={s.topic}
-              >
-                <button
-                  className="grow"
-                  title={s.topic}
-                  onClick={() => {
-                    filterBy(filter === s.topic ? "" : s.topic);
-                    open(false);
-                  }}
-                >
-                  <i style={{ background: s.enabled ? s.color : "#aeb6c3" }} />
-                  <span>
-                    {s.topic}
-                    <small>{s.enabled ? "QoS " + s.qos : "已禁用"}</small>
-                  </span>
-                </button>
-                <Icon
-                  title={"编辑 " + s.topic}
-                  onClick={() => {
-                    edit(i);
-                    dialog("编辑订阅");
-                  }}
-                >
-                  <SquarePen />
-                </Icon>
-              </div>
-            ))}
-            {!c.subscriptions.length && (
-              <button
-                className="link"
-                onClick={() => {
-                  edit(-1);
-                  dialog("添加订阅");
-                }}
-              >
-                添加第一条订阅
-              </button>
-            )}
-          </section>
-          <footer>
-            <Radio /> {c.real ? "真实 MQTT" : "本地模拟"}{" "}
-            <div className="grow" />
-            {!c.real && (
-              <>
-                <button
-                  className="link"
-                  disabled={!c.online}
-                  onClick={() => {
-                    patch({
-                      online: false,
-                      retryAt: c.autoReconnect
-                        ? Date.now() + Number(c.interval) * 1000
-                        : 0,
-                    });
-                    tell(
-                      c.autoReconnect
-                        ? `模拟网络中断，${c.interval} 秒后重连`
-                        : "模拟网络中断，自动重连已关闭",
-                    );
-                  }}
-                >
-                  模拟掉线
-                </button>
-                <button
-                  className="link"
-                  disabled={
-                    !c.online || !c.subscriptions.some((s) => s.enabled)
-                  }
-                  onClick={() => simulate(!auto)}
-                >
-                  {auto ? "停止推送" : "模拟推送"}
-                </button>
-              </>
-            )}
-          </footer>
-        </aside>
-        <main>
-          <header className="connection">
-            <button
-              className="mobile"
-              onClick={() => {
-                toggle(false);
-                open(true);
-              }}
-              aria-label="打开导航"
-            >
-              <Menu />
-            </button>
-            {hidden && (
-              <button
-                className="desktop"
-                onClick={() => toggle(false)}
-                aria-label="展开导航"
-              >
-                <PanelLeft />
-              </button>
-            )}
-            <div className="grow min-w-0">
-              <div className="name">
-                <h1>{c.name}</h1>
-                <b className={c.online ? "online" : ""}>
-                  <i className={c.online ? "green" : ""} />
-                  {c.online
-                    ? "已连接"
-                    : c.retryAt || c.mqttState === "retrying"
-                      ? "等待重连"
-                      : c.mqttState === "connecting"
-                        ? "连接中"
-                        : "未连接"}
-                </b>
-              </div>
-              <p>
-                {c.protocol}://{c.host}:{c.port} <em /> MQTT {c.version}
-              </p>
-            </div>
-            <div className="stats">
-              <ArrowDownLeft />
-              接收 <strong>{incoming}</strong>
-              <em />
-              <ArrowUpRight />
-              发送 <strong>{c.logs.length - incoming}</strong>
-            </div>
-            <Icon title="连接设置" onClick={() => dialog("连接设置")}>
-              <SlidersHorizontal />
-            </Icon>
-            <button
-              className={"btn " + (!c.online ? "primary" : "")}
-              onClick={() => {
-                if (c.real) {
-                  if (subscriptionWrites.current.has(c.id))
-                    return tell("正在更新订阅，请稍候");
-                  if (sessions.current.has(c.id)) stop(c);
-                  else start(c);
-                  return;
-                }
-                patch({ online: !c.online && !c.retryAt, retryAt: 0 });
-                simulate(false);
-              }}
-            >
-              <Power />
-              {c.online
-                ? "断开"
-                : c.retryAt || c.mqttState === "retrying"
-                  ? "取消重连"
-                  : c.mqttState === "connecting"
-                    ? "取消连接"
-                    : "连接"}
-            </button>
-          </header>
-          <section className="panel log">
-            <header>
-              <h2>消息记录</h2>
-              <div className="tabs">
-                {["全部", "接收", "发送"].map((t) => (
-                  <button
-                    className={direction === t ? "picked" : ""}
-                    key={t}
-                    onClick={() => show(t)}
+          {connections.length > 0 && (
+            <>
+              <section className="subs">
+                <header>
+                  订阅 <small>{c.subscriptions.length}</small>
+                  <div className="grow" />
+                  <Icon
+                    title="添加订阅"
+                    onClick={() => {
+                      edit(-1);
+                      dialog("添加订阅");
+                    }}
                   >
-                    {t}
-                  </button>
+                    <Plus />
+                  </Icon>
+                </header>
+                {c.subscriptions.map((s) => (
+                  <div
+                    className={
+                      "subscription " + (filter === s.topic ? "chosen" : "")
+                    }
+                    key={s.topic}
+                    onContextMenu={(event) => {
+                      event.preventDefault();
+                      const anchor =
+                        event.currentTarget.querySelector("button")!;
+                      const bounds = anchor.getBoundingClientRect();
+                      setSubscriptionMenu({
+                        topic: s.topic,
+                        anchor,
+                        x: event.clientX || bounds.left,
+                        y: event.clientY || bounds.bottom,
+                      });
+                    }}
+                  >
+                    <button
+                      className="grow"
+                      title={s.topic}
+                      onClick={() => {
+                        filterBy(filter === s.topic ? "" : s.topic);
+                        open(false);
+                      }}
+                    >
+                      <i
+                        style={{ background: s.enabled ? s.color : "#aeb6c3" }}
+                      />
+                      <span>
+                        {s.topic}
+                        <small>{s.enabled ? "QoS " + s.qos : "已禁用"}</small>
+                      </span>
+                    </button>
+                    <button
+                      className="icon"
+                      title={"订阅操作 " + s.topic}
+                      aria-label={"订阅操作 " + s.topic}
+                      aria-haspopup="menu"
+                      aria-expanded={subscriptionMenu?.topic === s.topic}
+                      onClick={(event) => {
+                        const anchor = event.currentTarget;
+                        const bounds = anchor.getBoundingClientRect();
+                        setSubscriptionMenu({
+                          topic: s.topic,
+                          anchor,
+                          x: bounds.right,
+                          y: bounds.bottom,
+                        });
+                      }}
+                    >
+                      <Ellipsis />
+                    </button>
+                  </div>
                 ))}
+                {!c.subscriptions.length && (
+                  <button
+                    className="link"
+                    onClick={() => {
+                      edit(-1);
+                      dialog("添加订阅");
+                    }}
+                  >
+                    添加第一条订阅
+                  </button>
+                )}
+              </section>
+              <footer>
+                <Radio /> {c.real ? "真实 MQTT" : "本地模拟"}{" "}
+                <div className="grow" />
+                {!c.real && (
+                  <>
+                    <button
+                      className="link"
+                      disabled={!c.online}
+                      onClick={() => {
+                        patch({
+                          online: false,
+                          retryAt: c.autoReconnect
+                            ? Date.now() + Number(c.interval) * 1000
+                            : 0,
+                        });
+                        tell(
+                          c.autoReconnect
+                            ? `模拟网络中断，${c.interval} 秒后重连`
+                            : "模拟网络中断，自动重连已关闭",
+                        );
+                      }}
+                    >
+                      模拟掉线
+                    </button>
+                    <button
+                      className="link"
+                      disabled={
+                        !c.online || !c.subscriptions.some((s) => s.enabled)
+                      }
+                      onClick={() => simulate(!auto)}
+                    >
+                      {auto ? "停止推送" : "模拟推送"}
+                    </button>
+                  </>
+                )}
+              </footer>
+            </>
+          )}
+        </aside>
+        {subscriptionMenu && menuSub && (
+          <SubscriptionMenu
+            target={subscriptionMenu}
+            enabled={menuSub.enabled}
+            dismiss={() =>
+              setSubscriptionMenu((current) =>
+                current === subscriptionMenu ? null : current,
+              )
+            }
+            edit={() => {
+              edit(menuIndex);
+              dialog("编辑订阅");
+            }}
+            toggle={() =>
+              void saveSubscriptions(
+                c.subscriptions.map((item) =>
+                  item === menuSub ? { ...item, enabled: !item.enabled } : item,
+                ),
+              )
+            }
+            remove={() =>
+              void saveSubscriptions(
+                c.subscriptions.filter((item) => item !== menuSub),
+              )
+            }
+          />
+        )}
+        <main>
+          {settingsOpen ? (
+            <section className="panel workspace-page" aria-label="设置">
+              <header>
+                <Icon title="返回工作台" onClick={() => setSettingsOpen(false)}>
+                  <ArrowLeft />
+                </Icon>
+                <h2>设置</h2>
+              </header>
+              <Settings
+                preferences={preferences}
+                onPreferencesChange={changePreferences}
+                profiles={connections
+                  .filter(
+                    (profile) =>
+                      !initial.some((demo) => demo.id === profile.id),
+                  )
+                  .map((profile) => ({
+                    ...profileSettings(profile),
+                    password: "",
+                    subscriptions: profile.subscriptions,
+                  }))}
+                onImport={addImportedProfiles}
+                version={version}
+                tell={tell}
+              />
+            </section>
+          ) : !connections.length ? (
+            <section className="panel workspace-page">
+              <header>
+                <button
+                  className="mobile"
+                  aria-label="打开导航"
+                  onClick={() => open(!drawer)}
+                >
+                  <Menu />
+                </button>
+                {hidden && (
+                  <button
+                    className="desktop"
+                    aria-label="展开导航"
+                    onClick={() => toggle(false)}
+                  >
+                    <PanelLeft />
+                  </button>
+                )}
+              </header>
+              <div className="empty">
+                <p>暂无连接</p>
+                <button
+                  className="btn primary"
+                  disabled={!profilesReady}
+                  onClick={() => dialog("新建连接")}
+                >
+                  <Plus /> 新建连接
+                </button>
               </div>
-              <div className="grow" />
-              <label className="search">
-                <Search />
-                <input
-                  type="search"
-                  placeholder="搜索主题或消息"
-                  value={query}
-                  onChange={(e) => search(e.target.value)}
+            </section>
+          ) : (
+            <>
+              <header className="connection">
+                <button
+                  className="mobile"
+                  onClick={() => {
+                    toggle(false);
+                    open(true);
+                  }}
+                  aria-label="打开导航"
+                >
+                  <Menu />
+                </button>
+                {hidden && (
+                  <button
+                    className="desktop"
+                    onClick={() => toggle(false)}
+                    aria-label="展开导航"
+                  >
+                    <PanelLeft />
+                  </button>
+                )}
+                <div className="grow min-w-0">
+                  <div className="name">
+                    <h1>{c.name}</h1>
+                    <b className={c.online ? "online" : ""}>
+                      <i className={c.online ? "green" : ""} />
+                      {c.online
+                        ? "已连接"
+                        : c.retryAt || c.mqttState === "retrying"
+                          ? "等待重连"
+                          : c.mqttState === "connecting"
+                            ? "连接中"
+                            : "未连接"}
+                    </b>
+                  </div>
+                  <p>
+                    {c.protocol}://{c.host}:{c.port} <em /> MQTT {c.version}
+                  </p>
+                </div>
+                <div className="stats">
+                  <ArrowDownLeft />
+                  接收 <strong>{incoming}</strong>
+                  <em />
+                  <ArrowUpRight />
+                  发送 <strong>{c.logs.length - incoming}</strong>
+                </div>
+                <Icon title="连接设置" onClick={() => dialog("连接设置")}>
+                  <SlidersHorizontal />
+                </Icon>
+                <button
+                  className={c.online ? "btn red" : "btn primary"}
+                  onClick={() => {
+                    if (c.real) {
+                      if (subscriptionWrites.current.has(c.id))
+                        return tell("正在更新订阅，请稍候");
+                      if (sessions.current.has(c.id)) stop(c);
+                      else start(c);
+                      return;
+                    }
+                    patch({ online: !c.online && !c.retryAt, retryAt: 0 });
+                    simulate(false);
+                  }}
+                >
+                  <Power />
+                  {c.online
+                    ? "断开"
+                    : c.retryAt || c.mqttState === "retrying"
+                      ? "取消重连"
+                      : c.mqttState === "connecting"
+                        ? "取消连接"
+                        : "连接"}
+                </button>
+              </header>
+              <section className="panel log">
+                <header>
+                  <h2>消息记录</h2>
+                  <div className="tabs">
+                    {["全部", "接收", "发送"].map((t) => (
+                      <button
+                        className={direction === t ? "picked" : ""}
+                        key={t}
+                        onClick={() => show(t)}
+                      >
+                        {t}
+                      </button>
+                    ))}
+                  </div>
+                  <div className="grow" />
+                  <label className="search">
+                    <Search />
+                    <input
+                      type="search"
+                      placeholder="搜索主题或消息"
+                      value={query}
+                      onChange={(e) => search(e.target.value)}
+                    />
+                  </label>
+                  <Icon
+                    title={paused ? "恢复跟随" : "暂停滚动"}
+                    active={paused}
+                    onClick={() => {
+                      pause(!paused);
+                    }}
+                  >
+                    {paused ? <Play /> : <Pause />}
+                  </Icon>
+                  <Icon title="清空记录" onClick={() => dialog("清空记录")}>
+                    <Trash2 />
+                  </Icon>
+                </header>
+                {filter && (
+                  <button className="chip" onClick={() => filterBy("")}>
+                    {filter}
+                    <X />
+                  </button>
+                )}
+                <div className="gridrow headings">
+                  <span>时间</span>
+                  <span>方向</span>
+                  <span>主题 / 消息内容</span>
+                  <span>QoS</span>
+                  <span>大小</span>
+                  <span />
+                </div>
+                <MessageList
+                  messages={visible}
+                  hasLogs={c.logs.length > 0}
+                  paused={paused}
+                  expanded={expanded}
+                  expand={expand}
+                  colorFor={(topic) =>
+                    c.subscriptions.find((s) => matches(s.topic, topic))
+                      ?.color || "#8c98ac"
+                  }
+                  tell={tell}
                 />
-              </label>
-              <Icon
-                title={paused ? "恢复跟随" : "暂停滚动"}
-                active={paused}
-                onClick={() => {
-                  pause(!paused);
+              </section>
+              <section
+                className="panel publish"
+                onKeyDownCapture={(event) => {
+                  if (
+                    (event.ctrlKey || event.metaKey) &&
+                    event.key === "Enter" &&
+                    !event.nativeEvent.isComposing
+                  ) {
+                    event.preventDefault();
+                    event.stopPropagation();
+                    if (!event.repeat) send();
+                  }
                 }}
               >
-                {paused ? <Play /> : <Pause />}
-              </Icon>
-              <Icon title="清空记录" onClick={() => dialog("清空记录")}>
-                <Trash2 />
-              </Icon>
-            </header>
-            {filter && (
-              <button className="chip" onClick={() => filterBy("")}>
-                {filter}
-                <X />
-              </button>
-            )}
-            <div className="gridrow headings">
-              <span>时间</span>
-              <span>方向</span>
-              <span>主题 / 消息内容</span>
-              <span>QoS</span>
-              <span>大小</span>
-              <span />
-            </div>
-            <MessageList
-              messages={visible}
-              hasLogs={c.logs.length > 0}
-              paused={paused}
-              expanded={expanded}
-              expand={expand}
-              colorFor={(topic) =>
-                c.subscriptions.find((s) => matches(s.topic, topic))?.color ||
-                "#8c98ac"
-              }
-              tell={tell}
-            />
-          </section>
-          <section
-            className="panel publish"
-            onKeyDown={(e) => {
-              if ((e.ctrlKey || e.metaKey) && e.key === "Enter") send();
-            }}
-          >
-            <header>
-              <h2>发布消息</h2>
-              <label className="topic">
-                Topic
-                <input
-                  aria-label="发布主题"
-                  value={c.target}
-                  onChange={(e) => patch({ target: e.target.value })}
+                <header>
+                  <h2>发布消息</h2>
+                  <label className="topic">
+                    Topic
+                    <input
+                      aria-label="发布主题"
+                      value={c.target}
+                      onChange={(e) => patch({ target: e.target.value })}
+                    />
+                  </label>
+                  <label>
+                    QoS
+                    <select
+                      value={c.qos}
+                      onChange={(e) => patch({ qos: +e.target.value })}
+                    >
+                      {[0, 1, 2].map((q) => (
+                        <option key={q}>{q}</option>
+                      ))}
+                    </select>
+                  </label>
+                  <label>
+                    Retain
+                    <input
+                      type="checkbox"
+                      role="switch"
+                      checked={c.retain}
+                      onChange={(e) => patch({ retain: e.target.checked })}
+                    />
+                  </label>
+                </header>
+                <Editor
+                  key={c.id}
+                  value={c.body}
+                  structured={c.format === "JSON"}
+                  onChange={(body) => patch({ body })}
                 />
-              </label>
-              <label>
-                QoS
-                <select
-                  value={c.qos}
-                  onChange={(e) => patch({ qos: +e.target.value })}
-                >
-                  {[0, 1, 2].map((q) => (
-                    <option key={q}>{q}</option>
-                  ))}
-                </select>
-              </label>
-              <label>
-                Retain
-                <input
-                  type="checkbox"
-                  role="switch"
-                  checked={c.retain}
-                  onChange={(e) => patch({ retain: e.target.checked })}
-                />
-              </label>
-            </header>
-            <Editor
-              key={idx}
-              value={c.body}
-              structured={c.format === "JSON"}
-              onChange={(body) => patch({ body })}
-            />
-            <footer>
-              <select
-                aria-label="消息格式"
-                value={c.format}
-                onChange={(e) => patch({ format: e.target.value })}
-              >
-                <option>JSON</option>
-                <option>Text</option>
-              </select>
-              {c.format === "JSON" && (
-                <button onClick={format}>
-                  <Braces />
-                  格式化
-                </button>
-              )}
-              <button onClick={() => dialog("发送历史")}>
-                <History />
-                历史
-              </button>
-              <div className="grow" />
-              <small>{bytes(c.body)} B</small>
-              <button
-                className="primary btn"
-                onClick={send}
-                disabled={!c.online}
-              >
-                <Send />
-                发送 <kbd>Ctrl ↵</kbd>
-              </button>
-            </footer>
-          </section>
+                <footer>
+                  <select
+                    aria-label="消息格式"
+                    value={c.format}
+                    onChange={(e) => patch({ format: e.target.value })}
+                  >
+                    <option>JSON</option>
+                    <option>Text</option>
+                  </select>
+                  {c.format === "JSON" && (
+                    <button onClick={format}>
+                      <Braces />
+                      格式化
+                    </button>
+                  )}
+                  <button onClick={() => dialog("发送历史")}>
+                    <History />
+                    历史
+                  </button>
+                  <div className="grow" />
+                  <small>{bytes(c.body)} B</small>
+                  <button
+                    className="primary btn"
+                    onClick={send}
+                    disabled={!c.online}
+                  >
+                    <Send />
+                    发送 <kbd>Ctrl ↵</kbd>
+                  </button>
+                </footer>
+              </section>
+            </>
+          )}
         </main>
         {modal && (
-          <Modal title={modal} close={close}>
+          <Modal key={modal} title={modal} close={close}>
             {modal === "新建分组" ? (
               <form
                 onSubmit={(event) => {
@@ -989,6 +1234,26 @@ function App() {
                   <button className="primary btn">创建</button>
                 </footer>
               </form>
+            ) : modal === "删除连接" ? (
+              <>
+                <p>删除「{c.name}」及其订阅配置？此操作无法撤销。</p>
+                <footer>
+                  <button
+                    className="btn"
+                    onClick={close}
+                    disabled={savingProfile}
+                  >
+                    取消
+                  </button>
+                  <button
+                    className="btn danger"
+                    onClick={() => void removeConnection()}
+                    disabled={savingProfile}
+                  >
+                    {savingProfile ? "正在删除…" : "确认删除"}
+                  </button>
+                </footer>
+              </>
             ) : modal === "清空记录" ? (
               <>
                 <p>清空当前连接的全部消息？此操作无法撤销。</p>
@@ -1034,7 +1299,9 @@ function App() {
                         close();
                       }}
                     >
-                      {m.stamp}　{m.topic}
+                      <p title={m.topic}>
+                        {m.stamp}　{m.topic}
+                      </p>
                       <p>{m.text}</p>
                     </button>
                   ))}
@@ -1205,12 +1472,15 @@ function App() {
                     if (reconnect && supported(v)) start(v);
                   } else {
                     setConnections((prev) => [...prev, v]);
-                    switchTo(connections.length);
+                    switchTo(v.id);
                     if (v.real && supported(v)) start(v);
                   }
                   close();
                 }}
                 close={close}
+                remove={
+                  modal === "连接设置" ? () => dialog("删除连接") : undefined
+                }
               />
             )}
             {note && <output>{note}</output>}
@@ -1227,12 +1497,14 @@ function ConnectionForm({
   save,
   close,
   saving,
+  remove,
 }: {
   groups: string[];
   current?: Connection;
   save: (v: Connection) => void;
   close: () => void;
   saving: boolean;
+  remove?: () => void;
 }) {
   const [draft, set] = useState(
     () =>
@@ -1422,6 +1694,17 @@ function ConnectionForm({
           : "仅在本地模拟连接，不会访问此地址。刷新后恢复样例。"}
       </p>
       <footer>
+        {remove && (
+          <button
+            type="button"
+            className="link red"
+            onClick={remove}
+            disabled={saving}
+          >
+            <Trash2 /> 删除连接
+          </button>
+        )}
+        {remove && <div className="grow" />}
         <button type="button" className="btn" onClick={close}>
           取消
         </button>

@@ -3,6 +3,7 @@ package main
 import (
 	"context"
 	"embed"
+	"encoding/base64"
 	"io/fs"
 	"log"
 	"os"
@@ -30,6 +31,22 @@ func (d Desktop) Profiles() ([]storage.Profile, error) {
 
 func (d Desktop) SaveProfile(settings storage.Settings, password string) error {
 	return d.store.SaveProfile(settings, password)
+}
+
+func (d Desktop) DeleteProfile(id string) error {
+	return d.store.DeleteProfile(id)
+}
+
+func (d Desktop) GetPreferences() (storage.Preferences, error) {
+	return d.store.GetPreferences()
+}
+
+func (d Desktop) SavePreferences(preferences storage.Preferences) error {
+	return d.store.SavePreferences(preferences)
+}
+
+func (Desktop) Quit() {
+	mygo.App.Quit()
 }
 
 func (d Desktop) SaveSubscriptions(id string, subscriptions []storage.Subscription) error {
@@ -78,6 +95,54 @@ func (Desktop) Ready() error {
 	return nil
 }
 
+// trayIconPNG is a 32×32 PNG of the app's activity glyph.
+const trayIconPNG = "iVBORw0KGgoAAAANSUhEUgAAACAAAAAgCAYAAABzenr0AAAAuUlEQVR42t1X2w2AIAyEhhF0BFlMxtLFdATZQb80hIDybJF+mQi53vUacowRF/f9mObjLAm0ryMPaqA08FcjgAnuwgBMcBcWUJsQsNnbKrShAGWJ2AvbMjzfUun/KwAp7G/mphr9K2CzJ9+CUmMASvbeNQxlJZV2nn27b5MoYkITMHYkIqTLHI9UX0PTjCle6e8xih0fUIBW3YLqz3GTCmSb0BcaMPJBO2uIqYKJBSH5rWY0Iw+n5HUBwMBOQn3P4VwAAAAASUVORK5CYII="
+
+func enableCloseToTray(window *mygo.Window, store *storage.Store) {
+	icon, err := base64.StdEncoding.DecodeString(trayIconPNG)
+	if err != nil {
+		log.Printf("decode tray icon: %v", err)
+		return
+	}
+	var tray *mygo.Tray
+	removeTray := func() {
+		if tray != nil {
+			tray.Destroy()
+			tray = nil
+		}
+	}
+	menu := mygo.NewMenu([]*mygo.MenuItem{
+		{Label: "打开 MQ Desk", Click: func(*mygo.MenuItem, *mygo.Window) {
+			window.Show()
+			removeTray()
+		}},
+		{Label: "退出", Click: func(*mygo.MenuItem, *mygo.Window) { mygo.App.Quit() }},
+	})
+	window.OnClosed(removeTray)
+	window.OnClose(func(event *mygo.CloseEvent) {
+		if event.Quitting {
+			return
+		}
+		preferences, err := store.GetPreferences()
+		if err != nil {
+			log.Printf("read preferences on close: %v", err)
+			return
+		}
+		if !preferences.CloseToTray {
+			return
+		}
+		if tray == nil {
+			tray, err = mygo.NewTray(mygo.TrayOptions{ID: "mqdesk", Icon: icon, ToolTip: "MQ Desk", Menu: menu})
+			if err != nil {
+				log.Printf("create tray: %v", err)
+				return
+			}
+		}
+		event.PreventDefault()
+		window.Hide()
+	})
+}
+
 func main() {
 	web, err := fs.Sub(assets, "frontend/dist")
 	if err != nil {
@@ -97,7 +162,8 @@ func main() {
 		case "100", "1000":
 			url += "?benchmark=" + rate
 		}
-		mygo.NewWindow(mygo.WindowOptions{Title: "MQDesk", URL: url, Frameless: true, Width: 1320, Height: 870, MinWidth: 390, MinHeight: 540})
+		window := mygo.NewWindow(mygo.WindowOptions{Title: "MQ Desk", URL: url, Frameless: true, Width: 1320, Height: 870, MinWidth: 390, MinHeight: 540})
+		enableCloseToTray(window, store)
 	})
 	if err := mygo.App.Run(); err != nil {
 		log.Fatal(err)

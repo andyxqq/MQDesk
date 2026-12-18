@@ -1,0 +1,274 @@
+:root[data-theme="dark"] {
+  color-scheme: dark;
+  --canvas: #141820;
+  --sidebar: #1a202b;
+  --panel: #202733;
+  --field: #191f29;
+  --hover: #2b3749;
+  --text: #e5ecf7;
+  --mute: #a5b1c4;
+  --line: #343f50;
+  --blue: #8bb8ff;
+  --focus: #8bb8ff;
+  --accent-surface: #253a56;
+  --selection: #34527a;
+  --scroll-thumb: #566378;
+  --green-text: #79dfba;
+  --green-surface: #193a32;
+  --red-text: #ff9f9f;
+  --danger: #ac3547;
+  --danger-hover: #bf4053;
+  --scrim: #080b13a6;
+  --json-key: #8bb8ff;
+  --json-string: #79dfba;
+  --json-literal: #ffb77e;
+  background: var(--canvas);
+  color: var(--text);
+  accent-color: var(--blue);
+
+  ::selection {
+    background: var(--selection);
+  }
+
+  button,
+  .window-controls button,
+  .subscription .icon,
+  .publish label,
+  .publish footer {
+    color: var(--mute);
+  }
+
+  button:hover,
+  .window-controls button:hover,
+  .subscription:hover,
+  .entry:hover {
+    background: var(--hover);
+    color: var(--text);
+  }
+
+  button:focus-visible,
+  input:focus-visible,
+  select:focus-visible {
+    outline-color: var(--focus);
+  }
+
+  .window-controls .window-close:hover {
+    background: var(--danger-hover);
+    color: white;
+  }
+
+  .titlebar,
+  aside {
+    background: var(--sidebar);
+    border-color: var(--line);
+  }
+
+  aside section header,
+  .payload p,
+  .entry > svg {
+    color: var(--mute);
+  }
+
+  aside header small,
+  .name b {
+    background: var(--hover);
+    color: var(--mute);
+  }
+
+  .nav,
+  .subscription button:first-child,
+  .stats strong,
+  .payload strong,
+  .topic input {
+    color: var(--text);
+  }
+
+  .icon:hover,
+  .active,
+  .chip,
+  .chosen,
+  .chosen:hover,
+  .chosen button,
+  .tx {
+    background: var(--accent-surface);
+    color: var(--blue);
+  }
+
+  .subs,
+  aside footer,
+  em,
+  .topic input,
+  .messages article,
+  .editor {
+    border-color: var(--line);
+  }
+
+  .link {
+    color: var(--blue);
+  }
+
+  i {
+    background: var(--scroll-thumb);
+  }
+
+  .green {
+    background: #45ce9e;
+  }
+
+  .name .online,
+  .rx {
+    background: var(--green-surface);
+    color: var(--green-text);
+  }
+
+  .stats svg:first-child {
+    color: var(--green-text);
+  }
+
+  .connection .icon,
+  .btn {
+    background: var(--panel);
+    border-color: var(--line);
+    color: var(--text);
+    box-shadow: none;
+  }
+
+  .connection .icon:hover,
+  .btn:hover {
+    background: var(--hover);
+  }
+
+  .primary,
+  .danger {
+    border-color: transparent;
+    color: white;
+  }
+
+  .primary {
+    background: #225fbd;
+  }
+
+  .primary:hover {
+    background: #286acb;
+    color: white;
+  }
+
+  .red,
+  .red:hover {
+    color: var(--red-text);
+  }
+
+  .danger {
+    background: var(--danger);
+  }
+
+  .danger:hover {
+    background: var(--danger-hover);
+    color: white;
+  }
+
+  .panel,
+  dialog {
+    background: var(--panel);
+  }
+
+  .panel {
+    border-color: var(--line);
+    box-shadow: none;
+  }
+
+  .tabs,
+  .search,
+  .topic,
+  select,
+  dialog input:not([type="checkbox"], [type="radio"]),
+  dialog .session-options input[type="number"] {
+    background: var(--field);
+    border-color: var(--line);
+  }
+
+  select,
+  dialog input:not([type="checkbox"], [type="radio"]) {
+    color: var(--text);
+  }
+
+  input::placeholder {
+    color: var(--mute);
+  }
+
+  .tabs .picked {
+    background: var(--accent-surface);
+    color: var(--blue);
+    box-shadow: none;
+  }
+
+  .search:focus-within,
+  .topic:focus-within {
+    box-shadow: 0 0 0 2px var(--focus);
+  }
+
+  .headings,
+  .expanded,
+  .session-options {
+    background: var(--sidebar);
+    border-color: var(--line);
+  }
+
+  .messages {
+    scrollbar-color: var(--scroll-thumb) transparent;
+  }
+
+  .detail {
+    background: var(--field);
+  }
+
+  input[role="switch"] {
+    background: var(--scroll-thumb);
+  }
+
+  input[role="switch"]:checked {
+    background: #225fbd;
+  }
+
+  .editor .cm-gutters {
+    background: var(--panel);
+    color: var(--mute);
+  }
+
+  .editor .cm-content {
+    caret-color: var(--text);
+  }
+
+  .editor .cm-cursor,
+  .editor .cm-dropCursor {
+    border-left-color: var(--text);
+  }
+
+  .editor .cm-selectionBackground,
+  .editor .cm-editor.cm-focused .cm-selectionBackground {
+    background: var(--selection);
+  }
+
+  dialog {
+    box-shadow: 0 24px 100px #0008;
+  }
+
+  dialog::backdrop,
+  .drawer .shade {
+    background: var(--scrim);
+  }
+
+  .colors input {
+    border-color: var(--panel);
+  }
+
+  .colors input:checked,
+  .colors input:focus-visible {
+    outline-color: var(--focus);
+  }
+
+  output {
+    background: var(--hover);
+    color: var(--text);
+  }
+}

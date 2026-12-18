@@ -1,0 +1,84 @@
+.settings-panel {
+  display: grid;
+  gap: 18px;
+}
+
+.workspace-page > .settings-panel {
+  flex: none;
+  width: min(100%, 680px);
+  padding: 20px;
+}
+
+.settings-section {
+  display: grid;
+  gap: 8px;
+}
+
+.settings-section h3 {
+  font-size: 13px;
+  font-weight: 650;
+}
+
+.settings-panel .settings-row {
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  min-height: 38px;
+  margin: 0;
+  font-size: 13px;
+}
+
+.settings-panel select {
+  width: 112px;
+  min-height: 34px;
+  padding: 6px 8px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: var(--field, #fff);
+  color: inherit;
+}
+
+.settings-panel p {
+  color: var(--mute);
+  font-size: 13px;
+  line-height: 1.5;
+}
+
+.settings-panel input[role="switch"] {
+  flex: none;
+  margin: 0;
+}
+
+.settings-section + .settings-section,
+.settings-panel .settings-version {
+  border-top: 1px solid var(--line);
+  padding-top: 14px;
+}
+
+.settings-panel .settings-version {
+  min-height: 0;
+  color: var(--mute);
+}
+
+.settings-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 4px;
+}
+
+.settings-actions svg {
+  width: 15px;
+  height: 15px;
+}
+
+.settings-panel .settings-feedback {
+  grid-column: 1;
+  margin-top: -8px;
+}
+
+.settings-panel .settings-feedback:not(:empty) {
+  margin-top: 0;
+}

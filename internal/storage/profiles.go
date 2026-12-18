@@ -55,6 +55,11 @@ func Open(dir string) (*Store, error) {
 			settings TEXT NOT NULL,
 			password BLOB,
 			subscriptions TEXT NOT NULL DEFAULT '[]'
+		);
+		CREATE TABLE IF NOT EXISTS preferences (
+			id INTEGER PRIMARY KEY CHECK (id = 1),
+			theme TEXT NOT NULL,
+			close_to_tray BOOLEAN NOT NULL
 		);`); err != nil {
 		db.Close()
 		return nil, err
@@ -104,6 +109,11 @@ func (s *Store) SaveProfile(settings Settings, password string) error {
 	}
 	_, err = s.db.Exec(`INSERT INTO profiles (id, settings, password) VALUES (?, ?, ?)
 		ON CONFLICT (id) DO UPDATE SET settings = excluded.settings, password = excluded.password`, settings.ID, string(data), protected)
+	return err
+}
+
+func (s *Store) DeleteProfile(id string) error {
+	_, err := s.db.Exec(`DELETE FROM profiles WHERE id = ?`, id)
 	return err
 }
 

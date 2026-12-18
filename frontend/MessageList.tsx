@@ -49,6 +49,15 @@ export function MessageList({
   const rows = virtual
     ? virtualizer.getVirtualItems()
     : messages.map((_, index) => ({ index, start: 0 }));
+  async function copy(text: string, confirmation: string) {
+    try {
+      await navigator.clipboard.writeText(text);
+      tell(confirmation);
+    } catch {
+      tell("请选中文本手动复制");
+    }
+  }
+
   return (
     <div ref={list} className="messages" data-message-count={messages.length}>
       {!messages.length && (
@@ -102,7 +111,7 @@ export function MessageList({
                   {m.sent ? "发送" : "接收"}
                 </span>
                 <div className="payload">
-                  <strong>
+                  <strong title={m.topic}>
                     <i
                       style={{
                         background: colorFor(m.topic),
@@ -118,6 +127,25 @@ export function MessageList({
               </button>
               {active && (
                 <div className="detail">
+                  <div
+                    className="detail-actions"
+                    role="group"
+                    aria-label="复制消息"
+                  >
+                    <button onClick={() => copy(m.text, "已复制消息内容")}>
+                      <Copy /> 复制内容
+                    </button>
+                    <button onClick={() => copy(m.topic, "已复制 Topic")}>
+                      <Copy /> 复制 Topic
+                    </button>
+                    <button
+                      onClick={() =>
+                        copy(`${m.topic}\n${m.text}`, "已复制全部")
+                      }
+                    >
+                      <Copy /> 复制全部
+                    </button>
+                  </div>
                   <pre>
                     {body
                       .split(
@@ -130,10 +158,10 @@ export function MessageList({
                             color:
                               i % 2
                                 ? p.endsWith(":")
-                                  ? "#235ec9"
+                                  ? "var(--json-key, #235ec9)"
                                   : p.startsWith('"')
-                                    ? "#037b62"
-                                    : "#b44b12"
+                                    ? "var(--json-string, #037b62)"
+                                    : "var(--json-literal, #b44b12)"
                                 : undefined,
                           }}
                         >
@@ -141,21 +169,6 @@ export function MessageList({
                         </span>
                       ))}
                   </pre>
-                  <button
-                    className="icon"
-                    aria-label="复制内容"
-                    title="复制内容"
-                    onClick={async () => {
-                      try {
-                        await navigator.clipboard.writeText(m.text);
-                        tell("已复制消息内容");
-                      } catch {
-                        tell("请选中文本手动复制");
-                      }
-                    }}
-                  >
-                    <Copy />
-                  </button>
                 </div>
               )}
             </article>

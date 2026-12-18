@@ -1,0 +1,187 @@
+import { useRef, useState, type ChangeEvent } from "react";
+import { Download, Upload } from "lucide-react";
+import {
+  parseProfiles,
+  serializeProfiles,
+  type SavedProfile,
+} from "./profileTransfer";
+import type { Preferences } from "./desktop";
+import "./settings.css";
+
+export type { SavedProfile } from "./profileTransfer";
+export type { Preferences } from "./desktop";
+
+export type SettingsProps = {
+  preferences: Preferences;
+  onPreferencesChange: (preferences: Preferences) => Promise<void>;
+  profiles: readonly Omit<SavedProfile, "password">[];
+  onImport: (profiles: SavedProfile[]) => Promise<void>;
+  tell: (message: string) => void;
+  version: string;
+};
+
+const themes = {
+  system: "跟随系统",
+  light: "浅色",
+  dark: "深色",
+} satisfies Record<Preferences["theme"], string>;
+
+export function Settings({
+  preferences,
+  onPreferencesChange,
+  profiles,
+  onImport,
+  tell,
+  version,
+}: SettingsProps) {
+  const picker = useRef<HTMLInputElement>(null);
+  const [pending, setPending] = useState<"preferences" | "import" | null>(null);
+  const [feedback, setFeedback] = useState("");
+
+  function report(message: string) {
+    setFeedback(message);
+    tell(message);
+  }
+
+  async function update(next: Preferences) {
+    if (pending) return;
+    setPending("preferences");
+    setFeedback("");
+    try {
+      await onPreferencesChange(next);
+    } catch (error) {
+      report(
+        `无法保存设置${error instanceof Error ? `：${error.message}` : ""}`,
+      );
+    } finally {
+      setPending(null);
+    }
+  }
+
+  async function importFile(event: ChangeEvent<HTMLInputElement>) {
+    const file = event.currentTarget.files?.[0];
+    event.currentTarget.value = "";
+    if (!file) return;
+    setPending("import");
+    setFeedback("");
+    try {
+      const imported = parseProfiles(await file.text());
+      await onImport(imported);
+      const unsupported = imported.filter(
+        ({ protocol, version }) => protocol !== "mqtt" || version !== "3.1.1",
+      ).length;
+      report(
+        `已导入 ${imported.length} 个连接${unsupported ? `，其中 ${unsupported} 个使用当前桌面端不支持的协议或 MQTT 版本` : ""}。`,
+      );
+    } catch (error) {
+      report(`无法导入${error instanceof Error ? `：${error.message}` : ""}`);
+    } finally {
+      setPending(null);
+    }
+  }
+
+  function exportFile() {
+    try {
+      const contents = new Blob([serializeProfiles(profiles)], {
+        type: "application/json",
+      });
+      const url = URL.createObjectURL(contents);
+      const link = document.createElement("a");
+      link.href = url;
+      link.download = "mqdesk-connections.json";
+      document.body.append(link);
+      try {
+        link.click();
+      } finally {
+        link.remove();
+        window.setTimeout(() => URL.revokeObjectURL(url), 30_000);
+      }
+      report("已请求下载连接备份。");
+    } catch (error) {
+      report(`无法导出${error instanceof Error ? `：${error.message}` : ""}`);
+    }
+  }
+
+  return (
+    <div className="settings-panel">
+      <section className="settings-section">
+        <h3>偏好设置</h3>
+        <label className="settings-row">
+          <span>外观主题</span>
+          <select
+            value={preferences.theme}
+            aria-disabled={pending !== null}
+            onChange={(event) =>
+              void update({
+                ...preferences,
+                theme: event.currentTarget.value as Preferences["theme"],
+              })
+            }
+          >
+            {Object.entries(themes).map(([value, label]) => (
+              <option key={value} value={value}>
+                {label}
+              </option>
+            ))}
+          </select>
+        </label>
+        <label className="settings-row">
+          <span>关闭窗口时最小化到托盘</span>
+          <input
+            type="checkbox"
+            role="switch"
+            checked={preferences.closeToTray}
+            aria-disabled={pending !== null}
+            onChange={(event) =>
+              void update({
+                ...preferences,
+                closeToTray: event.currentTarget.checked,
+              })
+            }
+          />
+        </label>
+      </section>
+      <section className="settings-section">
+        <h3>连接备份</h3>
+        <p>
+          使用 MQTTX JSON
+          格式导入或导出连接和订阅。导入时新增连接，导出文件不含密码。
+        </p>
+        <div className="settings-actions">
+          <input
+            ref={picker}
+            type="file"
+            accept=".json,application/json"
+            hidden
+            onChange={(event) => void importFile(event)}
+          />
+          <button
+            type="button"
+            className="btn"
+            disabled={pending !== null}
+            onClick={() => picker.current?.click()}
+          >
+            <Upload aria-hidden="true" />
+            {pending === "import" ? "导入中…" : "导入连接"}
+          </button>
+          <button
+            type="button"
+            className="btn"
+            disabled={pending !== null || !profiles.length}
+            onClick={exportFile}
+          >
+            <Download aria-hidden="true" />
+            导出连接
+          </button>
+        </div>
+        <p className="settings-feedback" role="status">
+          {feedback}
+        </p>
+      </section>
+      <div className="settings-row settings-version">
+        <span>版本</span>
+        <span>{version}</span>
+      </div>
+    </div>
+  );
+}

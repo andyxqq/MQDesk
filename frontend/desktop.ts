@@ -34,6 +34,27 @@ export function saveProfile(settings: object, password: string) {
   return desktop!.call("Desktop.SaveProfile", settings, password);
 }
 
+export type Preferences = {
+  theme: "light" | "dark" | "system";
+  closeToTray: boolean;
+};
+
+export function loadPreferences() {
+  return desktop!.call("Desktop.GetPreferences") as Promise<Preferences>;
+}
+
+export function savePreferences(preferences: Preferences) {
+  return desktop!.call("Desktop.SavePreferences", preferences);
+}
+
+export function deleteProfile(id: string) {
+  return desktop!.call("Desktop.DeleteProfile", id);
+}
+
+export function importProfiles(profiles: object[]) {
+  return desktop!.call("Desktop.ImportProfiles", profiles);
+}
+
 export function persistSubscriptions(id: string, subscriptions: object[]) {
   return desktop!.call("Desktop.SaveSubscriptions", id, subscriptions);
 }

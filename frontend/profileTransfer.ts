@@ -1,0 +1,227 @@
+export type ProfileSubscription = {
+  topic: string;
+  color: string;
+  qos: number;
+  enabled: boolean;
+};
+
+export type SavedProfile = {
+  id: string;
+  group: string;
+  name: string;
+  host: string;
+  port: string;
+  protocol: string;
+  version: string;
+  client: string;
+  username: string;
+  password: string;
+  timeout: string;
+  keepAlive: string;
+  clean: boolean;
+  autoReconnect: boolean;
+  interval: string;
+  subscriptions: ProfileSubscription[];
+};
+
+type Fields = Record<string, unknown>;
+
+function object(value: unknown): value is Fields {
+  return typeof value === "object" && value !== null && !Array.isArray(value);
+}
+
+function invalid(field: string): never {
+  throw new Error(`${field}格式无效`);
+}
+
+function requiredText(value: unknown, field: string): string {
+  if (typeof value !== "string" || !value.trim() || value.includes("\0")) {
+    invalid(field);
+  }
+  return value;
+}
+
+function optionalText(value: unknown, field: string): string {
+  if (value == null) return "";
+  if (typeof value !== "string") invalid(field);
+  return value;
+}
+
+function boolean(value: unknown, field: string, fallback: boolean): boolean {
+  if (value === undefined) return fallback;
+  if (typeof value !== "boolean") invalid(field);
+  return value;
+}
+
+function integer(
+  value: unknown,
+  field: string,
+  min: number,
+  max: number,
+): number {
+  if (
+    typeof value !== "number" ||
+    !Number.isInteger(value) ||
+    value < min ||
+    value > max
+  ) {
+    invalid(field);
+  }
+  return value;
+}
+
+function parseSubscriptions(value: unknown): ProfileSubscription[] {
+  if (value === undefined) return [];
+  if (!Array.isArray(value)) invalid("订阅列表");
+  return value.map((subscription: unknown, index) => {
+    if (!object(subscription)) invalid(`订阅 ${index + 1}`);
+    const topic = requiredText(subscription.topic, `订阅 ${index + 1} 的主题`);
+    const parts = topic.split("/");
+    if (
+      parts.some(
+        (part, i) =>
+          (part.includes("+") && part !== "+") ||
+          (part.includes("#") && (part !== "#" || i !== parts.length - 1)),
+      )
+    )
+      invalid(`订阅 ${index + 1} 的主题`);
+    const { color } = subscription;
+    return {
+      topic,
+      qos: integer(subscription.qos ?? 0, "订阅 QoS", 0, 2),
+      enabled: !boolean(subscription.disabled, "订阅停用状态", false),
+      color:
+        typeof color === "string" && /^#[\da-f]{6}$/i.test(color)
+          ? color
+          : "#347cf5",
+    };
+  });
+}
+
+export function parseProfiles(text: string): SavedProfile[] {
+  let data: unknown;
+  try {
+    data = JSON.parse(text.replace(/^\uFEFF/, ""));
+  } catch {
+    throw new Error("无法读取 JSON，请选择 MQTTX 格式的连接备份文件");
+  }
+  const records: unknown[] = Array.isArray(data) ? data : [data];
+  const profiles: SavedProfile[] = [];
+  for (const [index, value] of records.entries()) {
+    try {
+      if (!object(value)) invalid("连接记录");
+      const name = requiredText(value.name, "连接名称");
+      if (boolean(value.isCollection, "记录类型", false)) continue;
+      const host = requiredText(value.host, "主机");
+      if (/[\s/?#@]/.test(host)) invalid("主机");
+      const port = integer(value.port, "端口", 1, 65535);
+      const protocol = value.protocol ?? "mqtt";
+      if (
+        protocol !== "mqtt" &&
+        protocol !== "mqtts" &&
+        protocol !== "ws" &&
+        protocol !== "wss"
+      )
+        invalid("连接协议");
+      const ssl = boolean(value.ssl, "TLS 状态", false);
+      const version = value.mqttVersion ?? "3.1.1";
+      if (version !== "3.1" && version !== "3.1.1" && version !== "5.0")
+        invalid("MQTT 版本");
+      const timeoutMs = integer(
+        value.connectTimeout ?? 10_000,
+        "连接超时",
+        0,
+        Number.MAX_SAFE_INTEGER,
+      );
+      const retryMs = integer(
+        value.reconnectPeriod ?? 4_000,
+        "重连周期",
+        0,
+        Number.MAX_SAFE_INTEGER,
+      );
+      const autoReconnect = boolean(value.reconnect, "自动重连状态", false);
+      profiles.push({
+        // Import copies so backup IDs cannot overwrite existing profiles.
+        id: crypto.randomUUID(),
+        group: optionalText(value.mqdeskGroup, "分组").trim(),
+        name,
+        host,
+        port: String(port),
+        protocol:
+          ssl && protocol === "mqtt"
+            ? "mqtts"
+            : ssl && protocol === "ws"
+              ? "wss"
+              : protocol,
+        version,
+        client: requiredText(value.clientId, "客户端 ID"),
+        username: optionalText(value.username, "用户名"),
+        password: optionalText(value.password, "密码"),
+        timeout: String(
+          Math.min(120, Math.max(1, Math.ceil(timeoutMs / 1000))),
+        ),
+        keepAlive: String(
+          integer(value.keepalive ?? 60, "Keep Alive", 0, 65535),
+        ),
+        clean: boolean(value.clean, "会话清理状态", true),
+        autoReconnect: autoReconnect && retryMs > 0,
+        interval: String(
+          Math.min(2_147_483, Math.max(1, Math.ceil(retryMs / 1000))),
+        ),
+        subscriptions: parseSubscriptions(value.subscriptions),
+      });
+    } catch (error) {
+      throw new Error(
+        `第 ${index + 1} 条记录：${error instanceof Error ? error.message : "格式无效"}`,
+      );
+    }
+  }
+  if (!profiles.length) throw new Error("备份文件中没有连接配置");
+  return profiles;
+}
+
+export function serializeProfiles(
+  profiles: readonly Omit<SavedProfile, "password">[],
+): string {
+  // MQTTX Desktop's JSON backup is a top-level array of connection records.
+  const connections = profiles.map((profile, orderId) => {
+    const ssl = profile.protocol === "mqtts" || profile.protocol === "wss";
+    return {
+      id: profile.id,
+      mqdeskGroup: profile.group || undefined,
+      name: profile.name,
+      host: profile.host,
+      port: Number(profile.port),
+      protocol: profile.protocol,
+      mqttVersion: profile.version,
+      clientId: profile.client,
+      username: profile.username,
+      keepalive: Number(profile.keepAlive),
+      connectTimeout: Number(profile.timeout) * 1000,
+      clean: profile.clean,
+      reconnect: profile.autoReconnect,
+      reconnectPeriod: Number(profile.interval) * 1000,
+      ssl,
+      certType: ssl ? "server" : "",
+      ca: "",
+      cert: "",
+      key: "",
+      path:
+        profile.protocol === "ws" || profile.protocol === "wss" ? "/mqtt" : "",
+      isCollection: false,
+      parentId: null,
+      orderId,
+      unreadMessageCount: 0,
+      subscriptions: profile.subscriptions.map(
+        ({ topic, qos, enabled, color }) => ({
+          topic,
+          qos,
+          disabled: !enabled,
+          color,
+        }),
+      ),
+      messages: [],
+    };
+  });
+  return JSON.stringify(connections, null, 2) + "\n";
+}

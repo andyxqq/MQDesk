@@ -300,6 +300,7 @@ main {
   flex: 1;
   min-width: 0;
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   grid-template-rows: 82px minmax(140px, 1fr) clamp(212px, 28vh, 310px);
   gap: 14px;
   overflow: auto;
@@ -545,11 +546,24 @@ em {
 .detail {
   margin: 0 44px 14px 204px;
   padding: 10px 12px;
-  display: flex;
-  align-items: flex-start;
-  justify-content: space-between;
   background: #f0f4fa;
   border-radius: 10px;
+}
+.detail-actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 4px;
+  margin-bottom: 6px;
+}
+.detail-actions button {
+  gap: 4px;
+  padding: 4px 6px;
+  font-size: 12px;
+}
+.detail-actions svg {
+  width: 14px;
+  height: 14px;
 }
 .detail pre {
   font: 13px/1.45 var(--mono);
@@ -842,7 +856,7 @@ output {
   .connection p {
     font-size: 10px;
   }
-  .panel h2,
+  .panel:not(.workspace-page) h2,
   kbd,
   .headings,
   .entry > span:nth-child(4),
@@ -902,7 +916,57 @@ output {
     font-size: 12px;
   }
 }
-.create-menu {
+
+:root {
+  --menu-surface: #fff;
+  --menu-text: #334055;
+  --menu-hover: #e7edf7;
+  --menu-accent: #1658bc;
+  --menu-shadow: #14255224;
+}
+:root[data-theme="dark"] {
+  --menu-surface: #202c3d;
+  --menu-text: #dbe5f3;
+  --menu-hover: #2b405d;
+  --menu-accent: #a5caff;
+  --menu-shadow: #0006;
+}
+@supports (appearance: base-select) {
+  select,
+  select::picker(select) {
+    appearance: base-select;
+  }
+  select::picker-icon {
+    color: var(--mute);
+  }
+  select::picker(select) {
+    border: 1px solid var(--line);
+    border-radius: 10px;
+    padding: 4px;
+    background: var(--menu-surface);
+    color: var(--menu-text);
+    box-shadow: 0 8px 24px var(--menu-shadow);
+    margin: 4px 0;
+  }
+  option {
+    padding: 7px 9px;
+    border-radius: 6px;
+  }
+  option:checked {
+    color: var(--menu-accent);
+    font-weight: 600;
+  }
+  option:hover,
+  option:focus-visible {
+    background: var(--menu-hover);
+  }
+  option::checkmark {
+    order: 1;
+    margin-inline-start: auto;
+  }
+}
+.create-menu,
+.subscription-menu {
   inset: auto;
   position: fixed;
   margin: 0;
@@ -910,12 +974,37 @@ output {
   border: 1px solid var(--line);
   border-radius: 10px;
   padding: 4px;
-  background: #fff;
-  color: #334055;
-  box-shadow: 0 8px 24px #14255224;
+  background: var(--menu-surface);
+  color: var(--menu-text);
+  box-shadow: 0 8px 24px var(--menu-shadow);
 }
-.create-menu button {
+.create-menu button,
+.subscription-menu button {
   width: 100%;
   justify-content: flex-start;
   padding: 7px 9px;
+}
+.create-menu button:hover,
+.create-menu button:focus-visible,
+.subscription-menu button:hover,
+.subscription-menu button:focus-visible {
+  background: var(--menu-hover);
+}
+main:has(> .workspace-page) {
+  grid-template-rows: minmax(0, 1fr);
+  padding-top: 14px;
+}
+.workspace-page {
+  overflow: auto;
+}
+.workspace-page > header {
+  flex: none;
+  border-bottom: 1px solid var(--line);
+  justify-content: flex-start;
+  flex-wrap: wrap;
+}
+.workspace-page .empty {
+  display: grid;
+  justify-items: center;
+  gap: 12px;
 }

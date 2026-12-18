@@ -12,6 +12,28 @@ try {
   const btn = (name) => page.getByRole("button", { name, exact: true });
   await page.locator("article").first().waitFor();
   await page.waitForTimeout(250);
+  await page.locator('aside button[title="设置"]').click();
+  const settings = page.locator('.workspace-page');
+  for (const [width, height] of [[1320, 870], [390, 400]]) {
+    await page.setViewportSize({ width, height });
+    assert((await settings.boundingBox()).height > height * 0.8);
+    await page.locator('.settings-version').scrollIntoViewIfNeeded();
+    assert(await settings.evaluate(el => el.scrollWidth <= el.clientWidth));
+  }
+  await page.setViewportSize({ width: 1320, height: 870 });
+  const theme = settings.locator('select');
+  const tray = await settings.getByRole('switch').boundingBox();
+  const select = await theme.boundingBox();
+  assert.equal(tray.x + tray.width, select.x + select.width);
+  assert(tray.width >= 31);
+  await theme.selectOption('dark');
+  await page.waitForSelector('[data-theme="dark"]');
+  await theme.selectOption('light');
+  await btn('返回工作台').click();
+  for (const action of ['禁用订阅', '启用订阅']) {
+    await page.locator('.subscription').first().click({button: 'right'});
+    await page.locator('.subscription-menu').getByText(action).click();
+  }
   const list = page.locator(".messages");
   const atBottom = () =>
     list.evaluate((el) => el.scrollHeight - el.clientHeight - el.scrollTop < 2);
@@ -96,9 +118,20 @@ try {
   await page.locator(".history button").first().click();
   await btn("工厂网关").click();
   await btn("格式化").click();
-  await page.locator(".cm-content").press("Control+Enter");
-  assert.equal(await page.locator("article").count(), 25);
   const editor = page.locator(".cm-content");
+  const longTopic = 'devices/' + 'segment/'.repeat(60) + 'telemetry';
+  await page.getByLabel('发布主题').fill(longTopic);
+  const beforeSend = await editor.innerText();
+  await editor.press("Control+Enter");
+  assert.equal(await page.locator("article").count(), 25);
+  assert.equal(await editor.innerText(), beforeSend);
+  await btn('历史').click();
+  for (const selector of ['.payload strong', '.history p']) {
+    const topic = page.locator(`${selector}[title="${longTopic}"]`).first();
+    assert(await topic.evaluate(el => el.scrollWidth > el.clientWidth &&
+      getComputedStyle(el).textOverflow === 'ellipsis'));
+  }
+  await page.keyboard.press('Escape');
   await editor.press("Control+a");
   await page.keyboard.insertText("{bad");
   await editor.press("Control+Enter");

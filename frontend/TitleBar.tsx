@@ -38,7 +38,7 @@ export function TitleBar({ onError }: { onError: (message: string) => void }) {
   return (
     <header className="titlebar">
       <span className="titlebar-brand">
-        <Activity size={17} strokeWidth={2.6} /> MQDesk
+        <Activity size={17} strokeWidth={2.6} /> MQ Desk
       </span>
       <div className="window-controls" role="group" aria-label="窗口控制">
         <button

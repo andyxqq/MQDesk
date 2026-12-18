@@ -31,9 +31,12 @@ export function Editor({
         structured ? json() : [],
         syntaxHighlighting(
           HighlightStyle.define([
-            { tag: tags.propertyName, color: "#245ac5" },
-            { tag: tags.string, color: "#037b62" },
-            { tag: [tags.bool, tags.number], color: "#b44b12" },
+            { tag: tags.propertyName, color: "var(--json-key, #245ac5)" },
+            { tag: tags.string, color: "var(--json-string, #037b62)" },
+            {
+              tag: [tags.bool, tags.number],
+              color: "var(--json-literal, #b44b12)",
+            },
           ]),
         ),
         EditorView.updateListener.of((u) => {

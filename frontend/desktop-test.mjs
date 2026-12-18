@@ -131,6 +131,7 @@ async function verifyMQTT(page, host, port, broker) {
     }
     await form.getByLabel("重连周期（秒）").fill("1");
     await form.getByRole("button", { name: "连接", exact: true }).click();
+    await page.getByRole("heading", { name: id, exact: true }).waitFor();
     await button(page, "断开").waitFor();
   }
   async function publish(value) {
