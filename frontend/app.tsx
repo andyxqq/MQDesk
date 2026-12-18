@@ -35,6 +35,7 @@ import {
 } from "lucide-react";
 import { Editor } from "./Editor";
 import { MessageList } from "./MessageList";
+import { formatPayload } from "./formatPayload";
 import { TitleBar } from "./TitleBar";
 import {
   SubscriptionMenu,
@@ -233,6 +234,7 @@ function supported(profile: Connection) {
 }
 const blankConnection = connection("", "");
 const hiddenDemoKey = (id: string) => `mqdesk.hidden.${id}`;
+const tolerantKey = "mqdesk.tolerantJson";
 const preferencesKey = "mqdesk.preferences";
 const defaultPreferences: Preferences = { theme: "light", closeToTray: false };
 
@@ -317,6 +319,7 @@ function App() {
     [note, notice] = useState(""),
     [profilesReady, setProfilesReady] = useState(!isDesktop),
     [savingProfile, setSavingProfile] = useState(false),
+    [tolerant, setTolerant] = useState(() => localStorage.getItem(tolerantKey) !== "false"),
     [settingsOpen, setSettingsOpen] = useState(false),
     [preferences, setPreferences] = useState(
       isDesktop ? defaultPreferences : browserPreferences,
@@ -592,11 +595,9 @@ function App() {
     );
   }, [auto, c.online, c.id, simulationTopic]);
   function format() {
-    try {
-      patch({ body: JSON.stringify(JSON.parse(c.body), null, 2) });
-    } catch {
-      tell("JSON 格式有误，请检查括号和引号");
-    }
+    const { body, warning } = formatPayload(c.body, tolerant);
+    if (body !== c.body) patch({ body });
+    if (warning) tell(warning);
   }
   function send() {
     if (!c.online) return tell("请先连接");
@@ -932,6 +933,11 @@ function App() {
               </header>
               <Settings
                 preferences={preferences}
+                tolerant={tolerant}
+                onToleranceChange={(enabled) => {
+                  localStorage.setItem(tolerantKey, String(enabled));
+                  setTolerant(enabled);
+                }}
                 onPreferencesChange={changePreferences}
                 profiles={connections
                   .filter(
@@ -1108,6 +1114,7 @@ function App() {
                   messages={visible}
                   hasLogs={c.logs.length > 0}
                   paused={paused}
+                  tolerant={tolerant}
                   expanded={expanded}
                   expand={expand}
                   colorFor={(topic) =>

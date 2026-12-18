@@ -12,6 +12,8 @@ export type { SavedProfile } from "./profileTransfer";
 export type { Preferences } from "./desktop";
 
 export type SettingsProps = {
+  tolerant: boolean;
+  onToleranceChange: (enabled: boolean) => void;
   preferences: Preferences;
   onPreferencesChange: (preferences: Preferences) => Promise<void>;
   profiles: readonly Omit<SavedProfile, "password">[];
@@ -27,6 +29,8 @@ const themes = {
 } satisfies Record<Preferences["theme"], string>;
 
 export function Settings({
+  tolerant,
+  onToleranceChange,
   preferences,
   onPreferencesChange,
   profiles,
@@ -124,6 +128,15 @@ export function Settings({
               </option>
             ))}
           </select>
+        </label>
+        <label className="settings-row" title="在编辑器和展开的消息中格式化完整的 JSON 片段，保留其余文本。发送仍严格校验。">
+          <span>JSON 容错格式化</span>
+          <input
+            type="checkbox"
+            role="switch"
+            checked={tolerant}
+            onChange={(event) => onToleranceChange(event.currentTarget.checked)}
+          />
         </label>
         <label className="settings-row">
           <span>关闭窗口时最小化到托盘</span>

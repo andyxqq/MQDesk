@@ -22,7 +22,9 @@ try {
   }
   await page.setViewportSize({ width: 1320, height: 870 });
   const theme = settings.locator('select');
-  const tray = await settings.getByRole('switch').boundingBox();
+  const tray = await settings.getByRole('switch', { name: '关闭窗口时最小化到托盘' }).boundingBox();
+  const tolerant = settings.getByRole('switch', { name: 'JSON 容错格式化' });
+  assert(await tolerant.isChecked());
   const select = await theme.boundingBox();
   assert.equal(tray.x + tray.width, select.x + select.width);
   assert(tray.width >= 31);
@@ -146,6 +148,38 @@ try {
   assert.equal(await list.evaluate((el) => el.scrollTop), 0);
   await btn("恢复跟随").click();
   assert(await atBottom());
+  const first = { data: ['a"}b', { id: 1 }] };
+  const raw = `11${JSON.stringify(first)}22[2]FF`;
+  const pretty = `11${JSON.stringify(first, null, 2)}22[\n  2\n]FF`;
+  await editor.press('Control+a');
+  await page.keyboard.insertText(raw);
+  await btn('格式化').click();
+  await page.getByText('JSON 格式有误，已格式化 2 个 JSON 片段').waitFor();
+  assert.equal(await editor.innerText(), pretty);
+  await editor.press('Control+Enter');
+  await page.getByText('JSON 格式有误，请检查后发送').waitFor();
+  await page.getByLabel('消息格式').selectOption('Text');
+  await editor.press('Control+a');
+  await page.keyboard.insertText(raw);
+  await editor.press('Control+Enter');
+  const row = page.locator('article').last();
+  if (!(await row.locator('pre').count())) await row.locator('.entry').click();
+  assert.equal(await row.locator('pre').textContent(), pretty);
+  await page.evaluate(() => {
+    navigator.clipboard.writeText = async text => { window.copied = text; };
+  });
+  await row.getByText('复制内容').click();
+  assert.equal(await page.evaluate(() => window.copied), raw);
+  await row.getByText('复制全部').click();
+  assert.equal(await page.evaluate(() => window.copied), `${longTopic}\n${raw}`);
+  await page.locator('aside button[title="设置"]').click();
+  await tolerant.uncheck();
+  await btn('返回工作台').click();
+  assert.equal(await row.locator('pre').textContent(), raw);
+  await page.getByLabel('消息格式').selectOption('JSON');
+  await btn('格式化').click();
+  await page.getByText('JSON 格式有误，请检查括号和引号').first().waitFor();
+  assert.equal(await editor.innerText(), raw);
   for (const width of [1024, 768, 390]) {
     await page.setViewportSize({ width, height: 780 });
     assert.equal(
@@ -166,6 +200,10 @@ try {
   await btn("收起导航").click();
   await btn("打开导航").click();
   await btn("新建").waitFor();
+  await page.setViewportSize({ width: 1320, height: 870 });
+  await page.reload();
+  await page.locator('aside button[title="设置"]').click();
+  assert.equal(await tolerant.isChecked(), false);
   assert.deepEqual(errors, []);
   console.log("Prototype smoke tests passed");
 } finally {

@@ -7,6 +7,7 @@ import {
   ChevronRight,
   Copy,
 } from "lucide-react";
+import { formatPayload } from "./formatPayload";
 import type { Message } from "./desktop";
 
 const encoder = new TextEncoder();
@@ -15,6 +16,7 @@ export function MessageList({
   messages,
   hasLogs,
   paused,
+  tolerant,
   expanded,
   expand,
   colorFor,
@@ -23,6 +25,7 @@ export function MessageList({
   messages: Message[];
   hasLogs: boolean;
   paused: boolean;
+  tolerant: boolean;
   expanded: string;
   expand: (id: string) => void;
   colorFor: (topic: string) => string;
@@ -73,14 +76,7 @@ export function MessageList({
         {rows.map(({ index, start }) => {
           const m = messages[index];
           const active = expanded === m.id;
-          let body = m.text;
-          if (active) {
-            try {
-              body = JSON.stringify(JSON.parse(m.text), null, 2);
-            } catch {
-              /* plain text */
-            }
-          }
+          const formatted = active ? formatPayload(m.text, tolerant) : undefined;
           return (
             <article
               key={m.id}
@@ -146,8 +142,11 @@ export function MessageList({
                       <Copy /> 复制全部
                     </button>
                   </div>
+                  {formatted?.warning && /[\[{]/.test(m.text) && (
+                    <small>{formatted.warning}</small>
+                  )}
                   <pre>
-                    {body
+                    {(formatted?.body ?? m.text)
                       .split(
                         /("(?:\\.|[^"\\])*"\s*:|"(?:\\.|[^"\\])*"|-?\d+(?:\.\d+)?)/g,
                       )
