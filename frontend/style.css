@@ -5,6 +5,8 @@
     "Microsoft YaHei UI",
     sans-serif;
   color: #202735;
+  --sidebar-width: clamp(238px, 20vw, 290px);
+  --titlebar-height: max(36px, var(--mygo-titlebar-height, 0px));
   --blue: #116ceb;
   --mute: #657185;
   --line: #e6eaf0;
@@ -80,12 +82,15 @@ h2 {
   overflow: hidden;
 }
 .titlebar {
+  position: absolute;
+  inset: 0 0 auto;
+  z-index: 2;
   --app-region: drag;
   display: flex;
   justify-content: space-between;
-  height: 36px;
-  background: #ebedf3;
-  border-bottom: 1px solid #e2e6ed;
+  height: var(--titlebar-height);
+  padding-left: var(--mygo-titlebar-inset-left, 0px);
+  padding-right: var(--mygo-titlebar-inset-right, 0px);
   user-select: none;
 }
 .titlebar-brand {
@@ -127,11 +132,38 @@ h2 {
   outline: 2px solid var(--blue);
   outline-offset: -3px;
 }
-.desktop-shell {
-  height: calc(100dvh - 36px);
+.desktop-shell main {
+  margin-top: var(--titlebar-height);
 }
 .desktop-shell aside {
-  padding-top: 13px;
+  padding-top: var(--titlebar-height);
+}
+.desktop-shell aside > section:first-child > header {
+  margin-block: 0 4px;
+}
+.mac-shell {
+  --titlebar-height: max(
+    38px,
+    calc(var(--mygo-titlebar-controls-bottom, 32px) + 6px)
+  );
+}
+.mac-shell .titlebar-brand {
+  display: none;
+}
+@media (width > 940px) {
+  .mac-shell:not(.hiddenSide) .titlebar {
+    width: var(--sidebar-width);
+  }
+  .mac-shell:not(.hiddenSide) main {
+    margin-top: 0;
+  }
+  .mac-shell:not(.hiddenSide) .connection {
+    --app-region: drag;
+  }
+  .mac-shell .connection button,
+  .mac-shell .connection input {
+    --app-region: no-drag;
+  }
 }
 .mobile,
 .shade,
@@ -140,7 +172,7 @@ h2 {
 }
 aside {
   background: #ebedf3;
-  width: clamp(238px, 20vw, 290px);
+  width: var(--sidebar-width);
   padding: 0 15px;
   display: flex;
   flex-direction: column;
@@ -301,13 +333,42 @@ main {
   min-width: 0;
   display: grid;
   grid-template-columns: minmax(0, 1fr);
-  grid-template-rows: 82px minmax(140px, 1fr) clamp(212px, 28vh, 310px);
-  gap: 14px;
+  --publish-min: 164px;
+  --publish-default: clamp(212px, 28vh, 310px);
+  --log-min: 164px;
+  --header-height: 70px;
+  --split-height: 14px;
+  grid-template-rows:
+    var(--header-height) minmax(var(--log-min), 1fr)
+    var(--split-height) clamp(
+      var(--publish-min),
+      var(--publish-height, var(--publish-default)),
+      100% - var(--header-height) - var(--split-height) - var(--log-min)
+    );
   overflow: auto;
 }
 .connection {
   gap: 13px;
-  margin-bottom: -10px;
+  margin-bottom: 0;
+}
+.panel-splitter {
+  display: grid;
+  place-items: center;
+  cursor: row-resize;
+  touch-action: none;
+  user-select: none;
+}
+.panel-splitter::before {
+  content: "";
+  width: 44px;
+  height: 3px;
+  border-radius: 2px;
+  background: var(--mute);
+  opacity: 0.35;
+}
+.panel-splitter:is(:hover, :active, :focus-visible)::before {
+  background: var(--blue);
+  opacity: 1;
 }
 .connection p {
   font-size: 12px;
@@ -839,9 +900,12 @@ output {
     display: block;
     z-index: 3;
   }
+  .desktop-shell.drawer aside {
+    padding-top: 13px;
+  }
   .desktop-shell.drawer aside,
   .desktop-shell.drawer .shade {
-    top: 36px;
+    top: var(--titlebar-height);
   }
   .connection {
     gap: 7px;
@@ -850,8 +914,10 @@ output {
 @media (max-width: 700px) {
   main {
     padding: 0 7px 7px;
-    gap: 8px;
-    grid-template-rows: 65px minmax(190px, 1fr) 230px;
+    --header-height: 62px;
+    --log-min: 190px;
+    --publish-min: 210px;
+    --publish-default: 230px;
   }
   .connection {
     padding: 0 4px;

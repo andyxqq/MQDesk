@@ -8,6 +8,7 @@ import (
 	"log"
 	"os"
 	"path/filepath"
+	"runtime"
 	"strconv"
 	"time"
 
@@ -162,7 +163,16 @@ func main() {
 		case "100", "1000":
 			url += "?benchmark=" + rate
 		}
-		window := mygo.NewWindow(mygo.WindowOptions{Title: "MQ Desk", URL: url, Frameless: true, Width: 1320, Height: 870, MinWidth: 390, MinHeight: 540})
+		opts := mygo.WindowOptions{
+			Title: "MQ Desk", URL: url, Width: 1320, Height: 870, MinWidth: 390, MinHeight: 540,
+			TitleBarStyle:     mygo.TitleBarHidden,
+			TitleBarHeight:    36,
+			HideWindowButtons: runtime.GOOS == "windows",
+		}
+		if runtime.GOOS == "darwin" {
+			opts.TrafficLightPosition = &mygo.Point{X: 18, Y: 18}
+		}
+		window := mygo.NewWindow(opts)
 		enableCloseToTray(window, store)
 	})
 	if err := mygo.App.Run(); err != nil {

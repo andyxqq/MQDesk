@@ -13,6 +13,7 @@ const desktop = (
     mygo?: {
       call(method: string, ...args: unknown[]): Promise<unknown>;
       channel<T>(receive: (value: T) => void): { close(): void };
+      platform: string;
       window: {
         minimize(): Promise<void>;
         toggleMaximize(): Promise<void>;
@@ -24,7 +25,9 @@ const desktop = (
 ).mygo;
 
 export const isDesktop = !!desktop;
-export const desktopWindow = desktop?.window;
+export const isMac = desktop?.platform === "darwin";
+export const desktopWindow =
+  desktop?.platform === "win32" ? desktop.window : undefined;
 
 export function loadProfiles<T>() {
   return desktop!.call("Desktop.Profiles") as Promise<T[]>;

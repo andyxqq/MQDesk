@@ -14,7 +14,7 @@ MQDesk 是 Windows MQTT 调试工具，使用 MyGo WebView2、Go 和 React。桌
 
 真实连接和订阅保存在 `%LOCALAPPDATA%\MQDesk\mqdesk.sqlite3`。密码进入数据库前由 Windows DPAPI 加密。重启后加载保存的配置，连接保持离线，消息记录保留在当前进程内存中。
 
-窗口顶部空白处可拖动，双击可在最大化与还原之间切换。右侧按钮控制最小化、最大化、还原和关闭。
+应用内容延伸到标题栏。macOS 保留左侧红黄绿按钮，Windows 使用右侧自绘窗口按钮。拖动标题栏空白处可移动窗口。
 
 可用 EMQX 公共 Broker `broker.emqx.io:1883` 验证收发。为测试主题加上独有前缀，并使用合成消息。公共 Broker 的 TCP 连接不加密。
 

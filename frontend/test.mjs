@@ -47,6 +47,23 @@ try {
       .evaluate((el) => el.classList.contains("expanded")),
   );
   await page.screenshot({ path: "../MQDesk.png" });
+  const entries = page.locator(".entry");
+  await entries.nth(0).click();
+  await entries.nth(1).click();
+  assert.equal(await page.locator("article.expanded").count(), 3);
+  await entries.nth(0).click();
+  assert.equal(await entries.nth(1).getAttribute("aria-expanded"), "true");
+  const splitter = page.locator(".panel-splitter");
+  const publishHeight = async () => (await page.locator(".publish").boundingBox()).height;
+  const initialHeight = await publishHeight();
+  await splitter.hover();
+  const bar = await splitter.boundingBox();
+  await page.mouse.down();
+  await page.mouse.move(bar.x + bar.width / 2, bar.y + bar.height / 2 - 60, { steps: 5 });
+  await page.mouse.up();
+  assert(Math.abs((await publishHeight()) - initialHeight - 60) < 2);
+  await splitter.dblclick();
+  assert.equal(await publishHeight(), initialHeight);
   await btn("新建").click();
   await btn("新建分组").click();
   await page.getByLabel("分组名称").fill("测试分组");

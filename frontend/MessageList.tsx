@@ -18,7 +18,7 @@ export function MessageList({
   paused,
   tolerant,
   expanded,
-  expand,
+  toggleMessage,
   colorFor,
   tell,
 }: {
@@ -26,8 +26,8 @@ export function MessageList({
   hasLogs: boolean;
   paused: boolean;
   tolerant: boolean;
-  expanded: string;
-  expand: (id: string) => void;
+  expanded: ReadonlySet<string>;
+  toggleMessage: (id: string) => void;
   colorFor: (topic: string) => string;
   tell: (text: string) => void;
 }) {
@@ -75,8 +75,10 @@ export function MessageList({
       >
         {rows.map(({ index, start }) => {
           const m = messages[index];
-          const active = expanded === m.id;
-          const formatted = active ? formatPayload(m.text, tolerant) : undefined;
+          const active = expanded.has(m.id);
+          const formatted = active
+            ? formatPayload(m.text, tolerant)
+            : undefined;
           return (
             <article
               key={m.id}
@@ -99,7 +101,7 @@ export function MessageList({
               <button
                 aria-expanded={active}
                 className="gridrow entry"
-                onClick={() => expand(active ? "" : m.id)}
+                onClick={() => toggleMessage(m.id)}
               >
                 <time>{m.stamp}</time>
                 <span className={m.sent ? "tx" : "rx"}>

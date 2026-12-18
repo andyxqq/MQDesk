@@ -46,6 +46,7 @@ import {
   deleteProfile,
   importProfiles,
   isDesktop,
+  isMac,
   loadPreferences,
   loadProfiles,
   persistSubscriptions,
@@ -115,6 +116,11 @@ function sample(i: number) {
 }
 const benchmark = Number(new URLSearchParams(location.search).get("benchmark"));
 const replayRate = benchmark === 100 || benchmark === 1000 ? benchmark : 0;
+function resizePublish(bar: HTMLElement, delta: number) {
+  const height = bar.nextElementSibling!.getBoundingClientRect().height - delta;
+  bar.parentElement!.style.setProperty("--publish-height", `${height}px`);
+}
+
 const logLimit = replayRate ? 100_000 : 500;
 const seed = Array.from({ length: 24 }, (_, i) => sample(i)).reverse();
 function connection(
@@ -312,14 +318,18 @@ function App() {
     [filter, filterBy] = useState(""),
     [query, search] = useState(""),
     [direction, show] = useState("全部"),
-    [expanded, expand] = useState<string>(seed[seed.length - 1].id),
+    [expanded, setExpanded] = useState(
+      () => new Set<string>([seed[seed.length - 1].id]),
+    ),
     [paused, pause] = useState(false),
     [modal, dialog] = useState(""),
     [editing, edit] = useState(-1),
     [note, notice] = useState(""),
     [profilesReady, setProfilesReady] = useState(!isDesktop),
     [savingProfile, setSavingProfile] = useState(false),
-    [tolerant, setTolerant] = useState(() => localStorage.getItem(tolerantKey) !== "false"),
+    [tolerant, setTolerant] = useState(
+      () => localStorage.getItem(tolerantKey) !== "false",
+    ),
     [settingsOpen, setSettingsOpen] = useState(false),
     [preferences, setPreferences] = useState(
       isDesktop ? defaultPreferences : browserPreferences,
@@ -455,7 +465,7 @@ function App() {
     filterBy("");
     search("");
     show("全部");
-    expand("");
+    setExpanded(new Set());
     pause(false);
     open(false);
     simulate(false);
@@ -515,6 +525,14 @@ function App() {
     () => c.logs.reduce((count, m) => count + Number(!m.sent), 0),
     [c.logs],
   );
+  function toggleMessage(id: string) {
+    setExpanded((previous) => {
+      const next = new Set(previous);
+      if (!next.delete(id)) next.add(id);
+      if (next.size <= logLimit) return next;
+      return new Set(c.logs.filter((m) => next.has(m.id)).map((m) => m.id));
+    });
+  }
   const visible = useMemo(() => {
     if (!filter && direction === "全部" && !query) return c.logs;
     const term = query.toLowerCase();
@@ -648,15 +666,16 @@ function App() {
   }
   return (
     <>
-      {isDesktop && <TitleBar onError={tell} />}
       <div
         className={
           "shell " +
           (isDesktop ? "desktop-shell " : "") +
+          (isMac ? "mac-shell " : "") +
           (hidden ? "hiddenSide " : "") +
           (drawer ? "drawer" : "")
         }
       >
+        {isDesktop && <TitleBar onError={tell} />}
         {drawer && (
           <button
             className="shade"
@@ -710,11 +729,7 @@ function App() {
               >
                 <Plus />
               </button>
-              <div
-                id="create-menu"
-                className="create-menu"
-                popover="auto"
-              >
+              <div id="create-menu" className="create-menu" popover="auto">
                 {["新建连接", "新建分组"].map((action) => (
                   <button
                     key={action}
@@ -1116,7 +1131,7 @@ function App() {
                   paused={paused}
                   tolerant={tolerant}
                   expanded={expanded}
-                  expand={expand}
+                  toggleMessage={toggleMessage}
                   colorFor={(topic) =>
                     c.subscriptions.find((s) => matches(s.topic, topic))
                       ?.color || "#8c98ac"
@@ -1124,6 +1139,40 @@ function App() {
                   tell={tell}
                 />
               </section>
+              <div
+                className="panel-splitter"
+                role="separator"
+                aria-label="调整消息记录和发布消息高度"
+                tabIndex={0}
+                onPointerDown={(event) => {
+                  if (event.button !== 0 || !event.isPrimary) return;
+                  event.currentTarget.setPointerCapture(event.pointerId);
+                }}
+                onPointerMove={(event) => {
+                  const bar = event.currentTarget;
+                  if (!bar.hasPointerCapture(event.pointerId)) return;
+                  resizePublish(
+                    bar,
+                    event.clientY -
+                      bar.getBoundingClientRect().top -
+                      bar.offsetHeight / 2,
+                  );
+                }}
+                onKeyDown={(event) => {
+                  if (event.key !== "ArrowUp" && event.key !== "ArrowDown")
+                    return;
+                  event.preventDefault();
+                  resizePublish(
+                    event.currentTarget,
+                    event.key === "ArrowUp" ? -16 : 16,
+                  );
+                }}
+                onDoubleClick={(event) =>
+                  event.currentTarget.parentElement!.style.removeProperty(
+                    "--publish-height",
+                  )
+                }
+              />
               <section
                 className="panel publish"
                 onKeyDownCapture={(event) => {
@@ -1271,6 +1320,7 @@ function App() {
                   <button
                     className="btn danger"
                     onClick={() => {
+                      setExpanded(new Set());
                       patch({ logs: [] });
                       close();
                     }}
