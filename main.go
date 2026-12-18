@@ -167,10 +167,7 @@ func main() {
 			Title: "MQ Desk", URL: url, Width: 1320, Height: 870, MinWidth: 390, MinHeight: 540,
 			TitleBarStyle:     mygo.TitleBarHidden,
 			TitleBarHeight:    36,
-			HideWindowButtons: runtime.GOOS == "windows",
-		}
-		if runtime.GOOS == "darwin" {
-			opts.TrafficLightPosition = &mygo.Point{X: 18, Y: 18}
+			HideWindowButtons: runtime.GOOS == "windows" || runtime.GOOS == "darwin",
 		}
 		window := mygo.NewWindow(opts)
 		enableCloseToTray(window, store)

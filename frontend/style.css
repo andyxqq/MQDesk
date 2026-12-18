@@ -142,10 +142,30 @@ h2 {
   margin-block: 0 4px;
 }
 .mac-shell {
-  --titlebar-height: max(
-    38px,
-    calc(var(--mygo-titlebar-controls-bottom, 32px) + 6px)
-  );
+  --titlebar-height: 38px;
+}
+.traffic-lights {
+  --app-region: no-drag;
+  display: flex;
+  margin-left: 14px;
+}
+.mac-shell .traffic-lights button,
+.mac-shell .traffic-lights button:hover {
+  width: 20px;
+  height: 24px;
+  background: transparent;
+}
+.traffic-lights svg {
+  width: 12px;
+  height: 12px;
+  pointer-events: none;
+}
+.traffic-lights path {
+  opacity: 0;
+}
+.traffic-lights:hover path,
+.traffic-lights:has(:focus-visible) path {
+  opacity: 1;
 }
 .mac-shell .titlebar-brand {
   display: none;

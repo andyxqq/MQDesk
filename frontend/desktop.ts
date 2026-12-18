@@ -17,6 +17,7 @@ const desktop = (
       window: {
         minimize(): Promise<void>;
         toggleMaximize(): Promise<void>;
+        toggleFullScreen(): Promise<void>;
         isMaximized(): Promise<boolean>;
         close(): Promise<void>;
       };
@@ -27,7 +28,7 @@ const desktop = (
 export const isDesktop = !!desktop;
 export const isMac = desktop?.platform === "darwin";
 export const desktopWindow =
-  desktop?.platform === "win32" ? desktop.window : undefined;
+  isMac || desktop?.platform === "win32" ? desktop?.window : undefined;
 
 export function loadProfiles<T>() {
   return desktop!.call("Desktop.Profiles") as Promise<T[]>;
