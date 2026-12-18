@@ -1,0 +1,167 @@
+import { useCallback, useLayoutEffect, useRef } from "react";
+import { useVirtualizer } from "@tanstack/react-virtual";
+import {
+  ArrowDownLeft,
+  ArrowUpRight,
+  ChevronDown,
+  ChevronRight,
+  Copy,
+} from "lucide-react";
+import type { Message } from "./desktop";
+
+const encoder = new TextEncoder();
+
+export function MessageList({
+  messages,
+  hasLogs,
+  paused,
+  expanded,
+  expand,
+  colorFor,
+  tell,
+}: {
+  messages: Message[];
+  hasLogs: boolean;
+  paused: boolean;
+  expanded: string;
+  expand: (id: string) => void;
+  colorFor: (topic: string) => string;
+  tell: (text: string) => void;
+}) {
+  const list = useRef<HTMLDivElement>(null);
+  const virtual = messages.length > 32;
+  const virtualizer = useVirtualizer({
+    count: messages.length,
+    enabled: virtual,
+    getScrollElement: () => list.current,
+    getItemKey: useCallback((index: number) => messages[index].id, [messages]),
+    estimateSize: () => 65,
+    anchorTo: "end",
+    overscan: 8,
+  });
+  const totalSize = virtualizer.getTotalSize();
+  useLayoutEffect(() => {
+    const el = list.current;
+    if (!el || paused) return;
+    if (virtual) virtualizer.scrollToEnd();
+    else el.scrollTop = el.scrollHeight;
+  }, [messages, paused, virtual, virtualizer]);
+  const rows = virtual
+    ? virtualizer.getVirtualItems()
+    : messages.map((_, index) => ({ index, start: 0 }));
+  return (
+    <div ref={list} className="messages" data-message-count={messages.length}>
+      {!messages.length && (
+        <div className="empty">
+          {hasLogs ? "没有匹配的消息" : "暂无消息，发送一条指令试试"}
+        </div>
+      )}
+      <div
+        style={
+          virtual ? { height: totalSize, position: "relative" } : undefined
+        }
+      >
+        {rows.map(({ index, start }) => {
+          const m = messages[index];
+          const active = expanded === m.id;
+          let body = m.text;
+          if (active) {
+            try {
+              body = JSON.stringify(JSON.parse(m.text), null, 2);
+            } catch {
+              /* plain text */
+            }
+          }
+          return (
+            <article
+              key={m.id}
+              className={active ? "expanded" : ""}
+              data-index={index}
+              data-message-id={m.id}
+              ref={virtual ? virtualizer.measureElement : undefined}
+              style={
+                virtual
+                  ? {
+                      position: "absolute",
+                      top: 0,
+                      left: 0,
+                      width: "100%",
+                      transform: `translateY(${start}px)`,
+                    }
+                  : undefined
+              }
+            >
+              <button
+                aria-expanded={active}
+                className="gridrow entry"
+                onClick={() => expand(active ? "" : m.id)}
+              >
+                <time>{m.stamp}</time>
+                <span className={m.sent ? "tx" : "rx"}>
+                  {m.sent ? <ArrowUpRight /> : <ArrowDownLeft />}
+                  {m.sent ? "发送" : "接收"}
+                </span>
+                <div className="payload">
+                  <strong>
+                    <i
+                      style={{
+                        background: colorFor(m.topic),
+                      }}
+                    />
+                    {m.topic}
+                  </strong>
+                  {!active && <p>{m.text}</p>}
+                </div>
+                <span>{m.qos}</span>
+                <span>{encoder.encode(m.text).length} B</span>
+                {active ? <ChevronDown /> : <ChevronRight />}
+              </button>
+              {active && (
+                <div className="detail">
+                  <pre>
+                    {body
+                      .split(
+                        /("(?:\\.|[^"\\])*"\s*:|"(?:\\.|[^"\\])*"|-?\d+(?:\.\d+)?)/g,
+                      )
+                      .map((p, i) => (
+                        <span
+                          key={i}
+                          style={{
+                            color:
+                              i % 2
+                                ? p.endsWith(":")
+                                  ? "#235ec9"
+                                  : p.startsWith('"')
+                                    ? "#037b62"
+                                    : "#b44b12"
+                                : undefined,
+                          }}
+                        >
+                          {p}
+                        </span>
+                      ))}
+                  </pre>
+                  <button
+                    className="icon"
+                    aria-label="复制内容"
+                    title="复制内容"
+                    onClick={async () => {
+                      try {
+                        await navigator.clipboard.writeText(m.text);
+                        tell("已复制消息内容");
+                      } catch {
+                        tell("请选中文本手动复制");
+                      }
+                    }}
+                  >
+                    <Copy />
+                  </button>
+                </div>
+              )}
+            </article>
+          );
+        })}
+      </div>
+    </div>
+  );
+}

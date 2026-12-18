@@ -1,0 +1,55 @@
+import { useRef, useEffect, useState } from "react";
+import { EditorView, keymap, lineNumbers } from "@codemirror/view";
+import { json } from "@codemirror/lang-json";
+import { history, historyKeymap, defaultKeymap } from "@codemirror/commands";
+import { syntaxHighlighting, HighlightStyle } from "@codemirror/language";
+import { tags } from "@lezer/highlight";
+
+export function Editor({
+  value,
+  onChange,
+  structured,
+}: {
+  value: string;
+  onChange: (s: string) => void;
+  structured: boolean;
+}) {
+  const host = useRef<HTMLDivElement>(null),
+    editor = useRef<EditorView | null>(null);
+  const change = useRef(onChange);
+  change.current = onChange;
+  useEffect(() => {
+    const view = new EditorView({
+      parent: host.current!,
+      doc: value,
+      extensions: [
+        lineNumbers(),
+        history(),
+        keymap.of([...defaultKeymap, ...historyKeymap]),
+        EditorView.lineWrapping,
+        EditorView.contentAttributes.of({ "aria-label": "消息内容" }),
+        structured ? json() : [],
+        syntaxHighlighting(
+          HighlightStyle.define([
+            { tag: tags.propertyName, color: "#245ac5" },
+            { tag: tags.string, color: "#037b62" },
+            { tag: [tags.bool, tags.number], color: "#b44b12" },
+          ]),
+        ),
+        EditorView.updateListener.of((u) => {
+          if (u.docChanged) change.current(u.state.doc.toString());
+        }),
+      ],
+    });
+    editor.current = view;
+    return () => view.destroy();
+  }, [structured]);
+  useEffect(() => {
+    const v = editor.current!;
+    if (v.state.doc.toString() !== value)
+      v.dispatch({
+        changes: { from: 0, to: v.state.doc.length, insert: value },
+      });
+  }, [value]);
+  return <div className="editor" ref={host} />;
+}

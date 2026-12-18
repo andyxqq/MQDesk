@@ -1,0 +1,1001 @@
+import { useState, useRef, useEffect, useMemo, type ReactNode } from "react";
+import { createRoot } from "react-dom/client";
+import {
+  Plus,
+  PanelLeft,
+  Power,
+  SlidersHorizontal,
+  Radio,
+  Server,
+  ChevronDown,
+  ChevronRight,
+  ArrowDownLeft,
+  ArrowUpRight,
+  Search,
+  Pause,
+  Play,
+  Trash2,
+  Send,
+  Braces,
+  SquarePen,
+  X,
+  Activity,
+  FolderOpen,
+  History,
+  Menu,
+} from "lucide-react";
+import { Editor } from "./Editor";
+import { MessageList } from "./MessageList";
+import { signalReady, streamMessages, type Message } from "./desktop";
+import "./style.css";
+const palette = ["#347cf5", "#9461df", "#ec922e", "#13a590", "#e66080"];
+const time = (d = new Date()) =>
+  d.toTimeString().slice(0, 8) +
+  "." +
+  String(d.getMilliseconds()).padStart(3, "0");
+const bytes = (s: string) => new TextEncoder().encode(s).length;
+const topics = [
+  "factory/line01/telemetry",
+  "factory/line01/status",
+  "factory/line01/alarm",
+  "factory/line01/command",
+];
+const subs = topics
+  .slice(0, 3)
+  .map((topic, i) => ({ topic, color: palette[i], qos: 0, enabled: true }));
+type Sub = (typeof subs)[number];
+function matches(pattern: string, topic: string) {
+  const parts = pattern.split("/"),
+    path = topic.split("/");
+  if (topic.startsWith("$") && !pattern.startsWith("$")) return false;
+  return (
+    parts.every(
+      (p, i) => p === "#" || (i < path.length && (p === "+" || p === path[i])),
+    ) &&
+    (parts.at(-1) === "#" || parts.length === path.length)
+  );
+}
+function sample(i: number) {
+  const kind = [0, 1, 3, 0, 2, 0, 1, 3][i % 8];
+  return {
+    id: crypto.randomUUID(),
+    sent: kind === 3,
+    topic: topics[kind],
+    qos: 0,
+    retain: false,
+    stamp: time(new Date(Date.now() - i * 3571)),
+    text: JSON.stringify(
+      [
+        {
+          temperature: +(24.6 + i * 0.1).toFixed(1),
+          humidity: 58 + (i % 5),
+          pressure: 101.3,
+        },
+        { device: "PLC-01", status: "online", rssi: -61 },
+        { level: "warn", code: 102, message: "电压波动" },
+        { cmd: "read", target: "sensor_01" },
+      ][kind],
+    ),
+  };
+}
+const benchmark = Number(new URLSearchParams(location.search).get("benchmark"));
+const replayRate = benchmark === 100 || benchmark === 1000 ? benchmark : 0;
+const logLimit = replayRate ? 100_000 : 500;
+const seed = Array.from({ length: 24 }, (_, i) => sample(i)).reverse();
+function connection(
+  name: string,
+  host: string,
+  online = false,
+  logs: Message[] = [],
+) {
+  return {
+    name,
+    host,
+    online,
+    logs,
+    port: "1883",
+    protocol: "mqtt",
+    version: "3.1.1",
+    client: "mqdesk_" + Math.random().toString(36).slice(2, 8),
+    subscriptions: logs.length ? subs : ([] as Sub[]),
+    target: topics[3],
+    body: '{\n  "cmd": "read",\n  "target": "sensor_01"\n}',
+    qos: 0,
+    keepAlive: "60",
+    clean: true,
+    autoReconnect: true,
+    interval: "5",
+    retryAt: 0,
+    retain: false,
+    format: "JSON",
+  };
+}
+type Connection = ReturnType<typeof connection>;
+const historyEnd = Date.now();
+const initial = [
+  connection(
+    "工厂网关",
+    "192.168.1.100",
+    true,
+    replayRate
+      ? Array.from({ length: logLimit }, (_, i) => ({
+          ...seed[i % seed.length],
+          id: `history-${i}`,
+          topic: topics[0],
+          stamp: time(new Date(historyEnd - (logLimit - i) * 100)),
+          text: JSON.stringify({
+            sequence: i,
+            temperature: 24.6,
+            humidity: 58,
+          }),
+        }))
+      : seed,
+  ),
+  connection("本地调试", "127.0.0.1", true, seed.slice(4, 10)),
+  connection("EMQX 公共测试", "broker.emqx.io"),
+];
+function Icon({
+  title,
+  children,
+  onClick,
+  active = false,
+}: {
+  title: string;
+  children: ReactNode;
+  onClick: () => void;
+  active?: boolean;
+}) {
+  return (
+    <button
+      className={"icon " + (active ? "active" : "")}
+      aria-label={title}
+      title={title}
+      onClick={onClick}
+    >
+      {children}
+    </button>
+  );
+}
+function Modal({
+  title,
+  close,
+  children,
+}: {
+  title: string;
+  close: () => void;
+  children: ReactNode;
+}) {
+  const ref = useRef<HTMLDialogElement>(null);
+  useEffect(() => {
+    ref.current?.showModal();
+  }, []);
+  return (
+    <dialog ref={ref} onCancel={close}>
+      <header>
+        <h2>{title}</h2>
+        <Icon title="关闭" onClick={close}>
+          <X />
+        </Icon>
+      </header>
+      {children}
+    </dialog>
+  );
+}
+function App() {
+  const [connections, setConnections] = useState(initial),
+    [idx, select] = useState(0),
+    [hidden, toggle] = useState(false),
+    [drawer, open] = useState(false),
+    [fold, collapse] = useState(false),
+    [filter, filterBy] = useState(""),
+    [query, search] = useState(""),
+    [direction, show] = useState("全部"),
+    [expanded, expand] = useState<string>(seed[seed.length - 1].id),
+    [paused, pause] = useState(false),
+    [modal, dialog] = useState(""),
+    [editing, edit] = useState(-1),
+    [note, notice] = useState(""),
+    [auto, simulate] = useState(false);
+  const c = connections[idx],
+    timer = useRef<number>(0);
+  const patch = (data: Partial<Connection>) =>
+    setConnections((prev) =>
+      prev.map((item, i) => (i === idx ? { ...item, ...data } : item)),
+    );
+  const nextRetry = Math.min(
+    ...connections.map((item) => item.retryAt || Infinity),
+  );
+  useEffect(() => {
+    if (!Number.isFinite(nextRetry)) return;
+    const id = window.setTimeout(
+      () => {
+        setConnections((prev) =>
+          prev.map((item) =>
+            item.retryAt && item.retryAt <= nextRetry
+              ? { ...item, online: true, retryAt: 0 }
+              : item,
+          ),
+        );
+      },
+      Math.max(0, nextRetry - Date.now()),
+    );
+    return () => clearTimeout(id);
+  }, [nextRetry]);
+  const tell = (s: string) => {
+    notice(s);
+    clearTimeout(timer.current);
+    timer.current = window.setTimeout(() => notice(""), 2400);
+  };
+  const close = () => dialog("");
+  const switchTo = (i: number) => {
+    select(i);
+    filterBy("");
+    search("");
+    show("全部");
+    expand("");
+    pause(false);
+    open(false);
+    simulate(false);
+  };
+  const sub = c.subscriptions[editing];
+  const incoming = useMemo(
+    () => c.logs.reduce((count, m) => count + Number(!m.sent), 0),
+    [c.logs],
+  );
+  const visible = useMemo(() => {
+    if (!filter && direction === "全部" && !query) return c.logs;
+    const term = query.toLowerCase();
+    return c.logs.filter(
+      (m) =>
+        (!filter || matches(filter, m.topic)) &&
+        (direction === "全部" || m.sent === (direction === "发送")) &&
+        (m.topic + " " + m.text).toLowerCase().includes(term),
+    );
+  }, [c.logs, filter, direction, query]);
+  const simulationTopic = (
+    c.subscriptions.find((s) => s.enabled && (!filter || s.topic === filter)) ??
+    c.subscriptions.find((s) => s.enabled)
+  )?.topic.replace(/[+#]/g, "01");
+  function append(items: Message[]) {
+    setConnections((prev) =>
+      prev.map((item, i) =>
+        i === idx
+          ? { ...item, logs: item.logs.concat(items).slice(-logLimit) }
+          : item,
+      ),
+    );
+  }
+  useEffect(signalReady, []);
+  useEffect(() => {
+    if (!auto || !c.online) return;
+    if (!simulationTopic) {
+      simulate(false);
+      return;
+    }
+    return streamMessages(simulationTopic, replayRate, append, () => {
+      simulate(false);
+      tell("模拟推送已中断");
+    });
+  }, [auto, c.online, idx, simulationTopic]);
+  function format() {
+    try {
+      patch({ body: JSON.stringify(JSON.parse(c.body), null, 2) });
+    } catch {
+      tell("JSON 格式有误，请检查括号和引号");
+    }
+  }
+  function send() {
+    if (!c.online) return tell("请先连接");
+    if (!c.target.trim() || /[+#\0]/.test(c.target))
+      return tell("发布主题不能为空或包含通配符");
+    if (c.format === "JSON") {
+      try {
+        JSON.parse(c.body);
+      } catch {
+        return tell("JSON 格式有误，请检查后发送");
+      }
+    }
+    const m = {
+      id: crypto.randomUUID(),
+      topic: c.target,
+      qos: c.qos,
+      retain: c.retain,
+      text: c.body,
+      sent: true,
+      stamp: time(),
+    };
+    const echo = c.subscriptions.find(
+      (s) => s.enabled && matches(s.topic, c.target),
+    );
+    append(
+      echo
+        ? [
+            m,
+            {
+              ...m,
+              id: crypto.randomUUID(),
+              sent: false,
+              qos: Math.min(m.qos, echo.qos),
+            },
+          ]
+        : [m],
+    );
+    tell(echo ? "已模拟发送并收到订阅回显" : "已模拟发送");
+  }
+  return (
+    <div
+      className={
+        "shell " + (hidden ? "hiddenSide " : "") + (drawer ? "drawer" : "")
+      }
+    >
+      {drawer && (
+        <button
+          className="shade"
+          aria-label="收起侧栏"
+          onClick={() => open(false)}
+        />
+      )}
+      <aside>
+        <header className="brand">
+          <span className="logo">
+            <Activity size={23} strokeWidth={2.6} />
+          </span>
+          MQDesk
+          <div className="grow" />
+          <Icon
+            title="收起导航"
+            onClick={() => {
+              toggle(true);
+              open(false);
+            }}
+          >
+            <PanelLeft />
+          </Icon>
+        </header>
+        <section>
+          <header>
+            连接 <small>{connections.length}</small>
+            <div className="grow" />
+            <Icon title="新建连接" onClick={() => dialog("新建连接")}>
+              <Plus />
+            </Icon>
+          </header>
+          <button className="folder" onClick={() => collapse(!fold)}>
+            {fold ? <ChevronRight /> : <ChevronDown />}
+            <FolderOpen /> 调试环境
+          </button>
+          {!fold &&
+            connections.map((item, i) => (
+              <button
+                key={i}
+                className={"nav " + (idx === i ? "chosen" : "")}
+                onClick={() => switchTo(i)}
+              >
+                <Server />
+                <span>{item.name}</span>
+                <i className={item.online ? "green" : ""} />
+              </button>
+            ))}
+        </section>
+        <section className="subs">
+          <header>
+            订阅 <small>{c.subscriptions.length}</small>
+            <div className="grow" />
+            <Icon
+              title="添加订阅"
+              onClick={() => {
+                edit(-1);
+                dialog("添加订阅");
+              }}
+            >
+              <Plus />
+            </Icon>
+          </header>
+          {c.subscriptions.map((s, i) => (
+            <div
+              className={"subscription " + (filter === s.topic ? "chosen" : "")}
+              key={s.topic}
+            >
+              <button
+                className="grow"
+                title={s.topic}
+                onClick={() => {
+                  filterBy(filter === s.topic ? "" : s.topic);
+                  open(false);
+                }}
+              >
+                <i style={{ background: s.enabled ? s.color : "#aeb6c3" }} />
+                <span>
+                  {s.topic}
+                  <small>{s.enabled ? "QoS " + s.qos : "已禁用"}</small>
+                </span>
+              </button>
+              <Icon
+                title={"编辑 " + s.topic}
+                onClick={() => {
+                  edit(i);
+                  dialog("编辑订阅");
+                }}
+              >
+                <SquarePen />
+              </Icon>
+            </div>
+          ))}
+          {!c.subscriptions.length && (
+            <button
+              className="link"
+              onClick={() => {
+                edit(-1);
+                dialog("添加订阅");
+              }}
+            >
+              添加第一条订阅
+            </button>
+          )}
+        </section>
+        <footer>
+          <Radio /> 本地模拟 <div className="grow" />
+          <button
+            className="link"
+            disabled={!c.online}
+            onClick={() => {
+              patch({
+                online: false,
+                retryAt: c.autoReconnect
+                  ? Date.now() + Number(c.interval) * 1000
+                  : 0,
+              });
+              tell(
+                c.autoReconnect
+                  ? `模拟网络中断，${c.interval} 秒后重连`
+                  : "模拟网络中断，自动重连已关闭",
+              );
+            }}
+          >
+            模拟掉线
+          </button>
+          <button
+            className="link"
+            disabled={!c.online || !c.subscriptions.some((s) => s.enabled)}
+            onClick={() => simulate(!auto)}
+          >
+            {auto ? "停止推送" : "模拟推送"}
+          </button>
+        </footer>
+      </aside>
+      <main>
+        <header className="connection">
+          <button
+            className="mobile"
+            onClick={() => {
+              toggle(false);
+              open(true);
+            }}
+            aria-label="打开导航"
+          >
+            <Menu />
+          </button>
+          {hidden && (
+            <button
+              className="desktop"
+              onClick={() => toggle(false)}
+              aria-label="展开导航"
+            >
+              <PanelLeft />
+            </button>
+          )}
+          <div className="grow min-w-0">
+            <div className="name">
+              <h1>{c.name}</h1>
+              <b className={c.online ? "online" : ""}>
+                <i className={c.online ? "green" : ""} />
+                {c.online ? "已连接" : c.retryAt ? "等待重连" : "未连接"}
+              </b>
+            </div>
+            <p>
+              {c.protocol}://{c.host}:{c.port} <em /> MQTT {c.version}
+            </p>
+          </div>
+          <div className="stats">
+            <ArrowDownLeft />
+            接收 <strong>{incoming}</strong>
+            <em />
+            <ArrowUpRight />
+            发送 <strong>{c.logs.length - incoming}</strong>
+          </div>
+          <Icon title="连接设置" onClick={() => dialog("连接设置")}>
+            <SlidersHorizontal />
+          </Icon>
+          <button
+            className={"btn " + (!c.online ? "primary" : "")}
+            onClick={() => {
+              patch({ online: !c.online && !c.retryAt, retryAt: 0 });
+              simulate(false);
+            }}
+          >
+            <Power />
+            {c.online ? "断开" : c.retryAt ? "取消重连" : "连接"}
+          </button>
+        </header>
+        <section className="panel log">
+          <header>
+            <h2>消息记录</h2>
+            <div className="tabs">
+              {["全部", "接收", "发送"].map((t) => (
+                <button
+                  className={direction === t ? "picked" : ""}
+                  key={t}
+                  onClick={() => show(t)}
+                >
+                  {t}
+                </button>
+              ))}
+            </div>
+            <div className="grow" />
+            <label className="search">
+              <Search />
+              <input
+                type="search"
+                placeholder="搜索主题或消息"
+                value={query}
+                onChange={(e) => search(e.target.value)}
+              />
+            </label>
+            <Icon
+              title={paused ? "恢复跟随" : "暂停滚动"}
+              active={paused}
+              onClick={() => {
+                pause(!paused);
+              }}
+            >
+              {paused ? <Play /> : <Pause />}
+            </Icon>
+            <Icon title="清空记录" onClick={() => dialog("清空记录")}>
+              <Trash2 />
+            </Icon>
+          </header>
+          {filter && (
+            <button className="chip" onClick={() => filterBy("")}>
+              {filter}
+              <X />
+            </button>
+          )}
+          <div className="gridrow headings">
+            <span>时间</span>
+            <span>方向</span>
+            <span>主题 / 消息内容</span>
+            <span>QoS</span>
+            <span>大小</span>
+            <span />
+          </div>
+          <MessageList
+            messages={visible}
+            hasLogs={c.logs.length > 0}
+            paused={paused}
+            expanded={expanded}
+            expand={expand}
+            colorFor={(topic) =>
+              c.subscriptions.find((s) => matches(s.topic, topic))?.color ||
+              "#8c98ac"
+            }
+            tell={tell}
+          />
+        </section>
+        <section
+          className="panel publish"
+          onKeyDown={(e) => {
+            if ((e.ctrlKey || e.metaKey) && e.key === "Enter") send();
+          }}
+        >
+          <header>
+            <h2>发布消息</h2>
+            <label className="topic">
+              Topic
+              <input
+                aria-label="发布主题"
+                value={c.target}
+                onChange={(e) => patch({ target: e.target.value })}
+              />
+            </label>
+            <label>
+              QoS
+              <select
+                value={c.qos}
+                onChange={(e) => patch({ qos: +e.target.value })}
+              >
+                {[0, 1, 2].map((q) => (
+                  <option key={q}>{q}</option>
+                ))}
+              </select>
+            </label>
+            <label>
+              Retain
+              <input
+                type="checkbox"
+                role="switch"
+                checked={c.retain}
+                onChange={(e) => patch({ retain: e.target.checked })}
+              />
+            </label>
+          </header>
+          <Editor
+            key={idx}
+            value={c.body}
+            structured={c.format === "JSON"}
+            onChange={(body) => patch({ body })}
+          />
+          <footer>
+            <select
+              aria-label="消息格式"
+              value={c.format}
+              onChange={(e) => patch({ format: e.target.value })}
+            >
+              <option>JSON</option>
+              <option>Text</option>
+            </select>
+            {c.format === "JSON" && (
+              <button onClick={format}>
+                <Braces />
+                格式化
+              </button>
+            )}
+            <button onClick={() => dialog("发送历史")}>
+              <History />
+              历史
+            </button>
+            <div className="grow" />
+            <small>{bytes(c.body)} B</small>
+            <button className="primary btn" onClick={send} disabled={!c.online}>
+              <Send />
+              发送 <kbd>Ctrl ↵</kbd>
+            </button>
+          </footer>
+        </section>
+      </main>
+      {modal && (
+        <Modal title={modal} close={close}>
+          {modal === "清空记录" ? (
+            <>
+              <p>清空当前连接的全部模拟消息？此操作无法撤销。</p>
+              <footer>
+                <button className="btn" onClick={close}>
+                  取消
+                </button>
+                <button
+                  className="btn danger"
+                  onClick={() => {
+                    patch({ logs: [] });
+                    close();
+                  }}
+                >
+                  确认清空
+                </button>
+              </footer>
+            </>
+          ) : modal === "发送历史" ? (
+            <div className="history">
+              {incoming === c.logs.length && "暂无发送记录"}
+              {c.logs
+                .filter((m) => m.sent)
+                .reverse()
+                .map((m) => (
+                  <button
+                    key={m.id}
+                    onClick={() => {
+                      patch({
+                        target: m.topic,
+                        body: m.text,
+                        qos: m.qos,
+                        retain: m.retain,
+                        format: (() => {
+                          try {
+                            JSON.parse(m.text);
+                            return "JSON";
+                          } catch {
+                            return "Text";
+                          }
+                        })(),
+                      });
+                      close();
+                    }}
+                  >
+                    {m.stamp}　{m.topic}
+                    <p>{m.text}</p>
+                  </button>
+                ))}
+            </div>
+          ) : modal.includes("订阅") ? (
+            <form
+              onSubmit={(e) => {
+                e.preventDefault();
+                const data = new FormData(e.currentTarget);
+                const topic = String(data.get("topic")).trim();
+                if (
+                  !topic ||
+                  topic
+                    .split("/")
+                    .some(
+                      (t, i, a) =>
+                        (t.includes("+") && t !== "+") ||
+                        (t.includes("#") && (t !== "#" || i !== a.length - 1)),
+                    ) ||
+                  c.subscriptions.some(
+                    (s, i) => i !== editing && s.topic === topic,
+                  )
+                )
+                  return tell("请检查主题是否重复或通配符位置是否正确");
+                const value = {
+                  topic,
+                  color: String(data.get("color")),
+                  enabled: data.has("enabled"),
+                  qos: Number(data.get("qos")),
+                };
+                patch({
+                  subscriptions: sub
+                    ? c.subscriptions.map((s) => (s === sub ? value : s))
+                    : [...c.subscriptions, value],
+                });
+                filterBy("");
+                close();
+              }}
+            >
+              <label>
+                订阅主题
+                <input
+                  autoFocus
+                  required
+                  name="topic"
+                  placeholder="factory/+/telemetry"
+                  defaultValue={sub?.topic}
+                />
+              </label>
+              <label>
+                QoS
+                <select name="qos" defaultValue={sub?.qos ?? 0}>
+                  <option>0</option>
+                  <option>1</option>
+                  <option>2</option>
+                </select>
+              </label>
+              <label>
+                启用订阅
+                <input
+                  role="switch"
+                  type="checkbox"
+                  name="enabled"
+                  defaultChecked={sub?.enabled ?? true}
+                />
+              </label>
+              <div className="colors">
+                标记颜色{" "}
+                {palette.map((color) => (
+                  <input
+                    key={color}
+                    aria-label={color}
+                    style={{ background: color }}
+                    type="radio"
+                    name="color"
+                    value={color}
+                    defaultChecked={
+                      color ===
+                      (sub?.color ?? palette[c.subscriptions.length % 5])
+                    }
+                  />
+                ))}
+              </div>
+              <footer>
+                {sub && (
+                  <button
+                    className="link red"
+                    type="button"
+                    onClick={() => {
+                      patch({
+                        subscriptions: c.subscriptions.filter((s) => s !== sub),
+                      });
+                      filterBy("");
+                      close();
+                    }}
+                  >
+                    取消订阅
+                  </button>
+                )}
+                <div className="grow" />
+                <button type="button" className="btn" onClick={close}>
+                  取消
+                </button>
+                <button className="primary btn">保存</button>
+              </footer>
+            </form>
+          ) : (
+            <ConnectionForm
+              current={modal === "连接设置" ? c : undefined}
+              save={(v) => {
+                if (modal === "连接设置") {
+                  const {
+                    name,
+                    host,
+                    port,
+                    protocol,
+                    client,
+                    version,
+                    autoReconnect,
+                    interval,
+                    keepAlive,
+                    clean,
+                  } = v;
+                  patch({
+                    name,
+                    host,
+                    port,
+                    protocol,
+                    client,
+                    version,
+                    autoReconnect,
+                    interval,
+                    keepAlive,
+                    clean,
+                    retryAt: !autoReconnect
+                      ? 0
+                      : c.retryAt && interval !== c.interval
+                        ? Date.now() + Number(interval) * 1000
+                        : c.retryAt,
+                  });
+                } else {
+                  setConnections([...connections, v]);
+                  switchTo(connections.length);
+                }
+                close();
+              }}
+              close={close}
+            />
+          )}
+          {note && <output>{note}</output>}
+        </Modal>
+      )}
+      {!modal && note && <output>{note}</output>}
+    </div>
+  );
+}
+function ConnectionForm({
+  current,
+  save,
+  close,
+}: {
+  current?: Connection;
+  save: (v: Connection) => void;
+  close: () => void;
+}) {
+  const [draft, set] = useState(() => current ?? connection("", "", true));
+  return (
+    <form
+      onSubmit={(e) => {
+        e.preventDefault();
+        save({ ...draft, interval: draft.interval || "5" });
+      }}
+    >
+      <label>
+        连接名称
+        <input
+          required
+          autoFocus
+          pattern=".*\S.*"
+          placeholder="开发环境"
+          value={draft.name}
+          onChange={(e) => set({ ...draft, name: e.target.value })}
+        />
+      </label>
+      <div className="address">
+        <label>
+          协议
+          <select
+            value={draft.protocol}
+            onChange={(e) =>
+              set({
+                ...draft,
+                protocol: e.target.value,
+                port: ["1883", "8883", "8083", "8084"][e.target.selectedIndex],
+              })
+            }
+          >
+            {["mqtt", "mqtts", "ws", "wss"].map((p) => (
+              <option key={p}>{p}</option>
+            ))}
+          </select>
+        </label>
+        <label>
+          主机地址
+          <input
+            required
+            placeholder="localhost"
+            pattern="\S+"
+            value={draft.host}
+            onChange={(e) => set({ ...draft, host: e.target.value })}
+          />
+        </label>
+        <label>
+          端口
+          <input
+            required
+            type="number"
+            min="1"
+            max="65535"
+            value={draft.port}
+            onChange={(e) => set({ ...draft, port: e.target.value })}
+          />
+        </label>
+      </div>
+      <label>
+        Client ID
+        <input
+          required
+          value={draft.client}
+          onChange={(e) => set({ ...draft, client: e.target.value })}
+        />
+      </label>
+      <div className="address">
+        <label>
+          MQTT 版本
+          <select
+            value={draft.version}
+            onChange={(e) => set({ ...draft, version: e.target.value })}
+          >
+            <option>3.1.1</option>
+            <option>5.0</option>
+          </select>
+        </label>
+        <label>
+          Keep Alive（秒）
+          <input
+            type="number"
+            required
+            min="0"
+            max="65535"
+            title="0 表示关闭心跳"
+            value={draft.keepAlive}
+            onChange={(e) => set({ ...draft, keepAlive: e.target.value })}
+          />
+        </label>
+      </div>
+      <div className="session-options">
+        <label>
+          {draft.version === "5.0" ? "Clean Start" : "Clean Session"}
+          <input
+            type="checkbox"
+            role="switch"
+            checked={draft.clean}
+            onChange={(e) => set({ ...draft, clean: e.target.checked })}
+          />
+        </label>
+        <label>
+          自动重连
+          <input
+            type="checkbox"
+            role="switch"
+            checked={draft.autoReconnect}
+            onChange={(e) => set({ ...draft, autoReconnect: e.target.checked })}
+          />
+        </label>
+        <label>
+          重连周期（秒）
+          <input
+            type="number"
+            min="1"
+            max="2147483"
+            required
+            disabled={!draft.autoReconnect}
+            value={draft.interval}
+            onChange={(e) => set({ ...draft, interval: e.target.value })}
+          />
+        </label>
+      </div>
+      <p>仅在本地模拟连接，不会访问此地址。刷新后恢复样例。</p>
+      <footer>
+        <button type="button" className="btn" onClick={close}>
+          取消
+        </button>
+        <button className="primary btn">{current ? "保存" : "模拟连接"}</button>
+      </footer>
+    </form>
+  );
+}
+createRoot(document.getElementById("root")!).render(<App />);
