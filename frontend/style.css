@@ -8,6 +8,7 @@
   --sidebar-width: clamp(238px, 20vw, 290px);
   --titlebar-height: max(36px, var(--mygo-titlebar-height, 0px));
   --blue: #116ceb;
+  --sidebar: #ebedf3;
   --mute: #657185;
   --line: #e6eaf0;
   --mono: Consolas, "SFMono-Regular", monospace;
@@ -191,14 +192,19 @@ h2 {
   display: none;
 }
 aside {
-  background: #ebedf3;
+  background: var(--sidebar);
   width: var(--sidebar-width);
   padding: 0 15px;
   display: flex;
   flex-direction: column;
   border-right: 1px solid #e2e6ed;
-  overflow: auto;
+  overflow: hidden;
   flex: none;
+}
+aside > section:not(.subs) {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow-y: auto;
 }
 .brand {
   font-size: 21px;
@@ -235,10 +241,15 @@ aside {
   background: #dfecff;
 }
 aside section header {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  background: var(--sidebar);
   font-size: 13px;
   font-weight: 600;
   color: #626d7e;
-  margin: 5px 0 10px 8px;
+  margin: 0 0 10px;
+  padding: 5px 0 0 8px;
 }
 aside header small {
   background: #dfe3eb;
@@ -298,8 +309,14 @@ aside header small {
 }
 .subs {
   border-top: 1px solid #dbe0e9;
-  margin: 20px 0;
-  padding-top: 13px;
+  margin: 12px 0;
+  flex: 0 1 auto;
+  min-height: 0;
+  max-height: 40%;
+  overflow-y: auto;
+}
+.subs > header {
+  padding-top: 18px;
 }
 .subscription {
   margin-bottom: 4px;
@@ -334,6 +351,7 @@ aside header small {
 aside footer {
   border-top: 1px solid #dbe0e9;
   padding: 18px 5px;
+  flex: none;
   margin-top: auto;
   font-size: 12px;
   white-space: nowrap;
