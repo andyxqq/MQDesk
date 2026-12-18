@@ -1,0 +1,287 @@
+package mqtt
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"net"
+	"net/url"
+	"strconv"
+	"strings"
+	"sync"
+	"sync/atomic"
+	"time"
+	"unicode/utf8"
+
+	paho "github.com/eclipse/paho.mqtt.golang"
+)
+
+type Config struct {
+	Host          string `json:"host"`
+	Port          int    `json:"port"`
+	ClientID      string `json:"clientId"`
+	Username      string `json:"username"`
+	Password      string `json:"password"`
+	CleanSession  bool   `json:"cleanSession"`
+	KeepAlive     int    `json:"keepAlive"`
+	Timeout       int    `json:"timeout"`
+	AutoReconnect bool   `json:"autoReconnect"`
+	RetrySeconds  int    `json:"retrySeconds"`
+}
+
+type Message struct {
+	ID     string `json:"id"`
+	Sent   bool   `json:"sent"`
+	Topic  string `json:"topic"`
+	QoS    byte   `json:"qos"`
+	Retain bool   `json:"retain"`
+	Stamp  string `json:"stamp"`
+	Text   string `json:"text"`
+}
+
+type Event struct {
+	State   string   `json:"state,omitempty"`
+	Detail  string   `json:"detail,omitempty"`
+	Message *Message `json:"message,omitempty"`
+}
+
+type Service struct {
+	sessions sync.Map
+}
+
+type session struct {
+	mu      sync.Mutex
+	ctx     context.Context
+	client  paho.Client
+	desired map[string]byte
+	applied map[string]byte
+	timeout time.Duration
+}
+
+var sequence atomic.Uint64
+var errOffline = errors.New("MQTT 连接已断开")
+
+func message(topic string, qos byte, retain bool, text string, sent bool) Message {
+	return Message{ID: fmt.Sprintf("mqtt-%d", sequence.Add(1)), Sent: sent, Topic: topic, QoS: qos,
+		Retain: retain, Stamp: time.Now().Format("15:04:05.000"), Text: text}
+}
+
+func (cfg Config) address() (string, error) {
+	host := strings.TrimSuffix(strings.TrimPrefix(strings.TrimSpace(cfg.Host), "["), "]")
+	if host == "" || strings.ContainsAny(host, "/?#@\\ \t\r\n\x00") ||
+		(strings.Contains(host, ":") && net.ParseIP(host) == nil) || cfg.Port < 1 || cfg.Port > 65535 {
+		return "", errors.New("请检查 Broker 地址和端口")
+	}
+	if !mqttText(cfg.ClientID) || !utf8.ValidString(cfg.Username) || strings.ContainsRune(cfg.Username, 0) ||
+		len(cfg.Username) > 65535 || len(cfg.Password) > 65535 || (cfg.Username == "" && cfg.Password != "") {
+		return "", errors.New("请检查 Client ID、用户名和密码")
+	}
+	if cfg.Timeout < 1 || cfg.Timeout > 120 || cfg.KeepAlive < 0 || cfg.KeepAlive > 65535 ||
+		(cfg.AutoReconnect && (cfg.RetrySeconds < 1 || cfg.RetrySeconds > 2147483)) {
+		return "", errors.New("请检查连接超时、Keep Alive 和重连周期")
+	}
+	return net.JoinHostPort(host, strconv.Itoa(cfg.Port)), nil
+}
+
+func mqttText(value string) bool {
+	return value != "" && len(value) <= 65535 && utf8.ValidString(value) && !strings.ContainsRune(value, 0)
+}
+
+func validateFilters(filters map[string]byte) error {
+	for filter, qos := range filters {
+		if !mqttText(filter) || qos > 2 {
+			return errors.New("订阅主题或 QoS 无效")
+		}
+		levels := strings.Split(filter, "/")
+		for i, level := range levels {
+			if strings.ContainsAny(level, "+#") && level != "+" && (level != "#" || i != len(levels)-1) {
+				return errors.New("订阅主题通配符位置无效")
+			}
+		}
+	}
+	return nil
+}
+
+// Run owns the network connection and reconnects until the caller cancels.
+func (service *Service) Run(ctx context.Context, id string, cfg Config, filters map[string]byte, emit func(Event) error) error {
+	addr, err := cfg.address()
+	if err != nil {
+		return err
+	}
+	if err := validateFilters(filters); err != nil {
+		return err
+	}
+	s := &session{ctx: ctx, desired: filters, applied: make(map[string]byte), timeout: time.Duration(cfg.Timeout) * time.Second}
+	if _, loaded := service.sessions.LoadOrStore(id, s); loaded {
+		return errors.New("连接已启动")
+	}
+	defer service.sessions.Delete(id)
+
+	for {
+		if err := emit(Event{State: "connecting"}); err != nil {
+			return err
+		}
+		err := s.runClient(cfg, addr, emit)
+		if ctx.Err() != nil {
+			return ctx.Err()
+		}
+		if !cfg.AutoReconnect {
+			return emit(Event{State: "offline", Detail: err.Error()})
+		}
+		if err := emit(Event{State: "retrying", Detail: err.Error()}); err != nil {
+			return err
+		}
+		timer := time.NewTimer(time.Duration(cfg.RetrySeconds) * time.Second)
+		select {
+		case <-ctx.Done():
+			timer.Stop()
+			return ctx.Err()
+		case <-timer.C:
+		}
+	}
+}
+
+func (s *session) runClient(cfg Config, addr string, emit func(Event) error) error {
+	ctx, cancel := context.WithCancel(s.ctx)
+	lost := make(chan error, 1)
+	incoming := make(chan Message, 256)
+	opts := paho.NewClientOptions().AddBroker("tcp://" + addr).SetProtocolVersion(4).
+		SetClientID(cfg.ClientID).SetUsername(cfg.Username).SetPassword(cfg.Password).
+		SetCleanSession(cfg.CleanSession).SetKeepAlive(time.Duration(cfg.KeepAlive) * time.Second).
+		SetConnectTimeout(s.timeout).SetWriteTimeout(s.timeout).SetAutoReconnect(false).
+		SetCustomOpenConnectionFn(func(uri *url.URL, _ paho.ClientOptions) (net.Conn, error) {
+			dialer := net.Dialer{Timeout: s.timeout}
+			return dialer.DialContext(ctx, "tcp", uri.Host)
+		}).SetConnectionLostHandler(func(_ paho.Client, err error) {
+		lost <- err
+	}).SetDefaultPublishHandler(func(_ paho.Client, packet paho.Message) {
+		select {
+		case incoming <- message(packet.Topic(), packet.Qos(), packet.Retained(), string(packet.Payload()), false):
+		case <-ctx.Done():
+		}
+	})
+	client := paho.NewClient(opts)
+	defer func() {
+		cancel()
+		client.Disconnect(200)
+		s.mu.Lock()
+		s.client = nil
+		s.mu.Unlock()
+	}()
+	connect := client.Connect().(*paho.ConnectToken)
+	if err := wait(ctx, connect, s.timeout); err != nil {
+		return fmt.Errorf("连接失败: %w", err)
+	}
+	s.mu.Lock()
+	if !connect.SessionPresent() {
+		clear(s.applied)
+	}
+	err := s.apply(ctx, client, s.desired)
+	if err == nil {
+		s.client = client
+	}
+	s.mu.Unlock()
+	if err != nil {
+		return err
+	}
+	if err := emit(Event{State: "online"}); err != nil {
+		return err
+	}
+	for {
+		select {
+		case <-ctx.Done():
+			return ctx.Err()
+		case err := <-lost:
+			return fmt.Errorf("连接中断: %w", err)
+		case msg := <-incoming:
+			if err := emit(Event{Message: &msg}); err != nil {
+				return err
+			}
+		}
+	}
+}
+
+func wait(ctx context.Context, token paho.Token, timeout time.Duration) error {
+	ctx, cancel := context.WithTimeout(ctx, timeout)
+	defer cancel()
+	select {
+	case <-token.Done():
+		return token.Error()
+	case <-ctx.Done():
+		return ctx.Err()
+	}
+}
+
+// apply holds the session mutex. Track confirmed changes for persistent sessions.
+func (s *session) apply(ctx context.Context, client paho.Client, filters map[string]byte) error {
+	for topic, qos := range filters {
+		if current, ok := s.applied[topic]; ok && current == qos {
+			continue
+		}
+		token := client.Subscribe(topic, qos, nil).(*paho.SubscribeToken)
+		if err := wait(ctx, token, s.timeout); err != nil {
+			return fmt.Errorf("订阅 %q 失败: %w", topic, err)
+		}
+		if granted, ok := token.Result()[topic]; !ok || granted > 2 {
+			return fmt.Errorf("Broker 拒绝订阅 %q", topic)
+		}
+		s.applied[topic] = qos
+	}
+	for topic := range s.applied {
+		if _, keep := filters[topic]; keep {
+			continue
+		}
+		if err := wait(ctx, client.Unsubscribe(topic), s.timeout); err != nil {
+			return fmt.Errorf("取消订阅 %q 失败: %w", topic, err)
+		}
+		delete(s.applied, topic)
+	}
+	return nil
+}
+
+func (service *Service) SetSubscriptions(id string, filters map[string]byte) error {
+	if err := validateFilters(filters); err != nil {
+		return err
+	}
+	value, ok := service.sessions.Load(id)
+	if !ok {
+		return errOffline
+	}
+	s := value.(*session)
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if err := s.ctx.Err(); err != nil {
+		return err
+	}
+	if s.client != nil && s.client.IsConnectionOpen() {
+		if err := s.apply(s.ctx, s.client, filters); err != nil {
+			if rollback := s.apply(s.ctx, s.client, s.desired); rollback != nil {
+				return errors.Join(err, rollback)
+			}
+			return err
+		}
+	}
+	s.desired = filters
+	return nil
+}
+
+func (service *Service) Publish(id, topic string, qos byte, retain bool, text string) (Message, error) {
+	if !mqttText(topic) || strings.ContainsAny(topic, "+#") || qos > 2 {
+		return Message{}, errors.New("发布主题或 QoS 无效")
+	}
+	value, ok := service.sessions.Load(id)
+	if !ok {
+		return Message{}, errOffline
+	}
+	s := value.(*session)
+	s.mu.Lock()
+	client := s.client
+	s.mu.Unlock()
+	if s.ctx.Err() != nil || client == nil || !client.IsConnectionOpen() {
+		return Message{}, errOffline
+	}
+	if err := wait(s.ctx, client.Publish(topic, qos, retain, []byte(text)), s.timeout); err != nil {
+		return Message{}, fmt.Errorf("发布失败: %w", err)
+	}
+	return message(topic, qos, retain, text, true), nil
+}

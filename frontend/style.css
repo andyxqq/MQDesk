@@ -79,6 +79,60 @@ h2 {
   height: 100dvh;
   overflow: hidden;
 }
+.titlebar {
+  --app-region: drag;
+  display: flex;
+  justify-content: space-between;
+  height: 36px;
+  background: #ebedf3;
+  border-bottom: 1px solid #e2e6ed;
+  user-select: none;
+}
+.titlebar-brand {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding-left: 16px;
+  font-size: 13px;
+  font-weight: 680;
+}
+.titlebar-brand svg {
+  color: var(--blue);
+}
+.window-controls {
+  --app-region: no-drag;
+  display: flex;
+  align-self: stretch;
+}
+.window-controls button {
+  display: grid;
+  place-items: center;
+  width: 46px;
+  border-radius: 0;
+  color: #465165;
+}
+.window-controls svg {
+  width: 15px;
+  height: 15px;
+  stroke-width: 1.65;
+}
+.window-controls button:hover {
+  background: #dce2ed;
+}
+.window-controls .window-close:hover {
+  background: #c42b38;
+  color: white;
+}
+.window-controls button:focus-visible {
+  outline: 2px solid var(--blue);
+  outline-offset: -3px;
+}
+.desktop-shell {
+  height: calc(100dvh - 36px);
+}
+.desktop-shell aside {
+  padding-top: 13px;
+}
 .mobile,
 .shade,
 .hiddenSide aside {
@@ -750,6 +804,10 @@ output {
     background: #172b4655;
     display: block;
     z-index: 3;
+  }
+  .desktop-shell.drawer aside,
+  .desktop-shell.drawer .shade {
+    top: 36px;
   }
   .connection {
     gap: 7px;

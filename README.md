@@ -1,12 +1,22 @@
 # MQDesk
 
-MQDesk 是 Windows MQTT 调试工具。本阶段交付 MyGo WebView2 桌面原型，连接、订阅和发布使用模拟数据。「模拟推送」在桌面端通过 Go 发出消息，可用来验证长列表和实时刷新。
+MQDesk 是 Windows MQTT 调试工具，使用 MyGo WebView2、Go 和 React。桌面端的新建连接支持通过 TCP 连接真实 MQTT 3.1.1 Broker。内置示例连接和浏览器原型使用模拟数据。
 
 ## 运行
 
 双击 [MQDesk.exe](./build/MQDesk.exe)。前端已经嵌入 EXE，运行需要 Windows WebView2 Runtime。
 
 源码构建需要 Go 1.27.3、Node.js 和 npm。在项目根目录执行 `powershell -NoProfile -File build.ps1`，产物位于 `build/MQDesk.exe`。
+
+## 连接 Broker
+
+在桌面端点击「新建连接」，填写 Broker 主机、端口和独立的 Client ID，再点击「连接」。连接支持用户名、密码、会话、Keep Alive、超时及自动重连配置。
+
+真实连接和订阅保存在 `%LOCALAPPDATA%\MQDesk\mqdesk.sqlite3`。密码进入数据库前由 Windows DPAPI 加密。重启后加载保存的配置，连接保持离线，消息记录保留在当前进程内存中。
+
+窗口顶部空白处可拖动，双击可在最大化与还原之间切换。右侧按钮控制最小化、最大化、还原和关闭。
+
+可用 EMQX 公共 Broker `broker.emqx.io:1883` 验证收发。为测试主题加上独有前缀，并使用合成消息。公共 Broker 的 TCP 连接不加密。
 
 ## 验证
 
@@ -15,10 +25,14 @@ MQDesk 是 Windows MQTT 调试工具。本阶段交付 MyGo WebView2 桌面原�
 ```powershell
 npm test
 npm run test:desktop
+npm run test:desktop -- --mqtt
+npm run test:desktop -- --public
 npm run test:desktop -- --measure
 ```
 
 浏览器回归测试使用安装在本机的 Edge。桌面回归测试使用 WebView2，覆盖 Go 推送启停、中文文本提交和 10 万条模拟历史的虚拟渲染、展开、暂停与恢复跟随。性能测试另外采样进程树空闲内存，并按每秒 100 条及 1,000 条分别持续回放 60 秒。
+
+`--mqtt` 使用本地回环 Broker 验证双客户端收发、强制断线后的订阅恢复与手动断开，并通过关闭后再次启动验证连接和订阅恢复。`--public` 使用 EMQX 公共 Broker 验证双客户端收发。
 
 正常模式每个连接在内存中保留最近 500 条消息。性能测试通过 `MQDESK_BENCHMARK` 载入 10 万条合成历史，测试中的回放消息由 Go 生成。
 

@@ -13,9 +13,99 @@ const desktop = (
     mygo?: {
       call(method: string, ...args: unknown[]): Promise<unknown>;
       channel<T>(receive: (value: T) => void): { close(): void };
+      window: {
+        minimize(): Promise<void>;
+        toggleMaximize(): Promise<void>;
+        isMaximized(): Promise<boolean>;
+        close(): Promise<void>;
+      };
     };
   }
 ).mygo;
+
+export const isDesktop = !!desktop;
+export const desktopWindow = desktop?.window;
+
+export function loadProfiles<T>() {
+  return desktop!.call("Desktop.Profiles") as Promise<T[]>;
+}
+
+export function saveProfile(settings: object, password: string) {
+  return desktop!.call("Desktop.SaveProfile", settings, password);
+}
+
+export function persistSubscriptions(id: string, subscriptions: object[]) {
+  return desktop!.call("Desktop.SaveSubscriptions", id, subscriptions);
+}
+
+export type MQTTConfig = {
+  host: string;
+  port: number;
+  clientId: string;
+  username: string;
+  password: string;
+  cleanSession: boolean;
+  keepAlive: number;
+  timeout: number;
+  autoReconnect: boolean;
+  retrySeconds: number;
+};
+export type MQTTState = "connecting" | "online" | "retrying" | "offline";
+type MQTTEvent = { state?: MQTTState; detail?: string; message?: Message };
+
+export function connectMQTT(
+  id: string,
+  config: MQTTConfig,
+  filters: Record<string, number>,
+  receive: (event: MQTTEvent) => void,
+) {
+  if (!desktop) throw new Error("请在 MQDesk 桌面端连接 Broker");
+  let active = true;
+  const channel = desktop.channel<MQTTEvent>((event) => {
+    if (active) receive(event);
+  });
+  const close = () => {
+    if (!active) return;
+    active = false;
+    channel.close();
+  };
+  void desktop
+    .call("Desktop.Connect", id, config, filters, channel)
+    .then(
+      () => {
+        if (active) receive({ state: "offline" });
+      },
+      (error) => {
+        if (active) receive({ state: "offline", detail: String(error) });
+      },
+    )
+    .finally(close);
+  return close;
+}
+
+export function setMQTTSubscriptions(
+  id: string,
+  filters: Record<string, number>,
+) {
+  return desktop!.call("Desktop.SetSubscriptions", id, filters);
+}
+
+export function publishMQTT(
+  id: string,
+  topic: string,
+  qos: number,
+  retain: boolean,
+  text: string,
+) {
+  return desktop!.call(
+    "Desktop.Publish",
+    id,
+    topic,
+    qos,
+    retain,
+    text,
+  ) as Promise<Message>;
+}
 
 export function signalReady() {
   if (desktop) {
