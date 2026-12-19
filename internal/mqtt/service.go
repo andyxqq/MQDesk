@@ -37,6 +37,8 @@ type Message struct {
 	Retain bool   `json:"retain"`
 	Stamp  string `json:"stamp"`
 	Text   string `json:"text"`
+	Binary []byte `json:"binary,omitempty"`
+	Size   int    `json:"size"`
 }
 
 type Event struct {
@@ -68,8 +70,17 @@ var sequence atomic.Uint64
 var ErrOffline = errors.New("MQTT 连接已断开")
 
 func message(topic string, qos byte, retain bool, text string, sent bool) Message {
-	return Message{ID: fmt.Sprintf("mqtt-%d", sequence.Add(1)), Sent: sent, Topic: topic, QoS: qos,
-		Retain: retain, Stamp: time.Now().Format("15:04:05.000"), Text: text}
+	m := Message{ID: fmt.Sprintf("mqtt-%d", sequence.Add(1)), Sent: sent, Topic: topic, QoS: qos,
+		Retain: retain, Stamp: time.Now().Format("15:04:05.000"), Size: len(text)}
+	// JSON replaces invalid UTF-8. Use its lossless Base64 encoding for binary data.
+	if !utf8.ValidString(text) || strings.IndexFunc(text, func(r rune) bool {
+		return r == 127 || (r < 32 && r != '\n' && r != '\r' && r != '\t')
+	}) >= 0 {
+		m.Binary = []byte(text)
+	} else {
+		m.Text = text
+	}
+	return m
 }
 
 func (cfg Config) address() (string, error) {

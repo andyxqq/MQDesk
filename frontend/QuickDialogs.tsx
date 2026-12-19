@@ -176,6 +176,8 @@ export function QuickEditor({
           >
             <option>JSON</option>
             <option value="Text">文本</option>
+            <option value="Hex">HEX</option>
+            <option>Base64</option>
           </select>
         </label>
         <label className="quick-check">

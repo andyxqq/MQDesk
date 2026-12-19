@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"mqdesk/internal/mqtt"
+	"mqdesk/internal/payload"
 	"mqdesk/internal/storage"
 )
 
@@ -205,8 +206,11 @@ func (s *Scheduler) publish(task storage.ScheduledPublish, r *running) (mqtt.Mes
 	var result mqtt.Message
 	err := s.store.WithScheduledTopic(task.ProfileID, task.Topic, func(topic string) error {
 		task.Topic = topic
-		var err error
-		result, err = s.publisher.PublishByProfile(task.ProfileID, topic, task.QoS, task.Retain, task.Payload)
+		raw, err := payload.Decode(task.Format, task.Payload)
+		if err != nil {
+			return err
+		}
+		result, err = s.publisher.PublishByProfile(task.ProfileID, topic, task.QoS, task.Retain, raw)
 		return err
 	})
 	if err != nil {

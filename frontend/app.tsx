@@ -53,6 +53,13 @@ import {
   type LogEntry,
 } from "./connectionEvents";
 import { ConnectionLog } from "./ConnectionLog";
+import {
+  countMessages,
+  displayPayload,
+  inputSize,
+  simulatedPayload,
+  type PayloadFormat,
+} from "./payload";
 import { MessageList } from "./MessageList";
 import { formatPayload } from "./formatPayload";
 import { TitleBar } from "./TitleBar";
@@ -209,6 +216,7 @@ function connection(
     host,
     online,
     logs,
+    totals: countMessages(logs),
     events: [] as LogEntry[],
     port: "1883",
     protocol: "mqtt",
@@ -226,7 +234,7 @@ function connection(
     interval: "5",
     retryAt: 0,
     retain: false,
-    format: "JSON",
+    format: "JSON" as PayloadFormat,
   };
 }
 type Connection = ReturnType<typeof connection>;
@@ -509,7 +517,7 @@ function App() {
         profileId: c.id,
         topic: data.target ?? c.target,
         payload: data.body ?? c.body,
-        format: (data.format ?? c.format) === "JSON" ? "JSON" : "Text",
+        format: data.format ?? c.format,
         qos: data.qos ?? c.qos,
         retain: data.retain ?? c.retain,
         updatedAt: Date.now(),
@@ -858,18 +866,18 @@ function App() {
       payload: c.body,
       qos: c.qos,
       retain: c.retain,
-      format: c.format === "JSON" ? "JSON" : "Text",
+      format: c.format,
     });
   }
   function favoriteFromMessage(message: Message) {
-    let format: "JSON" | "Text" = "Text";
+    let format: PayloadFormat = message.binary ? "Hex" : "Text";
     try {
       JSON.parse(message.text);
       format = "JSON";
     } catch {}
     setFavoriteDraft({
       topic: message.topic,
-      payload: message.text,
+      payload: displayPayload(message),
       qos: message.qos,
       retain: message.retain,
       format,
@@ -1088,9 +1096,9 @@ function App() {
     (item) => item.topic === subscriptionMenu?.topic,
   );
   const menuSub = c.subscriptions[menuIndex];
-  const incoming = useMemo(
-    () => c.logs.reduce((count, m) => count + Number(!m.sent), 0),
-    [c.logs],
+  const payloadSize = useMemo(
+    () => inputSize(c.format, c.body),
+    [c.format, c.body],
   );
   const scheduledByProfile = useMemo(() => {
     const map = new Map<string, ScheduledTask[]>();
@@ -1134,7 +1142,8 @@ function App() {
       (m) =>
         (!filter || (actualFilter && matches(actualFilter, m.topic))) &&
         (direction === "全部" || m.sent === (direction === "发送")) &&
-        (m.topic + " " + m.text).toLowerCase().includes(term),
+        (!term ||
+          (m.topic + " " + displayPayload(m)).toLowerCase().includes(term)),
     );
   }, [c.logs, filter, actualFilter, direction, query]);
   const simulationTopic = (
@@ -1146,7 +1155,11 @@ function App() {
     setConnections((prev) =>
       prev.map((item) =>
         item.id === id
-          ? { ...item, logs: item.logs.concat(items).slice(-logLimit) }
+          ? {
+              ...item,
+              logs: item.logs.concat(items).slice(-logLimit),
+              totals: countMessages(items, item.totals),
+            }
           : item,
       ),
     );
@@ -1156,7 +1169,7 @@ function App() {
     input: {
       topic: string;
       payload: string;
-      format: "JSON" | "Text";
+      format: PayloadFormat;
       qos: number;
       retain: boolean;
     },
@@ -1166,7 +1179,7 @@ function App() {
       topic: input.topic,
       qos: input.qos,
       retain: input.retain,
-      text: input.payload,
+      ...simulatedPayload(input.format, input.payload),
       sent: true,
       stamp: time(),
     };
@@ -1554,7 +1567,7 @@ function App() {
       const result = await publish({
         topic: c.target,
         payload: c.body,
-        format: c.format === "JSON" ? "JSON" : "Text",
+        format: c.format,
         qos: c.qos,
         retain: c.retain,
       });
@@ -2123,10 +2136,10 @@ function App() {
                 </div>
                 <div className="stats">
                   <ArrowDownLeft />
-                  接收 <strong>{incoming}</strong>
+                  接收 <strong>{c.totals.rx}</strong> {c.totals.rxBytes} B
                   <em />
                   <ArrowUpRight />
-                  发送 <strong>{c.logs.length - incoming}</strong>
+                  发送 <strong>{c.totals.tx}</strong> {c.totals.txBytes} B
                 </div>
                 <button
                   className="variables-button"
@@ -2376,7 +2389,7 @@ function App() {
                     draft={{
                       topic: c.target,
                       payload: c.body,
-                      format: c.format === "JSON" ? "JSON" : "Text",
+                      format: c.format,
                       qos: c.qos,
                       retain: c.retain,
                     }}
@@ -2397,10 +2410,14 @@ function App() {
                   <select
                     aria-label="消息格式"
                     value={c.format}
-                    onChange={(e) => patch({ format: e.target.value })}
+                    onChange={(e) =>
+                      patch({ format: e.target.value as PayloadFormat })
+                    }
                   >
                     <option>JSON</option>
                     <option>Text</option>
+                    <option value="Hex">HEX</option>
+                    <option>Base64</option>
                   </select>
                   {c.format === "JSON" && (
                     <button onClick={format}>
@@ -2448,7 +2465,7 @@ function App() {
                     <Star />
                     收藏
                   </button>
-                  <small>{bytes(c.body)} B</small>
+                  <small>{payloadSize}</small>
                   <button
                     className="primary btn"
                     aria-label="发送"
@@ -2561,7 +2578,7 @@ function App() {
               </>
             ) : modal === "清空记录" ? (
               <>
-                <p>清空当前连接的全部消息？此操作无法撤销。</p>
+                <p>清空当前连接的全部消息并重置收发统计？此操作无法撤销。</p>
                 <footer>
                   <button className="btn" onClick={dismissModal}>
                     取消
@@ -2570,7 +2587,7 @@ function App() {
                     className="btn danger"
                     onClick={() => {
                       setExpanded(new Set());
-                      patch({ logs: [] });
+                      patch({ logs: [], totals: countMessages([]) });
                       close();
                     }}
                   >
@@ -2876,7 +2893,7 @@ function App() {
             draft={{
               topic: c.target,
               payload: c.body,
-              format: c.format === "JSON" ? "JSON" : "Text",
+              format: c.format,
               qos: c.qos,
               retain: c.retain,
             }}

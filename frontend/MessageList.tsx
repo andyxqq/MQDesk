@@ -16,8 +16,7 @@ import {
 } from "lucide-react";
 import { formatPayload } from "./formatPayload";
 import type { Message } from "./desktop";
-
-const encoder = new TextEncoder();
+import { displayPayload, messageSize, type View } from "./payload";
 
 function CopyButton({
   label,
@@ -109,9 +108,6 @@ export function MessageList({
         {rows.map(({ index, start }) => {
           const m = messages[index];
           const active = expanded.has(m.id);
-          const formatted = active
-            ? formatPayload(m.text, tolerant)
-            : undefined;
           return (
             <article
               key={m.id}
@@ -151,62 +147,90 @@ export function MessageList({
                     {m.retain && <small className="retain-flag">Retain</small>}
                     {m.topic}
                   </strong>
-                  {!active && <p>{m.text}</p>}
+                  {!active && <p>{displayPayload(m)}</p>}
                 </div>
                 <span>{m.qos}</span>
-                <span>{encoder.encode(m.text).length} B</span>
+                <span>{messageSize(m)} B</span>
                 <ChevronRight />
               </button>
               {active && (
-                <div className="detail">
-                  <div
-                    className="detail-actions"
-                    role="group"
-                    aria-label="消息操作"
-                  >
-                    <CopyButton label="复制内容" text={m.text} tell={tell} />
-                    <CopyButton label="复制 Topic" text={m.topic} tell={tell} />
-                    <CopyButton
-                      label="复制全部"
-                      text={`${m.topic}\n${m.text}`}
-                      tell={tell}
-                    />
-                    <button onClick={() => favorite(m)}>
-                      <Star /> 收藏
-                    </button>
-                  </div>
-                  {formatted?.warning && /[\[{]/.test(m.text) && (
-                    <small>{formatted.warning}</small>
-                  )}
-                  <pre>
-                    {(formatted?.body ?? m.text)
-                      .split(
-                        /("(?:\\.|[^"\\])*"\s*:|"(?:\\.|[^"\\])*"|-?\d+(?:\.\d+)?)/g,
-                      )
-                      .map((p, i) => (
-                        <span
-                          key={i}
-                          style={{
-                            color:
-                              i % 2
-                                ? p.endsWith(":")
-                                  ? "var(--json-key, #235ec9)"
-                                  : p.startsWith('"')
-                                    ? "var(--json-string, #037b62)"
-                                    : "var(--json-literal, #b44b12)"
-                                : undefined,
-                          }}
-                        >
-                          {p}
-                        </span>
-                      ))}
-                  </pre>
-                </div>
+                <MessageDetail
+                  m={m}
+                  tolerant={tolerant}
+                  favorite={favorite}
+                  tell={tell}
+                />
               )}
             </article>
           );
         })}
       </div>
+    </div>
+  );
+}
+
+function MessageDetail({
+  m,
+  tolerant,
+  favorite,
+  tell,
+}: {
+  m: Message;
+  tolerant: boolean;
+  favorite: (message: Message) => void;
+  tell: (text: string) => void;
+}) {
+  const [view, setView] = useState<View>(m.binary ? "Hex" : "Text");
+  const text = displayPayload(m, view);
+  const formatted = view === "Text" ? formatPayload(text, tolerant) : undefined;
+  return (
+    <div className="detail">
+      <div className="detail-actions" role="group" aria-label="消息操作">
+        <select
+          aria-label="显示格式"
+          value={view}
+          onChange={(e) => setView(e.target.value as View)}
+        >
+          <option value="Text">UTF-8</option>
+          <option>ASCII</option>
+          <option value="Hex">HEX</option>
+          <option>Base64</option>
+        </select>
+        <CopyButton label="复制内容" text={text} tell={tell} />
+        <CopyButton label="复制 Topic" text={m.topic} tell={tell} />
+        <CopyButton label="复制全部" text={`${m.topic}\n${text}`} tell={tell} />
+        <button onClick={() => favorite(m)}>
+          <Star /> 收藏
+        </button>
+      </div>
+      {formatted?.warning && /[\[{]/.test(text) && (
+        <small>{formatted.warning}</small>
+      )}
+      <pre>
+        {!formatted
+          ? text
+          : formatted.body
+              .split(
+                /("(?:\\.|[^"\\])*"\s*:|"(?:\\.|[^"\\])*"|-?\d+(?:\.\d+)?)/g,
+              )
+              .map((p, i) => (
+                <span
+                  key={i}
+                  style={{
+                    color:
+                      i % 2
+                        ? p.endsWith(":")
+                          ? "var(--json-key, #235ec9)"
+                          : p.startsWith('"')
+                            ? "var(--json-string, #037b62)"
+                            : "var(--json-literal, #b44b12)"
+                        : undefined,
+                  }}
+                >
+                  {p}
+                </span>
+              ))}
+      </pre>
     </div>
   );
 }

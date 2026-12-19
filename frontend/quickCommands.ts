@@ -1,3 +1,4 @@
+import { binaryInput, formats } from "./payload";
 import type { Favorite } from "./desktop";
 import { resolveTopic } from "./topicVariables";
 
@@ -38,9 +39,10 @@ export function validateCommand(item: QuickCommand) {
     ![0, 1, 2].includes(item.qos) ||
     typeof item.retain !== "boolean" ||
     typeof item.payload !== "string" ||
-    !["JSON", "Text"].includes(item.format)
+    !formats.includes(item.format)
   )
     throw new Error("快捷指令配置无效");
+  binaryInput(item.format, item.payload);
   if (item.format === "JSON" && item.payload) {
     try {
       JSON.parse(item.payload);

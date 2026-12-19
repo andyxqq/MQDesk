@@ -18,6 +18,12 @@ MQDesk 是 Windows MQTT 调试工具，使用 MyGo WebView2、Go 和 React。桌
 
 可用 EMQX 公共 Broker `broker.emqx.io:1883` 验证收发。为测试主题加上独有前缀，并使用合成消息。公共 Broker 的 TCP 连接不加密。
 
+## 二进制消息与统计
+
+发布区可选 JSON、Text、HEX 或 Base64。HEX 支持连续输入或用空白分隔，Base64 使用标准字母表并按需补齐 `=`。例如 `00 FF 41` 和 `AP9B` 都会发送 3 个字节。草稿、发送历史、收藏、快捷指令和定时任务保留输入格式。
+
+展开消息可切换 UTF-8、ASCII、HEX 和 Base64。ASCII 用 `.` 表示不可打印字节。复制内容使用当前显示格式，切换显示不改变原始数据。每个连接分别累计收发条数和 Payload 字节数，不含 MQTT 报文头。列表淘汰旧消息不影响统计，清空消息或重启应用会重置统计。
+
 ## 验证
 
 在 `frontend` 目录运行以下命令。桌面测试使用已构建的 EXE。

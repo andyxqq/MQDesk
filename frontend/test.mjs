@@ -700,6 +700,25 @@ try {
   await btn('展开导航').click();
   assert(await page.locator('aside').isVisible());
 
+  await btn('清空记录').click();
+  await btn('确认清空').click();
+  await page.getByLabel('发布主题').fill('binary/check');
+  for (const [format, input] of [['Hex', '00 FF 41'], ['Base64', 'AP9B']]) {
+    await page.getByLabel('消息格式').selectOption(format);
+    await editor.press('ControlOrMeta+a');
+    await page.keyboard.insertText(input);
+    await editor.press('Control+Enter');
+    const last = page.locator('article').last();
+    await last.locator('.entry').click();
+    assert.equal(await last.locator('pre').textContent(), '00 FF 41');
+    assert.match(await last.locator('.entry').innerText(), /3 B/);
+    for (const [view, expected] of [['ASCII', '..A'], ['Base64', 'AP9B'], ['Hex', '00 FF 41']]) {
+      await last.getByLabel('显示格式').selectOption(view);
+      assert.equal(await last.locator('pre').textContent(), expected);
+    }
+  }
+  assert.match(await page.locator('.stats').textContent(), /发送\s*2\s*6 B/);
+
   // Control completion order without requiring the native host or a broker.
   await page.emulateMedia({ reducedMotion: 'no-preference' });
   await page.addInitScript(() => {
@@ -775,6 +794,17 @@ try {
   await btn('返回消息记录').click();
   assert.equal(await page.locator('.messages article').count(), 1);
 
+  await btn('连接').click();
+  await page.locator('.name i.connecting').waitFor();
+  await page.evaluate(() => {
+    window.emitMQTT({ state: 'online' });
+    for (let i = 0; i < 501; i++) {
+      window.emitMQTT({ message: { id: `binary-${i}`, stamp: '12:01', topic: 'rx',
+        text: '', binary: 'AP9B', size: 3, sent: false, qos: 0 } });
+    }
+  });
+  await page.locator('.messages[data-message-count="500"]').waitFor();
+  assert.match(await page.locator('.stats').textContent(), /接收\s*501\s*1503 B\s*发送\s*1\s*2 B/);
   assert.deepEqual(errors, []);
   console.log("Prototype smoke tests passed");
 } finally {

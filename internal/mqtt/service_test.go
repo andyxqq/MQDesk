@@ -2,6 +2,8 @@ package mqtt
 
 import (
 	"context"
+	"encoding/json"
+	"mqdesk/internal/payload"
 	"net"
 	"strings"
 	"testing"
@@ -69,6 +71,36 @@ func TestConnectionEvents(t *testing.T) {
 	}
 	if e := next(); e.State != "online" || !e.SessionPresent || e.SubscriptionCount != 1 {
 		t.Fatal(e)
+	}
+	for format, input := range map[string]string{"Hex": "00 FF 41", "Base64": "AP9B"} {
+		raw, err := payload.Decode(format, input)
+		if err != nil {
+			t.Fatal(err)
+		}
+		sent, err := service.Publish("session", "device/test", 0, false, raw)
+		if err != nil {
+			t.Fatal(err)
+		}
+		packet, err := packets.ReadPacket(conn)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if got := packet.(*packets.PublishPacket).Payload; string(got) != "\x00\xffA" {
+			t.Fatalf("%s: %x", format, got)
+		}
+		if err := packet.Write(conn); err != nil {
+			t.Fatal(err)
+		}
+		received := next().Message
+		if received == nil || received.Sent || !sent.Sent {
+			t.Fatal("unexpected message direction")
+		}
+		for _, m := range []Message{sent, *received} {
+			data, err := json.Marshal(m)
+			if err != nil || m.Size != 3 || !strings.Contains(string(data), `"binary":"AP9B"`) {
+				t.Fatalf("%s: %s %v", format, data, err)
+			}
+		}
 	}
 	if _, err := service.PublishByProfile("profile", "device/#", 1, false, "private payload"); err == nil {
 		t.Fatal("invalid publish succeeded")

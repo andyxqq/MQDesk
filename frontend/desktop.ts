@@ -1,4 +1,8 @@
+import { formats, type PayloadFormat } from "./payload";
+
 export type Message = {
+  binary?: string;
+  size?: number;
   id: string;
   sent: boolean;
   topic: string;
@@ -64,7 +68,7 @@ export type Draft = {
   profileId: string;
   topic: string;
   payload: string;
-  format: "JSON" | "Text";
+  format: PayloadFormat;
   qos: number;
   retain: boolean;
   updatedAt: number;
@@ -80,7 +84,7 @@ function validDraft(value: unknown): value is Draft {
     !!draft.profileId.trim() &&
     typeof draft.topic === "string" &&
     typeof draft.payload === "string" &&
-    ["JSON", "Text"].includes(draft.format) &&
+    formats.includes(draft.format) &&
     [0, 1, 2].includes(draft.qos) &&
     typeof draft.retain === "boolean"
   );
@@ -137,7 +141,7 @@ export type HistoryEntry = {
   profileId: string;
   topic: string;
   payload: string;
-  format: "JSON" | "Text";
+  format: PayloadFormat;
   qos: number;
   retain: boolean;
   sentAt: number;
@@ -154,7 +158,7 @@ function validHistoryEntry(value: unknown): value is HistoryEntry {
     !!entry.profileId.trim() &&
     typeof entry.topic === "string" &&
     typeof entry.payload === "string" &&
-    ["JSON", "Text"].includes(entry.format) &&
+    formats.includes(entry.format) &&
     [0, 1, 2].includes(entry.qos) &&
     typeof entry.retain === "boolean" &&
     typeof entry.sentAt === "number"
@@ -240,7 +244,7 @@ export type ScheduledPublish = {
   name: string;
   topic: string;
   payload: string;
-  format: "JSON" | "Text";
+  format: PayloadFormat;
   qos: number;
   retain: boolean;
   intervalMs: number;
@@ -270,7 +274,7 @@ function validScheduled(value: unknown): value is ScheduledPublish {
     task.topic.trim().length > 0 &&
     !/[+#\0]/.test(task.topic) &&
     typeof task.payload === "string" &&
-    ["JSON", "Text"].includes(task.format) &&
+    formats.includes(task.format) &&
     [0, 1, 2].includes(task.qos) &&
     typeof task.retain === "boolean" &&
     Number.isInteger(task.intervalMs) &&
@@ -288,8 +292,8 @@ function normalizeScheduled(task: ScheduledPublish): ScheduledPublish {
   if (!profileId) throw new Error("定时任务所属连接不能为空");
   if (!topic || /[+#\0]/.test(topic))
     throw new Error("发布主题不能为空或包含通配符");
-  if (!["JSON", "Text"].includes(task.format))
-    throw new Error("定时任务格式必须为 JSON 或 Text");
+  if (!formats.includes(task.format))
+    throw new Error("不支持的定时任务格式");
   if (!Number.isInteger(task.qos) || task.qos < 0 || task.qos > 2)
     throw new Error("QoS 必须为 0、1 或 2");
   if (
@@ -413,7 +417,7 @@ export type Favorite = {
   payload: string;
   qos: number;
   retain: boolean;
-  format: "JSON" | "Text";
+  format: PayloadFormat;
   createdAt: number;
 };
 
@@ -443,7 +447,7 @@ export async function saveFavorite(favorite: Favorite) {
     !favorite.topic ||
     /[+#\0]/.test(favorite.topic) ||
     ![0, 1, 2].includes(favorite.qos) ||
-    !["JSON", "Text"].includes(favorite.format)
+    !formats.includes(favorite.format)
   ) {
     throw new Error("收藏内容无效");
   }
@@ -534,7 +538,7 @@ export function setMQTTSubscriptions(
 export function publishMQTT(
   id: string,
   profileId: string,
-  format: "JSON" | "Text",
+  format: PayloadFormat,
   topic: string,
   qos: number,
   retain: boolean,

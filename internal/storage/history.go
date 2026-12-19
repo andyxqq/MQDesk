@@ -27,8 +27,8 @@ func (h *HistoryEntry) normalize() error {
 	if h.Topic == "" || strings.ContainsAny(h.Topic, "+#\x00") {
 		return fmt.Errorf("历史记录主题不能为空或包含通配符")
 	}
-	if h.Format != "JSON" && h.Format != "Text" {
-		return fmt.Errorf("历史记录格式必须是 JSON 或 Text")
+	if !validPayloadFormat(h.Format) {
+		return fmt.Errorf("历史记录格式必须是 JSON、Text、Hex 或 Base64")
 	}
 	if h.QoS > 2 {
 		return fmt.Errorf("历史记录 QoS 必须在 0 到 2 之间")

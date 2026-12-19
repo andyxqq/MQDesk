@@ -1,0 +1,80 @@
+import type { Message } from "./desktop";
+
+export const formats = ["JSON", "Text", "Hex", "Base64"] as const;
+export type PayloadFormat = (typeof formats)[number];
+export type View = "Text" | "ASCII" | "Hex" | "Base64";
+const encoder = new TextEncoder();
+const hex = Array.from({ length: 256 }, (_, i) =>
+  i.toString(16).padStart(2, "0").toUpperCase(),
+);
+
+// Binary payloads cross the desktop bridge as Base64. Keep valid UTF-8 as text.
+export function binaryInput(format: PayloadFormat, text: string) {
+  if (format === "Text" || format === "JSON") return undefined;
+  const input = text.replace(/\s/g, "");
+  if (format === "Hex") {
+    if (input.length % 2 || /[^\da-f]/i.test(input))
+      throw new Error("HEX 需要成对的十六进制数字");
+    return input.replace(/../g, (pair) =>
+      String.fromCharCode(parseInt(pair, 16)),
+    );
+  }
+  try {
+    const raw = atob(input);
+    if (btoa(raw) === input) return raw;
+  } catch {
+    /* Report the same error for invalid characters and padding. */
+  }
+  throw new Error("Base64 格式无效，请检查字符和补位");
+}
+
+export function inputSize(format: PayloadFormat, text: string) {
+  try {
+    return `${binaryInput(format, text)?.length ?? encoder.encode(text).length} B`;
+  } catch {
+    return "格式有误";
+  }
+}
+
+export function simulatedPayload(format: PayloadFormat, text: string) {
+  const raw = binaryInput(format, text);
+  if (raw === undefined) return { text };
+  return { text: "", binary: btoa(raw), size: raw.length };
+}
+
+export function displayPayload(
+  m: Message,
+  view: View = m.binary ? "Hex" : "Text",
+) {
+  if (view === "Text" && !m.binary) return m.text;
+  if (view === "Base64" && m.binary) return m.binary;
+  const data = m.binary
+    ? Uint8Array.from(atob(m.binary), (c) => c.charCodeAt(0))
+    : encoder.encode(m.text);
+  if (view === "Text")
+    return new TextDecoder("utf-8", { ignoreBOM: true }).decode(data);
+  if (view === "Hex") return Array.from(data, (b) => hex[b]).join(" ");
+  if (view === "ASCII")
+    return Array.from(data, (b) =>
+      b >= 32 && b <= 126 ? String.fromCharCode(b) : ".",
+    ).join("");
+  let raw = "";
+  for (let i = 0; i < data.length; i += 8192)
+    raw += String.fromCharCode(...data.subarray(i, i + 8192));
+  return btoa(raw);
+}
+
+export const messageSize = (m: Message) =>
+  m.size ?? encoder.encode(m.text).length;
+
+export function countMessages(
+  messages: Message[],
+  previous = { rx: 0, tx: 0, rxBytes: 0, txBytes: 0 },
+) {
+  const totals = { ...previous };
+  for (const m of messages) {
+    totals[m.sent ? "tx" : "rx"]++;
+    totals[m.sent ? "txBytes" : "rxBytes"] += messageSize(m);
+  }
+  return totals;
+}

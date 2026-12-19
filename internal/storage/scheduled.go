@@ -4,6 +4,8 @@ import (
 	"fmt"
 	"strings"
 	"time"
+
+	"mqdesk/internal/payload"
 )
 
 const (
@@ -39,8 +41,8 @@ func (t *ScheduledPublish) normalize() error {
 	if t.Topic == "" || strings.ContainsAny(t.Topic, "+#\x00") {
 		return fmt.Errorf("定时任务主题不能为空或包含通配符")
 	}
-	if t.Format != "JSON" && t.Format != "Text" {
-		return fmt.Errorf("定时任务格式必须是 JSON 或 Text")
+	if _, err := payload.Decode(t.Format, t.Payload); err != nil {
+		return fmt.Errorf("定时任务消息无效: %w", err)
 	}
 	if t.QoS > 2 {
 		return fmt.Errorf("定时任务 QoS 必须在 0 到 2 之间")

@@ -5,6 +5,8 @@ import (
 	"fmt"
 	"strings"
 	"unicode/utf8"
+
+	"mqdesk/internal/payload"
 )
 
 type QuickCommand struct {
@@ -38,6 +40,10 @@ func validateQuickCommands(commands []QuickCommand) error {
 		case "JSON":
 			if c.Payload != "" && !json.Valid([]byte(c.Payload)) {
 				return fmt.Errorf("快捷命令 %q 的 JSON 无效", c.Name)
+			}
+		case "Hex", "Base64":
+			if _, err := payload.Decode(c.Format, c.Payload); err != nil {
+				return fmt.Errorf("快捷命令 %q 的消息无效: %w", c.Name, err)
 			}
 		case "Text":
 		default:

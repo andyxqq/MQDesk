@@ -68,12 +68,31 @@ func Open(dir string) (*Store, error) {
 			theme TEXT NOT NULL,
 			close_to_tray BOOLEAN NOT NULL,
 			history_limit INTEGER NOT NULL DEFAULT 500
-		);
+		);`); err != nil {
+		db.Close()
+		return nil, err
+	}
+	if err := ensurePayloadTables(db); err != nil {
+		db.Close()
+		return nil, err
+	}
+	if err := ensureHistoryLimitColumn(db); err != nil {
+		db.Close()
+		return nil, err
+	}
+	return &Store{db: db}, nil
+}
+
+func validPayloadFormat(format string) bool {
+	return format == "JSON" || format == "Text" || format == "Hex" || format == "Base64"
+}
+
+const payloadTables = `
 		CREATE TABLE IF NOT EXISTS publish_drafts (
 			profile_id TEXT PRIMARY KEY NOT NULL,
 			topic TEXT NOT NULL,
 			payload TEXT NOT NULL,
-			format TEXT NOT NULL CHECK (format IN ('JSON', 'Text')),
+			format TEXT NOT NULL CHECK (format IN ('JSON', 'Text', 'Hex', 'Base64')),
 			qos INTEGER NOT NULL CHECK (qos BETWEEN 0 AND 2),
 			retain BOOLEAN NOT NULL,
 			updated_at INTEGER NOT NULL
@@ -83,7 +102,7 @@ func Open(dir string) (*Store, error) {
 			profile_id TEXT NOT NULL,
 			topic TEXT NOT NULL,
 			payload TEXT NOT NULL,
-			format TEXT NOT NULL CHECK (format IN ('JSON', 'Text')),
+			format TEXT NOT NULL CHECK (format IN ('JSON', 'Text', 'Hex', 'Base64')),
 			qos INTEGER NOT NULL CHECK (qos BETWEEN 0 AND 2),
 			retain BOOLEAN NOT NULL,
 			sent_at INTEGER NOT NULL
@@ -94,7 +113,7 @@ func Open(dir string) (*Store, error) {
 			name TEXT NOT NULL,
 			topic TEXT NOT NULL,
 			payload TEXT NOT NULL,
-			format TEXT NOT NULL CHECK (format IN ('JSON', 'Text')),
+			format TEXT NOT NULL CHECK (format IN ('JSON', 'Text', 'Hex', 'Base64')),
 			qos INTEGER NOT NULL CHECK (qos BETWEEN 0 AND 2),
 			retain BOOLEAN NOT NULL,
 			interval_ms INTEGER NOT NULL,
@@ -102,10 +121,6 @@ func Open(dir string) (*Store, error) {
 			created_at INTEGER NOT NULL,
 			updated_at INTEGER NOT NULL
 		);
-		CREATE INDEX IF NOT EXISTS publish_history_profile
-			ON publish_history (profile_id, sent_at DESC, id DESC);
-		CREATE INDEX IF NOT EXISTS scheduled_profile
-			ON scheduled_publishes (profile_id, created_at ASC);
 		CREATE TABLE IF NOT EXISTS favorites (
 			id TEXT PRIMARY KEY NOT NULL,
 			profile_id TEXT NOT NULL DEFAULT '',
@@ -114,19 +129,84 @@ func Open(dir string) (*Store, error) {
 			payload TEXT NOT NULL,
 			qos INTEGER NOT NULL CHECK (qos BETWEEN 0 AND 2),
 			retain BOOLEAN NOT NULL,
-			format TEXT NOT NULL CHECK (format IN ('JSON', 'Text')),
+			format TEXT NOT NULL CHECK (format IN ('JSON', 'Text', 'Hex', 'Base64')),
 			created_at INTEGER NOT NULL
-		);
+		);`
+
+const payloadIndexes = `
+		CREATE INDEX IF NOT EXISTS publish_history_profile
+			ON publish_history (profile_id, sent_at DESC, id DESC);
+		CREATE INDEX IF NOT EXISTS scheduled_profile
+			ON scheduled_publishes (profile_id, created_at ASC);
 		CREATE INDEX IF NOT EXISTS favorites_profile
-			ON favorites (profile_id, created_at DESC);`); err != nil {
-		db.Close()
-		return nil, err
+			ON favorites (profile_id, created_at DESC);`
+
+func ensurePayloadTables(db *sql.DB) error {
+	tx, err := db.Begin()
+	if err != nil {
+		return err
 	}
-	if err := ensureHistoryLimitColumn(db); err != nil {
-		db.Close()
-		return nil, err
+	defer tx.Rollback()
+
+	// SQLite requires rebuilding tables to widen a CHECK constraint.
+	var legacy []string
+	var indexes []string
+	for _, table := range []string{"publish_drafts", "publish_history", "scheduled_publishes", "favorites"} {
+		var old bool
+		err := tx.QueryRow(`SELECT EXISTS (SELECT 1 FROM sqlite_schema
+			WHERE type='table' AND name=? AND sql LIKE '%''JSON''%' AND sql NOT LIKE '%''Hex''%')`, table).Scan(&old)
+		if err != nil {
+			return err
+		}
+		if old {
+			rows, err := tx.Query(`SELECT sql FROM sqlite_schema WHERE type='index' AND tbl_name=? AND sql IS NOT NULL`, table)
+			if err != nil {
+				return err
+			}
+			for rows.Next() {
+				var ddl string
+				if err := rows.Scan(&ddl); err != nil {
+					rows.Close()
+					return err
+				}
+				indexes = append(indexes, ddl)
+			}
+			if err := rows.Err(); err != nil {
+				return err
+			}
+			if _, err := tx.Exec(`ALTER TABLE ` + table + ` RENAME TO ` + table + `_old`); err != nil {
+				return err
+			}
+			legacy = append(legacy, table)
+		}
 	}
-	return &Store{db: db}, nil
+	if _, err := tx.Exec(payloadTables); err != nil {
+		return err
+	}
+	for _, table := range legacy {
+		if _, err := tx.Exec(`INSERT INTO ` + table + ` SELECT * FROM ` + table + `_old`); err != nil {
+			return err
+		}
+		if table == "publish_history" {
+			if _, err := tx.Exec(`UPDATE sqlite_sequence SET seq = max(seq, coalesce(
+				(SELECT seq FROM sqlite_sequence WHERE name='publish_history_old'), 0))
+				WHERE name='publish_history'`); err != nil {
+				return err
+			}
+		}
+		if _, err := tx.Exec(`DROP TABLE ` + table + `_old`); err != nil {
+			return err
+		}
+	}
+	for _, ddl := range indexes {
+		if _, err := tx.Exec(ddl); err != nil {
+			return err
+		}
+	}
+	if _, err := tx.Exec(payloadIndexes); err != nil {
+		return err
+	}
+	return tx.Commit()
 }
 
 func ensureHistoryLimitColumn(db *sql.DB) error {

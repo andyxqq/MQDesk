@@ -1,3 +1,4 @@
+import { binaryInput, type PayloadFormat } from "./payload";
 import { useEffect, useState } from "react";
 import { Pencil, Play, Plus, Trash2 } from "lucide-react";
 import { previewTopic, resolveTopic, type Variables } from "./topicVariables";
@@ -72,7 +73,7 @@ export function ScheduledDialog({
   const [topic, setTopic] = useState(draft.topic);
   const preview = previewTopic(topic.trim(), variables);
   const [payload, setPayload] = useState(draft.payload);
-  const [format, setFormat] = useState<"JSON" | "Text">(draft.format);
+  const [format, setFormat] = useState<PayloadFormat>(draft.format);
   const [qos, setQos] = useState(draft.qos);
   const [retain, setRetain] = useState(draft.retain);
   const [interval, setIntervalSeconds] = useState("60");
@@ -121,6 +122,11 @@ export function ScheduledDialog({
     if (busy) return;
     const trimmedTopic = topic.trim();
     if (preview.error) return tell(preview.error);
+    try {
+      binaryInput(format, payload);
+    } catch (error) {
+      return tell((error as Error).message);
+    }
     if (format === "JSON") {
       try {
         JSON.parse(payload);
@@ -287,11 +293,13 @@ export function ScheduledDialog({
               <select
                 value={format}
                 onChange={(event) =>
-                  setFormat(event.target.value as "JSON" | "Text")
+                  setFormat(event.target.value as PayloadFormat)
                 }
               >
                 <option value="JSON">JSON</option>
                 <option value="Text">Text</option>
+                <option value="Hex">HEX</option>
+                <option>Base64</option>
               </select>
             </label>
             <label>

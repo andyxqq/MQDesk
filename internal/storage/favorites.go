@@ -33,8 +33,8 @@ func (f *Favorite) normalize() error {
 	if f.QoS > 2 {
 		return fmt.Errorf("收藏 QoS 必须在 0 到 2 之间")
 	}
-	if f.Format != "JSON" && f.Format != "Text" {
-		return fmt.Errorf("收藏格式必须是 JSON 或 Text")
+	if !validPayloadFormat(f.Format) {
+		return fmt.Errorf("收藏格式必须是 JSON、Text、Hex 或 Base64")
 	}
 	if f.CreatedAt <= 0 {
 		f.CreatedAt = time.Now().UnixMilli()

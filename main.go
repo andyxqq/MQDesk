@@ -15,6 +15,7 @@ import (
 
 	"github.com/egoist/mygo"
 	"mqdesk/internal/mqtt"
+	"mqdesk/internal/payload"
 	"mqdesk/internal/scheduler"
 	"mqdesk/internal/simulator"
 	"mqdesk/internal/storage"
@@ -160,7 +161,11 @@ func (d Desktop) SetSubscriptions(id string, filters map[string]byte) error {
 }
 
 func (d Desktop) Publish(id, profileID, topic, format string, qos byte, retain bool, text string) (mqtt.Message, error) {
-	message, err := d.mqtt.Publish(id, topic, qos, retain, text)
+	raw, err := payload.Decode(format, text)
+	if err != nil {
+		return mqtt.Message{}, err
+	}
+	message, err := d.mqtt.Publish(id, topic, qos, retain, raw)
 	if err != nil {
 		return message, err
 	}

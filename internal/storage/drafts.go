@@ -21,8 +21,8 @@ func (d *Draft) normalize() error {
 	if d.ProfileID == "" {
 		return fmt.Errorf("草稿所属连接不能为空")
 	}
-	if d.Format != "JSON" && d.Format != "Text" {
-		return fmt.Errorf("草稿格式必须是 JSON 或 Text")
+	if !validPayloadFormat(d.Format) {
+		return fmt.Errorf("草稿格式必须是 JSON、Text、Hex 或 Base64")
 	}
 	if d.QoS > 2 {
 		return fmt.Errorf("草稿 QoS 必须在 0 到 2 之间")
