@@ -118,7 +118,8 @@ async function verifyMQTT(page, host, port, broker) {
       assert.equal(await form.getByLabel("端口").inputValue(), "8883");
       await form.getByLabel("协议").selectOption("mqtt");
       await form.getByLabel("MQTT 版本").selectOption("5.0");
-      await button(page, "仅保存").waitFor();
+      await button(form, "连接").waitFor();
+      assert.equal(await form.getByLabel("会话过期时间（秒）").inputValue(), "0");
       await form.getByLabel("MQTT 版本").selectOption("3.1.1");
     }
     await form.getByLabel("连接名称").fill(id);

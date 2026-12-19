@@ -47,6 +47,35 @@ test("legacy group becomes MQTTX parent chain without transferring passwords", (
   assert.deepEqual(result.groups, ["A", "A/B", "A/empty"]);
 });
 
+test("MQTT 5 Clean Start and uint32 expiry round-trip through MQTTX", () => {
+  const record = {
+    name: "test",
+    host: "localhost",
+    port: 1883,
+    clientId: "client",
+    mqttVersion: "5.0",
+    clean: false,
+  };
+  const parse = (sessionExpiryInterval) =>
+    parseProfiles(
+      JSON.stringify({ ...record, properties: { sessionExpiryInterval } }),
+    )[0];
+  assert.equal(parse().sessionExpiry, 0);
+  for (const seconds of [0, 120, 0xffffffff]) {
+    const backup = serializeProfiles([parse(seconds)]);
+    assert.equal(
+      JSON.parse(backup)[0].properties.sessionExpiryInterval,
+      seconds,
+    );
+    const [profile] = parseProfiles(backup);
+    assert.equal(profile.version, "5.0");
+    assert.equal(profile.clean, false);
+    assert.equal(profile.sessionExpiry, seconds);
+  }
+  for (const value of [-1, 0.5, 0x100000000, "60", null])
+    assert.throws(() => parse(value), /会话过期时间/);
+});
+
 test("cyclic collections fail import", () => {
   assert.throws(
     () =>

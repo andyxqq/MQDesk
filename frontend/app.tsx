@@ -237,6 +237,7 @@ function connection(
     body: '{\n  "cmd": "read",\n  "target": "sensor_01"\n}',
     qos: 0,
     keepAlive: "60",
+    sessionExpiry: 0,
     clean: true,
     autoReconnect: true,
     interval: "5",
@@ -271,6 +272,7 @@ function profileSettings({
   username,
   timeout,
   keepAlive,
+  sessionExpiry,
   clean,
   autoReconnect,
   interval,
@@ -292,6 +294,7 @@ function profileSettings({
     username,
     timeout,
     keepAlive,
+    sessionExpiry,
     clean,
     autoReconnect,
     interval,
@@ -371,7 +374,7 @@ function storedGroups(): string[] {
 function supported(profile: Connection) {
   return (
     ["mqtt", "mqtts", "ws", "wss"].includes(profile.protocol) &&
-    profile.version === "3.1.1"
+    (profile.version === "3.1.1" || profile.version === "5.0")
   );
 }
 const blankConnection = connection("", "");
@@ -641,8 +644,8 @@ function App() {
   }
   function start(profile: Connection) {
     if (!supported(profile)) {
-      record(profile, "错误", "连接失败：桌面端当前仅支持 MQTT 3.1.1");
-      return tell("桌面端当前仅支持 MQTT 3.1.1，无法连接此配置");
+      record(profile, "错误", "连接失败：桌面端仅支持 MQTT 3.1.1 和 5.0");
+      return tell("桌面端仅支持 MQTT 3.1.1 和 5.0，无法连接此配置");
     }
     if (sessions.current.has(profile.id)) return;
     const id = crypto.randomUUID();
@@ -673,6 +676,8 @@ function App() {
         username: profile.username,
         password: profile.password,
         timeout: Number(profile.timeout),
+        version: profile.version,
+        sessionExpiry: profile.version === "5.0" ? profile.sessionExpiry : 0,
         cleanSession: profile.clean,
         keepAlive: Number(profile.keepAlive),
         autoReconnect: profile.autoReconnect,
@@ -703,7 +708,7 @@ function App() {
           record(
             profile,
             "信息",
-            `${result} · ${elapsedMs ?? 0} ms · ${sessionPresent ? "已恢复会话" : "新会话"} · 有效订阅 ${subscriptionCount ?? 0} 个`,
+            `${result}${profile.version === "5.0" ? " · CONNACK 0x00" : ""} · ${elapsedMs ?? 0} ms · ${sessionPresent ? "已恢复会话" : "新会话"} · 有效订阅 ${subscriptionCount ?? 0} 个`,
           );
         }
         if (detail) record(profile, "错误", detail);
@@ -2862,6 +2867,7 @@ function App() {
                     patch({
                       path: v.path,
                       caPem: v.caPem,
+                      sessionExpiry: v.sessionExpiry,
                       will: v.will,
                       group,
                       name,
@@ -3041,6 +3047,7 @@ function ConnectionForm({
           ...draft,
           path: ws ? draft.path : "/mqtt",
           caPem: tls ? draft.caPem.trim() : "",
+          sessionExpiry: draft.version === "5.0" ? draft.sessionExpiry : 0,
           interval: draft.interval || "5",
         });
       }}
@@ -3207,6 +3214,23 @@ function ConnectionForm({
             />
           </label>
         </div>
+        {draft.version === "5.0" && (
+          <label>
+            会话过期时间（秒）
+            <input
+              type="number"
+              required
+              min="0"
+              max="4294967295"
+              step="1"
+              title="0 表示断开连接时结束会话"
+              value={Number.isNaN(draft.sessionExpiry) ? "" : draft.sessionExpiry}
+              onChange={(e) =>
+                set({ ...draft, sessionExpiry: e.target.valueAsNumber })
+              }
+            />
+          </label>
+        )}
         <div className="session-options">
           <label>
             {draft.version === "5.0" ? "Clean Start" : "Clean Session"}
@@ -3329,8 +3353,8 @@ function ConnectionForm({
         <p>
           {draft.real
             ? supported(draft)
-              ? "当前支持 MQTT 3.1.1。"
-              : "桌面端仅支持 MQTT 3.1.1。此配置仅保存，不会连接。"
+              ? "当前支持 MQTT 3.1.1 和 5.0。"
+              : "桌面端仅支持 MQTT 3.1.1 和 5.0。此配置仅保存，不会连接。"
             : "仅在本地模拟连接，不会访问此地址。刷新后恢复样例。"}
         </p>
       </div>

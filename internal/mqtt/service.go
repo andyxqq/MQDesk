@@ -2,10 +2,11 @@ package mqtt
 
 import (
 	"context"
+	"crypto/sha256"
 	"errors"
 	"fmt"
+	"maps"
 	"net"
-	"net/url"
 	"strconv"
 	"strings"
 	"sync"
@@ -25,6 +26,8 @@ type Will struct {
 }
 
 type Config struct {
+	Version       string `json:"version"`
+	SessionExpiry uint32 `json:"sessionExpiry"`
 	Protocol      string `json:"protocol"`
 	Path          string `json:"path"`
 	CAPEM         string `json:"caPem"`
@@ -63,7 +66,13 @@ type Event struct {
 	PublishError      string   `json:"publishError,omitempty"`
 }
 
+type sessionStore interface {
+	LoadApplied(profile, endpoint string) (map[string]byte, error)
+	SaveApplied(profile, endpoint string, filters map[string]byte) error
+}
+
 type Service struct {
+	Sessions sessionStore
 	Record   func(string, Message)
 	sessions sync.Map
 	profiles sync.Map
@@ -72,10 +81,10 @@ type Service struct {
 type session struct {
 	mu            sync.Mutex
 	ctx           context.Context
-	client        paho.Client
+	client        brokerClient
+	save          func(map[string]byte) error
 	desired       map[string]byte
 	applied       map[string]byte
-	timeout       time.Duration
 	record        func(Message)
 	publishErrors chan string
 }
@@ -144,8 +153,23 @@ func (service *Service) Run(ctx context.Context, profileID, id string, cfg Confi
 	if err := validateFilters(filters); err != nil {
 		return err
 	}
-	s := &session{ctx: ctx, desired: filters, applied: make(map[string]byte), timeout: opts.ConnectTimeout,
+	if cfg.Version == "" {
+		cfg.Version = "3.1.1"
+	}
+	if cfg.Version != "3.1.1" && cfg.Version != "5.0" {
+		return errors.New("不支持的 MQTT 版本")
+	}
+	s := &session{ctx: ctx, desired: filters, applied: make(map[string]byte),
 		publishErrors: make(chan string, 32)}
+	if service.Sessions != nil && profileID != "" {
+		// Do not persist credentials or signed WebSocket URLs in the session key.
+		endpoint := fmt.Sprintf("%x", sha256.Sum256([]byte(strings.Join([]string{cfg.Version, opts.Servers[0].String(), cfg.ClientID, cfg.Username}, "\x00"))))
+		s.applied, err = service.Sessions.LoadApplied(profileID, endpoint)
+		if err != nil {
+			return err
+		}
+		s.save = func(filters map[string]byte) error { return service.Sessions.SaveApplied(profileID, endpoint, filters) }
+	}
 	if service.Record != nil && profileID != "" {
 		s.record = func(msg Message) { service.Record(profileID, msg) }
 	}
@@ -162,7 +186,7 @@ func (service *Service) Run(ctx context.Context, profileID, id string, cfg Confi
 		if err := emit(Event{State: "connecting"}); err != nil {
 			return err
 		}
-		err := s.runClient(*opts, emit)
+		err := s.runClient(cfg, *opts, emit)
 		if ctx.Err() != nil {
 			return ctx.Err()
 		}
@@ -182,19 +206,18 @@ func (service *Service) Run(ctx context.Context, profileID, id string, cfg Confi
 	}
 }
 
-func (s *session) runClient(opts paho.ClientOptions, emit func(Event) error) error {
+func (s *session) runClient(cfg Config, opts paho.ClientOptions, emit func(Event) error) error {
 	ctx, cancel := context.WithCancel(s.ctx)
+	defer cancel()
 	lost := make(chan error, 1)
-	incoming := make(chan Message, 256)
-	if opts.Servers[0].Scheme == "tcp" {
-		opts.SetCustomOpenConnectionFn(func(uri *url.URL, _ paho.ClientOptions) (net.Conn, error) {
-			return opts.Dialer.DialContext(ctx, "tcp", uri.Host)
-		})
+	onLost := func(err error) {
+		select {
+		case lost <- err:
+		default:
+		}
 	}
-	opts.SetConnectionLostHandler(func(_ paho.Client, err error) {
-		lost <- err
-	}).SetDefaultPublishHandler(func(_ paho.Client, packet paho.Message) {
-		msg := message(packet.Topic(), packet.Qos(), packet.Retained(), string(packet.Payload()), false)
+	incoming := make(chan Message, 256)
+	receive := func(msg Message) {
 		if s.record != nil {
 			s.record(msg)
 		}
@@ -202,26 +225,37 @@ func (s *session) runClient(opts paho.ClientOptions, emit func(Event) error) err
 		case incoming <- msg:
 		case <-ctx.Done():
 		}
-	})
-	client := paho.NewClient(&opts)
+	}
+	started := time.Now()
+	var client brokerClient
+	var present bool
+	var err error
+	if cfg.Version == "5.0" {
+		client, present, err = connectV5(ctx, cfg, receive, onLost)
+	} else {
+		client, present, err = connectV3(ctx, opts, receive, onLost)
+	}
+	if err != nil {
+		return fmt.Errorf("连接失败: %w", err)
+	}
 	defer func() {
 		cancel()
-		client.Disconnect(200)
 		s.mu.Lock()
 		s.client = nil
 		s.mu.Unlock()
+		client.close()
 	}()
-	started := time.Now()
-	connect := client.Connect().(*paho.ConnectToken)
-	if err := wait(ctx, connect, s.timeout); err != nil {
-		return fmt.Errorf("连接失败: %w", err)
-	}
 	elapsed := time.Since(started).Milliseconds()
 	s.mu.Lock()
-	if !connect.SessionPresent() {
+	if !present || cfg.CleanSession {
 		clear(s.applied)
+		if s.save != nil {
+			err = s.save(s.applied)
+		}
 	}
-	err := s.apply(ctx, client, s.desired)
+	if err == nil {
+		err = s.apply(ctx, client, s.desired)
+	}
 	count := len(s.desired)
 	if err == nil {
 		s.client = client
@@ -230,7 +264,7 @@ func (s *session) runClient(opts paho.ClientOptions, emit func(Event) error) err
 	if err != nil {
 		return err
 	}
-	if err := emit(Event{State: "online", ElapsedMS: elapsed, SessionPresent: connect.SessionPresent(), SubscriptionCount: count}); err != nil {
+	if err := emit(Event{State: "online", ElapsedMS: elapsed, SessionPresent: present, SubscriptionCount: count}); err != nil {
 		return err
 	}
 	for {
@@ -263,17 +297,21 @@ func wait(ctx context.Context, token paho.Token, timeout time.Duration) error {
 }
 
 // apply holds the session mutex. Track confirmed changes for persistent sessions.
-func (s *session) apply(ctx context.Context, client paho.Client, filters map[string]byte) error {
+func (s *session) apply(ctx context.Context, client brokerClient, filters map[string]byte) (err error) {
+	if s.save != nil {
+		before := maps.Clone(s.applied)
+		defer func() {
+			if !maps.Equal(before, s.applied) {
+				err = errors.Join(err, s.save(s.applied))
+			}
+		}()
+	}
 	for topic, qos := range filters {
 		if current, ok := s.applied[topic]; ok && current == qos {
 			continue
 		}
-		token := client.Subscribe(topic, qos, nil).(*paho.SubscribeToken)
-		if err := wait(ctx, token, s.timeout); err != nil {
+		if err := client.subscribe(ctx, topic, qos); err != nil {
 			return fmt.Errorf("订阅 %q 失败: %w", topic, err)
-		}
-		if granted, ok := token.Result()[topic]; !ok || granted > 2 {
-			return fmt.Errorf("Broker 拒绝订阅 %q", topic)
 		}
 		s.applied[topic] = qos
 	}
@@ -281,7 +319,7 @@ func (s *session) apply(ctx context.Context, client paho.Client, filters map[str
 		if _, keep := filters[topic]; keep {
 			continue
 		}
-		if err := wait(ctx, client.Unsubscribe(topic), s.timeout); err != nil {
+		if err := client.unsubscribe(ctx, topic); err != nil {
 			return fmt.Errorf("取消订阅 %q 失败: %w", topic, err)
 		}
 		delete(s.applied, topic)
@@ -303,7 +341,7 @@ func (service *Service) SetSubscriptions(id string, filters map[string]byte) err
 	if err := s.ctx.Err(); err != nil {
 		return err
 	}
-	if s.client != nil && s.client.IsConnectionOpen() {
+	if s.client != nil {
 		if err := s.apply(s.ctx, s.client, filters); err != nil {
 			if rollback := s.apply(s.ctx, s.client, s.desired); rollback != nil {
 				return errors.Join(err, rollback)
@@ -353,7 +391,7 @@ func (service *Service) ProfileOnline(profileID string) bool {
 	s := value.(*session)
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	return s.ctx.Err() == nil && s.client != nil && s.client.IsConnectionOpen()
+	return s.ctx.Err() == nil && s.client != nil
 }
 
 func (service *Service) Publish(id, topic string, qos byte, retain bool, text string) (Message, error) {
@@ -368,10 +406,10 @@ func (service *Service) Publish(id, topic string, qos byte, retain bool, text st
 	s.mu.Lock()
 	client := s.client
 	s.mu.Unlock()
-	if s.ctx.Err() != nil || client == nil || !client.IsConnectionOpen() {
+	if s.ctx.Err() != nil || client == nil {
 		return Message{}, ErrOffline
 	}
-	if err := wait(s.ctx, client.Publish(topic, qos, retain, []byte(text)), s.timeout); err != nil {
+	if err := client.publish(s.ctx, topic, qos, retain, text); err != nil {
 		return Message{}, fmt.Errorf("发布失败: %w", err)
 	}
 	msg := message(topic, qos, retain, text, true)

@@ -250,7 +250,15 @@ try {
   assert.equal(await keep.inputValue(), "60");
   assert(await auto.isChecked());
   await page.getByLabel("Clean Session").uncheck();
+  const expiry = page.getByLabel('会话过期时间（秒）');
+  assert.equal(await expiry.count(), 0);
   await page.getByLabel("MQTT 版本").selectOption("5.0");
+  assert.equal(await expiry.inputValue(), '0');
+  for (const invalid of ['', '-1', '0.5', '4294967296']) {
+    await expiry.fill(invalid);
+    assert(await expiry.evaluate(e => !e.validity.valid));
+  }
+  await expiry.fill('4294967295');
   assert(!(await page.getByLabel("Clean Start").isChecked()));
   await keep.fill("30");
   await period.fill("0");
@@ -278,6 +286,7 @@ try {
   assert.equal(await group.inputValue(), "测试分组");
   await group.selectOption("");
   await checkConnectionScroll();
+  assert.equal(await expiry.inputValue(), '4294967295');
   assert.equal(await keep.inputValue(), "30");
   assert.equal(await period.inputValue(), "1");
   assert(!(await page.getByLabel("Clean Start").isChecked()));
@@ -777,7 +786,7 @@ try {
     window.mygo = {
       channel: receive => ({ receive, close() {} }),
       async call(method, ...args) {
-        if (method === 'Desktop.Profiles') return [{ id: 'test', name: '延迟测试', password: 'test-secret' }];
+        if (method === 'Desktop.Profiles') return [{ id: 'test', name: '延迟测试', version: '5.0', clean: false, sessionExpiry: 120, password: 'test-secret' }];
         if (method === 'Desktop.GetMessagePolicy') return { enabled: true, limit: 10000, days: 30 };
         if (method === 'Desktop.ClearMessages') { window.cleared = args[0]; return; }
         if (method === 'Desktop.Messages') {
@@ -787,6 +796,7 @@ try {
             .filter(m => (!q.before || m.id < q.before) && m.topic.includes(q.topic)).slice(0,q.limit);
         }
         if (method === 'Desktop.Connect') {
+          window.connectConfig = args[2];
           window.emitMQTT = args.at(-1).receive;
           return new Promise(() => {});
         }
@@ -801,9 +811,13 @@ try {
   await btn('延迟测试').click();
   await btn('连接').click();
   await page.locator('.name i.connecting').waitFor();
+  const config = await page.evaluate(() => window.connectConfig);
+  assert.equal(config.version, '5.0');
+  assert.equal(config.cleanSession, false);
+  assert.equal(config.sessionExpiry, 120);
   await page.evaluate(() => {
     window.emitMQTT({ state: 'connecting' });
-    window.emitMQTT({ state: 'retrying', detail: '认证失败 test-secret' });
+    window.emitMQTT({ state: 'retrying', detail: `认证失败 ${window.connectConfig.password} CONNACK 0x87` });
     window.emitMQTT({ state: 'connecting' });
     window.emitMQTT({ state: 'online', elapsedMs: 31, sessionPresent: true, subscriptionCount: 2 });
     window.emitMQTT({ publishError: '定时发布失败 sensor/up' });
@@ -827,11 +841,11 @@ try {
   const events = page.locator('.event-list');
   const text = await events.innerText();
   assert.match(text, /第 1 次自动重连/);
-  assert.match(text, /31 ms · 已恢复会话 · 有效订阅 2 个/);
+  assert.match(text, /CONNACK 0x00 · 31 ms · 已恢复会话 · 有效订阅 2 个/);
   assert.match(text, /定时发布失败 sensor\/up/);
   assert.match(text, /延迟失败/);
-  assert.match(text, /认证失败 \*\*\*/);
-  assert(!text.includes('test-secret'));
+  assert.match(text, /认证失败 \*\*\* CONNACK 0x87/);
+  assert(!text.includes(config.password));
   await page.getByLabel('日志级别').selectOption('警告');
   assert.equal(await events.locator('.event-row').count(), 1);
   await page.getByLabel('日志级别').selectOption('错误');

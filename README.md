@@ -1,6 +1,6 @@
 # MQDesk
 
-MQDesk 是 Windows MQTT 调试工具，使用 MyGo WebView2、Go 和 React。桌面端支持通过 MQTT、MQTTS、WS 和 WSS 连接真实 MQTT 3.1.1 Broker。内置示例连接和浏览器原型使用模拟数据。
+MQDesk 是 Windows MQTT 调试工具，使用 MyGo WebView2、Go 和 React。桌面端支持通过 MQTT、MQTTS、WS 和 WSS 连接真实 MQTT 3.1.1 和 MQTT 5.0 Broker。内置示例连接和浏览器原型使用模拟数据。
 
 ## 运行
 
@@ -12,7 +12,13 @@ MQDesk 是 Windows MQTT 调试工具，使用 MyGo WebView2、Go 和 React。桌
 
 在桌面端点击「新建连接」，填写 Broker 主机、端口和独立的 Client ID，再点击「连接」。连接支持用户名、密码、会话、Keep Alive、超时及自动重连配置。
 
-真实连接和订阅保存在 `%LOCALAPPDATA%\MQDesk\mqdesk.sqlite3`。密码进入数据库前由 Windows DPAPI 加密。重启后加载保存的配置，连接保持离线，消息记录保留在当前进程内存中。
+真实连接和订阅保存在 `%LOCALAPPDATA%\MQDesk\mqdesk.sqlite3`。密码进入数据库前由 Windows DPAPI 加密。重启后加载保存的配置，连接保持离线，可从「历史消息」查看已归档的记录。
+
+### 持久会话
+
+MQTT 3.1.1 关闭 Clean Session 即可请求恢复会话。MQTT 5.0 关闭 Clean Start，并将会话过期时间设为正数（例如 3600 秒）。默认 0 表示断开时结束会话。开启 Clean Start 会在每次连接时请求新会话。连接日志显示会话恢复状态和 MQTT 5.0 连接原因码。
+
+保持连接配置、Broker 地址、用户名和 Client ID 一致。Broker 确认恢复会话后，MQDesk 根据上次确认的订阅，仅同步新增、删除、禁用及 QoS 变化。新会话会重新订阅所有启用的主题。升级前或其他客户端创建的订阅没有本地确认记录，如需清除，可先用 Clean Start 或 Clean Session 连接一次。
 
 应用内容延伸到标题栏。macOS 保留左侧红黄绿按钮，Windows 使用右侧自绘窗口按钮。拖动标题栏空白处可移动窗口。
 

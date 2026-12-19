@@ -268,7 +268,7 @@ func main() {
 		log.Fatal(err)
 	}
 	defer store.Close()
-	mqttService := &mqtt.Service{Record: store.RecordMessage}
+	mqttService := &mqtt.Service{Record: store.RecordMessage, Sessions: store}
 	scheduled := scheduler.New(store, mqttService)
 	if err := scheduled.Start(); err != nil {
 		log.Fatal(err)

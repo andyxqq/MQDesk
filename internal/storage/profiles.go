@@ -33,6 +33,7 @@ type Settings struct {
 	Username      string            `json:"username"`
 	Timeout       string            `json:"timeout"`
 	KeepAlive     string            `json:"keepAlive"`
+	SessionExpiry uint32            `json:"sessionExpiry"`
 	Clean         bool              `json:"clean"`
 	AutoReconnect bool              `json:"autoReconnect"`
 	Interval      string            `json:"interval"`
@@ -76,6 +77,10 @@ func Open(dir string) (*Store, error) {
 			settings TEXT NOT NULL,
 			password BLOB,
 			subscriptions TEXT NOT NULL DEFAULT '[]'
+		);
+		CREATE TABLE IF NOT EXISTS broker_sessions (
+			profile_id TEXT NOT NULL, endpoint TEXT NOT NULL, filters TEXT NOT NULL,
+			PRIMARY KEY(profile_id, endpoint)
 		);
 		CREATE TABLE IF NOT EXISTS preferences (
 			id INTEGER PRIMARY KEY CHECK (id = 1),
@@ -374,6 +379,9 @@ func (s *Store) DeleteProfile(id string) error {
 		return err
 	}
 	if _, err := tx.Exec(`DELETE FROM messages WHERE profile_id = ?`, id); err != nil {
+		return err
+	}
+	if _, err := tx.Exec(`DELETE FROM broker_sessions WHERE profile_id = ?`, id); err != nil {
 		return err
 	}
 	if _, err := tx.Exec(`DELETE FROM profiles WHERE id = ?`, id); err != nil {

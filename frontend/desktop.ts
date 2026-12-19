@@ -487,6 +487,8 @@ export type MQTTConfig = {
   clientId: string;
   username: string;
   password: string;
+  version: string;
+  sessionExpiry: number;
   cleanSession: boolean;
   keepAlive: number;
   timeout: number;

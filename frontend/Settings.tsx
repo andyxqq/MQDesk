@@ -97,7 +97,7 @@ export function Settings({
       );
       await onImport(imported, importedGroups);
       const unsupported = imported.filter(
-        ({ version }) => version !== "3.1.1",
+        ({ version }) => version !== "3.1.1" && version !== "5.0",
       ).length;
       report(
         `已导入 ${imported.length} 个连接、${importedGroups.length} 个分组${unsupported ? `，其中 ${unsupported} 个使用当前桌面端不支持的协议或 MQTT 版本` : ""}。`,

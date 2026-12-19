@@ -73,6 +73,7 @@ export type SavedProfile = {
   password: string;
   timeout: string;
   keepAlive: string;
+  sessionExpiry: number;
   clean: boolean;
   autoReconnect: boolean;
   interval: string;
@@ -227,6 +228,19 @@ export function parseProfileBackup(text: string) {
       const version = value.mqttVersion ?? "3.1.1";
       if (version !== "3.1" && version !== "3.1.1" && version !== "5.0")
         invalid("MQTT 版本");
+      let sessionExpiry = 0;
+      if (version === "5.0") {
+        const properties = value.properties ?? {};
+        if (!object(properties)) invalid("MQTT 5 属性");
+        const { sessionExpiryInterval = value.sessionExpiry } = properties;
+        if (sessionExpiryInterval !== undefined)
+          sessionExpiry = integer(
+            sessionExpiryInterval,
+            "会话过期时间",
+            0,
+            0xffffffff,
+          );
+      }
       const timeoutMs = integer(
         value.connectTimeout ?? 10_000,
         "连接超时",
@@ -271,6 +285,7 @@ export function parseProfileBackup(text: string) {
         keepAlive: String(
           integer(value.keepalive ?? 60, "Keep Alive", 0, 65535),
         ),
+        sessionExpiry,
         clean: boolean(value.clean, "会话清理状态", true),
         autoReconnect: autoReconnect && retryMs > 0,
         interval: String(
@@ -341,6 +356,10 @@ export function serializeProfiles(
       username: profile.username,
       keepalive: Number(profile.keepAlive),
       connectTimeout: Number(profile.timeout) * 1000,
+      properties:
+        profile.version === "5.0"
+          ? { sessionExpiryInterval: profile.sessionExpiry }
+          : undefined,
       clean: profile.clean,
       reconnect: profile.autoReconnect,
       reconnectPeriod: Number(profile.interval) * 1000,
