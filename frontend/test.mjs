@@ -121,6 +121,7 @@ try {
   assert.equal(await page.locator(".publish header select").inputValue(), "0");
   await btn("模拟掉线").click();
   await btn("取消重连").waitFor();
+  assert.equal(await page.locator('.nav.chosen i.retrying, .name i.retrying').count(), 2);
   await btn("断开").waitFor();
   await btn("断开").click();
   await page.waitForTimeout(1100);
@@ -164,6 +165,7 @@ try {
   await page.getByLabel('发布主题').fill(longTopic);
   const beforeSend = await editor.innerText();
   await editor.press("Control+Enter");
+  assert.equal(await page.locator('.publish .primary span').innerText(), '已发送');
   assert.equal(await page.locator("article").count(), 25);
   assert.equal(await editor.innerText(), beforeSend);
   await btn('历史').click();
@@ -207,7 +209,11 @@ try {
   await page.evaluate(() => {
     navigator.clipboard.writeText = async text => { window.copied = text; };
   });
-  await row.getByText('复制内容').click();
+  const copyContent = row.getByRole('button', { name: '复制内容' });
+  const copyWidth = (await copyContent.boundingBox()).width;
+  await copyContent.click();
+  assert.equal(await copyContent.innerText(), '已复制');
+  assert.equal((await copyContent.boundingBox()).width, copyWidth);
   assert.equal(await page.evaluate(() => window.copied), raw);
   await row.getByText('复制全部').click();
   assert.equal(await page.evaluate(() => window.copied), `${longTopic}\n${raw}`);
@@ -523,6 +529,62 @@ try {
   assert.match(await favoritesDialog.locator('.favorite-row').innerText(), /重命名收藏/);
   await favoritesDialog.getByRole('button', { name: '关闭', exact: true }).click();
   await favoritesDialog.waitFor({ state: 'detached' });
+
+  const subscriptions = page.locator('.subscription');
+  const beforeRemove = await subscriptions.count();
+  await menuAction(subscriptions.first(), '取消订阅');
+  await subscriptions.nth(beforeRemove - 1).waitFor({ state: 'detached' });
+  assert.equal(await subscriptions.count(), beforeRemove - 1);
+
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  await btn('连接设置').click();
+  assert.equal(await page.locator('dialog').evaluate(el => getComputedStyle(el).animationName), 'none');
+  await btn('取消').click();
+  assert.equal(await page.locator('dialog').count(), 0);
+  await btn('收起导航').click();
+  assert.equal(await page.locator('aside').evaluate(el => getComputedStyle(el).visibility), 'hidden');
+  await btn('展开导航').click();
+  assert(await page.locator('aside').isVisible());
+
+  // Control completion order without requiring the native host or a broker.
+  await page.emulateMedia({ reducedMotion: 'no-preference' });
+  await page.addInitScript(() => {
+    window.pending = [];
+    window.mygo = {
+      channel: receive => ({ receive, close() {} }),
+      async call(method, ...args) {
+        if (method === 'Desktop.Profiles') return [{ id: 'test', name: '延迟测试' }];
+        if (method === 'Desktop.Connect') {
+          window.emitMQTT = args.at(-1).receive;
+          return new Promise(() => {});
+        }
+        if (method === 'Desktop.Publish') {
+          return new Promise((resolve, reject) => window.pending.push({ resolve, reject }));
+        }
+        return [];
+      },
+    };
+  });
+  await page.reload();
+  await btn('延迟测试').click();
+  await btn('连接').click();
+  await page.locator('.name i.connecting').waitFor();
+  await page.evaluate(() => window.emitMQTT({ state: 'online' }));
+  const publish = page.locator('.publish .primary');
+  await publish.click();
+  await publish.getByText('发送中').waitFor();
+  assert.equal(await publish.locator('svg').evaluate(el => getComputedStyle(el).animationName), 'spin');
+  await publish.click();
+  await page.evaluate(() => {
+    window.pending[1].resolve({ id: 'msg', stamp: '12:00', topic: 'test', text: 'ok', sent: true, qos: 0 });
+  });
+  await publish.getByText('已发送').waitFor();
+  await page.evaluate(() => window.pending[0].reject('延迟失败'));
+  await page.getByText('延迟测试：延迟失败').waitFor();
+  assert.equal(await publish.locator('span').innerText(), '已发送');
+  await publish.getByText('发送', { exact: true }).waitFor();
+  await page.evaluate(() => window.emitMQTT({ state: 'offline', detail: '连接失败' }));
+  await page.locator('.name i.failed').waitFor();
 
   assert.deepEqual(errors, []);
   console.log("Prototype smoke tests passed");

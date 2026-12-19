@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { Pencil, Play, Plus, Trash2 } from "lucide-react";
-import { Modal } from "./Modal";
+import { Modal, dismissModal } from "./Modal";
 import {
   deleteLocalScheduledTask,
   deleteScheduledTask,
@@ -57,7 +57,7 @@ export function ScheduledDialog({
   simTasks: ScheduledTask[];
   refreshSim: () => void;
   runSimNow: (task: ScheduledPublish) => void;
-  note: string;
+  note: React.ReactNode;
   tell: (message: string) => void;
   close: () => void;
   onChange?: () => void;
@@ -396,9 +396,9 @@ export function ScheduledDialog({
           ))
         )}
       </div>
-      {note && <output>{note}</output>}
+      {note}
       <footer>
-        <button type="button" className="btn" onClick={close}>
+        <button type="button" className="btn" onClick={dismissModal}>
           关闭
         </button>
       </footer>

@@ -187,8 +187,7 @@ h2 {
   }
 }
 .mobile,
-.shade,
-.hiddenSide aside {
+.shade {
   display: none;
 }
 aside {
@@ -1220,29 +1219,27 @@ output {
   .mobile {
     display: flex;
   }
-  .desktop,
-  aside {
+  .desktop {
     display: none;
   }
-  .drawer aside {
-    display: flex;
+  .shell aside {
     position: fixed;
     inset: 0 auto 0 0;
     z-index: 4;
     width: 264px;
   }
-  .drawer .shade {
+  .shell .shade {
     position: fixed;
     inset: 0;
     background: #172b4655;
     display: block;
     z-index: 3;
   }
-  .desktop-shell.drawer aside {
+  .desktop-shell aside {
     padding-top: 13px;
   }
-  .desktop-shell.drawer aside,
-  .desktop-shell.drawer .shade {
+  .desktop-shell aside,
+  .desktop-shell .shade {
     top: var(--titlebar-height);
   }
   .connection {

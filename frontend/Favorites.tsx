@@ -7,7 +7,7 @@ import {
   Star,
   Trash2,
 } from "lucide-react";
-import { Modal } from "./Modal";
+import { Modal, dismissModal } from "./Modal";
 import type { Favorite } from "./desktop";
 
 export type FavoriteDraft = Pick<
@@ -26,7 +26,7 @@ export function SaveFavoriteDialog({
   draft: FavoriteDraft;
   connectionId: string;
   connectionName: string;
-  note: string;
+  note: React.ReactNode;
   save: (name: string, global: boolean) => Promise<boolean>;
   close: () => void;
 }) {
@@ -99,7 +99,7 @@ export function SaveFavoriteDialog({
           </div>
         </div>
         <footer>
-          <button type="button" className="btn" onClick={close}>
+          <button type="button" className="btn" onClick={dismissModal}>
             取消
           </button>
           <button className="primary btn" disabled={saving}>
@@ -107,7 +107,7 @@ export function SaveFavoriteDialog({
             {saving ? "保存中…" : "保存收藏"}
           </button>
         </footer>
-        {note && <output>{note}</output>}
+        {note}
       </form>
     </Modal>
   );
@@ -126,7 +126,7 @@ export function FavoritesDialog({
   favorites: Favorite[];
   currentId: string;
   currentName: string;
-  note: string;
+  note: React.ReactNode;
   apply: (favorite: Favorite) => void;
   update: (favorite: Favorite) => Promise<boolean>;
   remove: (id: string) => Promise<boolean>;
@@ -366,7 +366,7 @@ export function FavoritesDialog({
           </div>
         ))}
       </div>
-      {note && <output>{note}</output>}
+      {note}
     </Modal>
   );
 }

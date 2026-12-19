@@ -1,5 +1,7 @@
 import {
   Fragment,
+  startTransition,
+  ViewTransition,
   useState,
   useRef,
   useEffect,
@@ -14,7 +16,6 @@ import {
   SlidersHorizontal,
   Radio,
   Server,
-  ChevronDown,
   ChevronRight,
   ArrowDownLeft,
   ArrowUpRight,
@@ -27,6 +28,8 @@ import {
   FolderPlus,
   Trash2,
   Send,
+  Check,
+  LoaderCircle,
   Braces,
   X,
   Activity,
@@ -44,7 +47,7 @@ import { Editor } from "./Editor";
 import { MessageList } from "./MessageList";
 import { formatPayload } from "./formatPayload";
 import { TitleBar } from "./TitleBar";
-import { Modal } from "./Modal";
+import { Modal, dismissModal } from "./Modal";
 import {
   FavoritesDialog,
   SaveFavoriteDialog,
@@ -97,6 +100,7 @@ import {
 } from "./desktop";
 import "./style.css";
 import "./dark.css";
+import "./motion.css";
 import { ScheduledDialog } from "./Scheduled";
 import { Settings } from "./Settings";
 import { version } from "./package.json";
@@ -171,6 +175,7 @@ function connection(
     group: "",
     real: false,
     mqttState: "offline" as MQTTState,
+    connectionFailed: false,
     username: "",
     password: "",
     timeout: "10",
@@ -196,6 +201,13 @@ function connection(
   };
 }
 type Connection = ReturnType<typeof connection>;
+
+function statusClass(profile: Connection) {
+  if (profile.online) return "green";
+  if (profile.retryAt || profile.mqttState === "retrying") return "retrying";
+  if (profile.mqttState === "connecting") return "connecting";
+  return profile.connectionFailed ? "failed" : "";
+}
 
 function profileSettings({
   id,
@@ -368,7 +380,7 @@ function App() {
     [paused, pause] = useState(false),
     [modal, dialog] = useState(""),
     [editing, edit] = useState(-1),
-    [note, notice] = useState(""),
+    [note, notice] = useState<ReactNode>(null),
     [profilesReady, setProfilesReady] = useState(!isDesktop),
     [savingProfile, setSavingProfile] = useState(false),
     [tolerant, setTolerant] = useState(
@@ -534,7 +546,11 @@ function App() {
     }
     if (sessions.current.has(profile.id)) return;
     const id = crypto.randomUUID();
-    patchProfile(profile.id, { mqttState: "connecting", online: false });
+    patchProfile(profile.id, {
+      mqttState: "connecting",
+      online: false,
+      connectionFailed: false,
+    });
     const close = connectMQTT(
       profile.id,
       id,
@@ -558,6 +574,7 @@ function App() {
           if (state === "offline") sessions.current.delete(profile.id);
           patchProfile(profile.id, {
             mqttState: state,
+            connectionFailed: state === "offline" && !!detail,
             online: state === "online",
           });
         }
@@ -598,7 +615,9 @@ function App() {
         subscriptionWrites.current.delete(c.id);
       }
     }
-    patch({ subscriptions });
+    if (subscriptions.length < c.subscriptions.length)
+      startTransition(() => patch({ subscriptions }));
+    else patch({ subscriptions });
     if (!subscriptions.some((item) => item.enabled && item.topic === filter))
       filterBy("");
     close();
@@ -623,7 +642,7 @@ function App() {
     return () => clearTimeout(id);
   }, [nextRetry]);
   const tell = (s: string) => {
-    notice(s);
+    notice(<output key={performance.now()}>{s}</output>);
     clearTimeout(timer.current);
     timer.current = window.setTimeout(() => notice(""), 2400);
   };
@@ -926,9 +945,7 @@ function App() {
   );
   const nextScheduledAt = currentScheduled.reduce(
     (next, task) =>
-      task.nextRun > 0 && (!next || task.nextRun < next)
-        ? task.nextRun
-        : next,
+      task.nextRun > 0 && (!next || task.nextRun < next) ? task.nextRun : next,
     0,
   );
   function toggleMessage(id: string) {
@@ -1250,7 +1267,22 @@ function App() {
     if (body !== c.body) patch({ body });
     if (warning) tell(warning);
   }
-  function send() {
+  const [sendState, setSendState] = useState<"idle" | "pending" | "sent">(
+    "idle",
+  );
+  const sendTimer = useRef(0);
+  const sendSequence = useRef(0);
+  useEffect(() => {
+    setSendState("idle");
+    return () => {
+      sendSequence.current++;
+      clearTimeout(sendTimer.current);
+    };
+  }, [c.id, c.online]);
+  async function send() {
+    const sequence = ++sendSequence.current;
+    clearTimeout(sendTimer.current);
+    setSendState("idle");
     if (!c.online) return tell("请先连接");
     if (!c.target.trim() || /[+#\0]/.test(c.target))
       return tell("发布主题不能为空或包含通配符");
@@ -1265,27 +1297,39 @@ function App() {
     if (c.real) {
       const session = sessions.current.get(c.id);
       if (!session) return tell("请先连接");
-      void publishMQTT(
-        session.id,
-        c.id,
-        c.format === "JSON" ? "JSON" : "Text",
-        c.target,
-        c.qos,
-        c.retain,
-        c.body,
-      )
-        .then((message) => appendTo(c.id, [message]))
-        .catch((error) => tell(String(error)));
-      return;
+      sendTimer.current = window.setTimeout(() => setSendState("pending"), 200);
+      try {
+        const message = await publishMQTT(
+          session.id,
+          c.id,
+          c.format === "JSON" ? "JSON" : "Text",
+          c.target,
+          c.qos,
+          c.retain,
+          c.body,
+        );
+        appendTo(c.id, [message]);
+      } catch (error) {
+        if (sequence === sendSequence.current) {
+          clearTimeout(sendTimer.current);
+          setSendState("idle");
+        }
+        return tell(`${c.name}：${String(error)}`);
+      }
+    } else {
+      const echo = simulatePublish(c, {
+        topic: c.target,
+        payload: c.body,
+        format: c.format === "JSON" ? "JSON" : "Text",
+        qos: c.qos,
+        retain: c.retain,
+      });
+      tell(echo ? "已模拟发送并收到订阅回显" : "已模拟发送");
     }
-    const echo = simulatePublish(c, {
-      topic: c.target,
-      payload: c.body,
-      format: c.format === "JSON" ? "JSON" : "Text",
-      qos: c.qos,
-      retain: c.retain,
-    });
-    tell(echo ? "已模拟发送并收到订阅回显" : "已模拟发送");
+    if (sequence !== sendSequence.current) return;
+    clearTimeout(sendTimer.current);
+    setSendState("sent");
+    sendTimer.current = window.setTimeout(() => setSendState("idle"), 800);
   }
   return (
     <>
@@ -1299,13 +1343,11 @@ function App() {
         }
       >
         {isDesktop && <TitleBar onError={tell} />}
-        {drawer && (
-          <button
-            className="shade"
-            aria-label="收起侧栏"
-            onClick={() => open(false)}
-          />
-        )}
+        <button
+          className="shade"
+          aria-label="收起侧栏"
+          onClick={() => open(false)}
+        />
         <aside>
           {!isDesktop && (
             <header className="brand">
@@ -1392,78 +1434,81 @@ function App() {
                       }}
                       aria-expanded={!folded.includes(group)}
                       onClick={() =>
-                        setFolded(
-                          folded.includes(group)
-                            ? folded.filter((name) => name !== group)
-                            : [...folded, group],
+                        setFolded((current) =>
+                          current.includes(group)
+                            ? current.filter((name) => name !== group)
+                            : [...current, group],
                         )
                       }
                     >
-                      {folded.includes(group) ? (
-                        <ChevronRight />
-                      ) : (
-                        <ChevronDown />
-                      )}
+                      <ChevronRight />
                       <FolderOpen />{" "}
                       <span title={group}>{group.split("/").at(-1)}</span>
                     </button>
                   )}
-                  {!folded.includes(group) &&
-                    connections
-                      .filter((item) => item.group === group)
-                      .map((item) => {
-                        const scheduledCount = (
-                          scheduledByProfile.get(item.id) ?? []
-                        ).filter((task) => task.enabled).length;
-                        return (
-                          <button
-                            key={item.id}
-                            className={
-                              "nav " +
-                              (group ? "" : "root-connection ") +
-                              (c.id === item.id ? "chosen" : "")
-                            }
-                            style={
-                              group
-                                ? {
-                                    paddingLeft:
-                                      7 + 16 * group.split("/").length,
+                  <div
+                    className="group-connections"
+                    inert={folded.includes(group)}
+                    aria-hidden={folded.includes(group)}
+                  >
+                    <div>
+                      {connections
+                        .filter((item) => item.group === group)
+                        .map((item) => {
+                          const scheduledCount = (
+                            scheduledByProfile.get(item.id) ?? []
+                          ).filter((task) => task.enabled).length;
+                          return (
+                            <button
+                              key={item.id}
+                              className={
+                                "nav " +
+                                (group ? "" : "root-connection ") +
+                                (c.id === item.id ? "chosen" : "")
+                              }
+                              style={
+                                group
+                                  ? {
+                                      paddingLeft:
+                                        7 + 16 * group.split("/").length,
+                                    }
+                                  : undefined
+                              }
+                              onContextMenu={(event) => {
+                                event.preventDefault();
+                                setNavMenu({
+                                  id: item.id,
+                                  anchor: event.currentTarget,
+                                  x: event.clientX,
+                                  y: event.clientY,
+                                });
+                              }}
+                              onClick={() => switchTo(item.id)}
+                            >
+                              <Server />
+                              <span>{item.name}</span>
+                              {scheduledCount > 0 && (
+                                <small
+                                  className={
+                                    "scheduled-nav-badge" +
+                                    (item.online ? " active" : "")
                                   }
-                                : undefined
-                            }
-                            onContextMenu={(event) => {
-                              event.preventDefault();
-                              setNavMenu({
-                                id: item.id,
-                                anchor: event.currentTarget,
-                                x: event.clientX,
-                                y: event.clientY,
-                              });
-                            }}
-                            onClick={() => switchTo(item.id)}
-                          >
-                            <Server />
-                            <span>{item.name}</span>
-                            {scheduledCount > 0 && (
-                              <small
-                                className={
-                                  "scheduled-nav-badge" +
-                                  (item.online ? " active" : "")
-                                }
-                                title={
-                                  item.online
-                                    ? `${scheduledCount} 个定时任务运行中`
-                                    : `${scheduledCount} 个定时任务等待连接`
-                                }
-                              >
-                                <Clock />
-                                {scheduledCount}
-                              </small>
-                            )}
-                            <i className={item.online ? "green" : ""} />
-                          </button>
-                        );
-                      })}
+                                  title={
+                                    item.online
+                                      ? `${scheduledCount} 个定时任务运行中`
+                                      : `${scheduledCount} 个定时任务等待连接`
+                                  }
+                                >
+                                  <Clock />
+                                  {scheduledCount}
+                                </small>
+                              )}
+                              <i className={statusClass(item)} />
+                            </button>
+                          );
+                        })}
+                    </div>
+                  </div>
                 </Fragment>
               ))}
           </section>
@@ -1512,60 +1557,68 @@ function App() {
                   </Icon>
                 </header>
                 {c.subscriptions.map((s) => (
-                  <div
-                    className={
-                      "subscription " + (filter === s.topic ? "chosen" : "")
-                    }
+                  <ViewTransition
                     key={s.topic}
-                    onContextMenu={(event) => {
-                      event.preventDefault();
-                      const anchor =
-                        event.currentTarget.querySelector("button")!;
-                      const bounds = anchor.getBoundingClientRect();
-                      setSubscriptionMenu({
-                        topic: s.topic,
-                        anchor,
-                        x: event.clientX || bounds.left,
-                        y: event.clientY || bounds.bottom,
-                      });
-                    }}
+                    enter="side-row"
+                    exit="side-row"
+                    update="none"
                   >
-                    <button
-                      className="grow"
-                      title={s.topic}
-                      onClick={() => {
-                        filterBy(filter === s.topic ? "" : s.topic);
-                        open(false);
-                      }}
-                    >
-                      <i
-                        style={{ background: s.enabled ? s.color : "#aeb6c3" }}
-                      />
-                      <span>
-                        {s.topic}
-                        <small>{s.enabled ? "QoS " + s.qos : "已禁用"}</small>
-                      </span>
-                    </button>
-                    <button
-                      className="icon"
-                      title={"订阅操作 " + s.topic}
-                      aria-label={"订阅操作 " + s.topic}
-                      aria-haspopup="menu"
-                      aria-expanded={subscriptionMenu?.topic === s.topic}
-                      onClick={(event) => {
-                        const anchor = event.currentTarget;
+                    <div
+                      className={
+                        "subscription " + (filter === s.topic ? "chosen" : "")
+                      }
+                      onContextMenu={(event) => {
+                        event.preventDefault();
+                        const anchor =
+                          event.currentTarget.querySelector("button")!;
                         const bounds = anchor.getBoundingClientRect();
                         setSubscriptionMenu({
                           topic: s.topic,
                           anchor,
-                          x: bounds.right,
-                          y: bounds.bottom,
+                          x: event.clientX || bounds.left,
+                          y: event.clientY || bounds.bottom,
                         });
                       }}
                     >
-                      <Ellipsis />
-                    </button>
-                  </div>
+                      <button
+                        className="grow"
+                        title={s.topic}
+                        onClick={() => {
+                          filterBy(filter === s.topic ? "" : s.topic);
+                          open(false);
+                        }}
+                      >
+                        <i
+                          style={{
+                            background: s.enabled ? s.color : "#aeb6c3",
+                          }}
+                        />
+                        <span>
+                          {s.topic}
+                          <small>{s.enabled ? "QoS " + s.qos : "已禁用"}</small>
+                        </span>
+                      </button>
+                      <button
+                        className="icon"
+                        title={"订阅操作 " + s.topic}
+                        aria-label={"订阅操作 " + s.topic}
+                        aria-haspopup="menu"
+                        aria-expanded={subscriptionMenu?.topic === s.topic}
+                        onClick={(event) => {
+                          const anchor = event.currentTarget;
+                          const bounds = anchor.getBoundingClientRect();
+                          setSubscriptionMenu({
+                            topic: s.topic,
+                            anchor,
+                            x: bounds.right,
+                            y: bounds.bottom,
+                          });
+                        }}
+                      >
+                        <Ellipsis />
+                      </button>
+                    </div>
+                  </ViewTransition>
                 ))}
                 {!c.subscriptions.length && (
                   <button
@@ -1782,14 +1835,16 @@ function App() {
                   <div className="name">
                     <h1>{c.name}</h1>
                     <b className={c.online ? "online" : ""}>
-                      <i className={c.online ? "green" : ""} />
+                      <i className={statusClass(c)} />
                       {c.online
                         ? "已连接"
                         : c.retryAt || c.mqttState === "retrying"
                           ? "等待重连"
                           : c.mqttState === "connecting"
                             ? "连接中"
-                            : "未连接"}
+                            : c.connectionFailed
+                              ? "连接失败"
+                              : "未连接"}
                     </b>
                   </div>
                   <p>
@@ -1836,6 +1891,7 @@ function App() {
                   <div className="tabs">
                     {["全部", "接收", "发送"].map((t) => (
                       <button
+                        aria-pressed={direction === t}
                         className={direction === t ? "picked" : ""}
                         key={t}
                         onClick={() => show(t)}
@@ -2045,11 +2101,25 @@ function App() {
                   <small>{bytes(c.body)} B</small>
                   <button
                     className="primary btn"
+                    aria-label="发送"
                     onClick={send}
                     disabled={!c.online}
                   >
-                    <Send />
-                    发送 <kbd>{isMac ? "⌘ ↵" : "Ctrl ↵"}</kbd>
+                    {sendState === "sent" ? (
+                      <Check />
+                    ) : sendState === "pending" ? (
+                      <LoaderCircle />
+                    ) : (
+                      <Send />
+                    )}
+                    <span aria-live="polite">
+                      {sendState === "sent"
+                        ? "已发送"
+                        : sendState === "pending"
+                          ? "发送中"
+                          : "发送"}
+                    </span>
+                    <kbd>{isMac ? "⌘ ↵" : "Ctrl ↵"}</kbd>
                   </button>
                 </footer>
               </section>
@@ -2066,7 +2136,7 @@ function App() {
                 <footer>
                   <button
                     className="btn"
-                    onClick={close}
+                    onClick={dismissModal}
                     disabled={savingProfile}
                   >
                     取消
@@ -2104,7 +2174,7 @@ function App() {
                   />
                 </label>
                 <footer>
-                  <button type="button" className="btn" onClick={close}>
+                  <button type="button" className="btn" onClick={dismissModal}>
                     取消
                   </button>
                   <button className="primary btn" disabled={savingProfile}>
@@ -2118,7 +2188,7 @@ function App() {
                 <footer>
                   <button
                     className="btn"
-                    onClick={close}
+                    onClick={dismissModal}
                     disabled={savingProfile}
                   >
                     取消
@@ -2136,7 +2206,7 @@ function App() {
               <>
                 <p>清空当前连接的全部消息？此操作无法撤销。</p>
                 <footer>
-                  <button className="btn" onClick={close}>
+                  <button className="btn" onClick={dismissModal}>
                     取消
                   </button>
                   <button
@@ -2273,7 +2343,7 @@ function App() {
                     </button>
                   )}
                   <div className="grow" />
-                  <button type="button" className="btn" onClick={close}>
+                  <button type="button" className="btn" onClick={dismissModal}>
                     取消
                   </button>
                   <button className="primary btn">保存</button>
@@ -2356,13 +2426,12 @@ function App() {
                   }
                   close();
                 }}
-                close={close}
                 remove={
                   modal === "连接设置" ? () => dialog("删除连接") : undefined
                 }
               />
             )}
-            {note && <output>{note}</output>}
+            {note}
           </Modal>
         )}
         {favoritesOpen && (
@@ -2429,9 +2498,7 @@ function App() {
             close={() => setScheduledOpen(false)}
           />
         )}
-        {!modal && !favoritesOpen && !favoriteDraft && !scheduledOpen && note && (
-          <output>{note}</output>
-        )}
+        {!modal && !favoritesOpen && !favoriteDraft && !scheduledOpen && note}
       </div>
     </>
   );
@@ -2440,14 +2507,12 @@ function ConnectionForm({
   groups,
   current,
   save,
-  close,
   saving,
   remove,
 }: {
   groups: string[];
   current?: Connection;
   save: (v: Connection) => void;
-  close: () => void;
   saving: boolean;
   remove?: () => void;
 }) {
@@ -2650,7 +2715,7 @@ function ConnectionForm({
           </button>
         )}
         {remove && <div className="grow" />}
-        <button type="button" className="btn" onClick={close}>
+        <button type="button" className="btn" onClick={dismissModal}>
           取消
         </button>
         <button className="primary btn" disabled={saving}>

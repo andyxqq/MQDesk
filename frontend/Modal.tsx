@@ -1,6 +1,22 @@
 import { useEffect, useRef, type ReactNode } from "react";
 import { X } from "lucide-react";
 
+export function dismissModal(event: React.MouseEvent<HTMLButtonElement>) {
+  const dialog = event.currentTarget.closest("dialog");
+  if (!dialog || dialog.classList.contains("closing")) return;
+  dialog.classList.add("closing");
+  const animation = dialog
+    .getAnimations()
+    .find((a) => a instanceof CSSAnimation && a.animationName === "dialog-out");
+  const finish = () => {
+    if (!dialog.isConnected) return;
+    dialog.classList.remove("closing");
+    dialog.dispatchEvent(new Event("cancel", { cancelable: true }));
+  };
+  if (animation) animation.finished.then(finish, finish);
+  else finish();
+}
+
 export function Modal({
   title,
   close,
@@ -27,7 +43,12 @@ export function Modal({
     >
       <header>
         <h2>{title}</h2>
-        <button className="icon" aria-label="关闭" title="关闭" onClick={close}>
+        <button
+          className="icon"
+          aria-label="关闭"
+          title="关闭"
+          onClick={dismissModal}
+        >
           <X />
         </button>
       </header>

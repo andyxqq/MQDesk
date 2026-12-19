@@ -1,9 +1,15 @@
-import { useCallback, useLayoutEffect, useRef } from "react";
+import {
+  useCallback,
+  useEffect,
+  useLayoutEffect,
+  useRef,
+  useState,
+} from "react";
 import { useVirtualizer } from "@tanstack/react-virtual";
 import {
   ArrowDownLeft,
   ArrowUpRight,
-  ChevronDown,
+  Check,
   ChevronRight,
   Copy,
   Star,
@@ -12,6 +18,38 @@ import { formatPayload } from "./formatPayload";
 import type { Message } from "./desktop";
 
 const encoder = new TextEncoder();
+
+function CopyButton({
+  label,
+  text,
+  tell,
+}: {
+  label: string;
+  text: string;
+  tell: (text: string) => void;
+}) {
+  const [copied, setCopied] = useState(0);
+  useEffect(() => {
+    if (!copied) return;
+    const timer = window.setTimeout(() => setCopied(0), 1200);
+    return () => clearTimeout(timer);
+  }, [copied]);
+  async function copy() {
+    try {
+      await navigator.clipboard.writeText(text);
+      setCopied((n) => n + 1);
+    } catch {
+      setCopied(0);
+      tell("请选中文本手动复制");
+    }
+  }
+  return (
+    <button onClick={copy} aria-label={label} className="copy-action">
+      {copied ? <Check /> : <Copy />}
+      <span aria-live="polite">{copied ? "已复制" : label}</span>
+    </button>
+  );
+}
 
 export function MessageList({
   messages,
@@ -55,14 +93,6 @@ export function MessageList({
   const rows = virtual
     ? virtualizer.getVirtualItems()
     : messages.map((_, index) => ({ index, start: 0 }));
-  async function copy(text: string, confirmation: string) {
-    try {
-      await navigator.clipboard.writeText(text);
-      tell(confirmation);
-    } catch {
-      tell("请选中文本手动复制");
-    }
-  }
 
   return (
     <div ref={list} className="messages" data-message-count={messages.length}>
@@ -124,7 +154,7 @@ export function MessageList({
                 </div>
                 <span>{m.qos}</span>
                 <span>{encoder.encode(m.text).length} B</span>
-                {active ? <ChevronDown /> : <ChevronRight />}
+                <ChevronRight />
               </button>
               {active && (
                 <div className="detail">
@@ -133,19 +163,13 @@ export function MessageList({
                     role="group"
                     aria-label="消息操作"
                   >
-                    <button onClick={() => copy(m.text, "已复制消息内容")}>
-                      <Copy /> 复制内容
-                    </button>
-                    <button onClick={() => copy(m.topic, "已复制 Topic")}>
-                      <Copy /> 复制 Topic
-                    </button>
-                    <button
-                      onClick={() =>
-                        copy(`${m.topic}\n${m.text}`, "已复制全部")
-                      }
-                    >
-                      <Copy /> 复制全部
-                    </button>
+                    <CopyButton label="复制内容" text={m.text} tell={tell} />
+                    <CopyButton label="复制 Topic" text={m.topic} tell={tell} />
+                    <CopyButton
+                      label="复制全部"
+                      text={`${m.topic}\n${m.text}`}
+                      tell={tell}
+                    />
                     <button onClick={() => favorite(m)}>
                       <Star /> 收藏
                     </button>

@@ -1,0 +1,280 @@
+:root {
+  --fast: 100ms;
+  --control: 150ms;
+  --popup: 180ms;
+  --slide: 220ms;
+  --ease: cubic-bezier(0.2, 0.7, 0.25, 1);
+}
+
+@media (width > 940px) {
+  .hiddenSide aside {
+    margin-left: calc(-1 * var(--sidebar-width));
+    visibility: hidden;
+  }
+}
+@media (width <= 940px) {
+  .shell:not(.drawer) aside {
+    translate: -100% 0;
+    visibility: hidden;
+  }
+  .shell:not(.drawer) .shade {
+    pointer-events: none;
+    opacity: 0;
+    visibility: hidden;
+  }
+}
+.folder[aria-expanded="true"] > svg:first-child,
+.entry[aria-expanded="true"] > svg {
+  rotate: 90deg;
+}
+.log .tabs {
+  position: relative;
+  isolation: isolate;
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+}
+.log .tabs::before {
+  content: "";
+  position: absolute;
+  inset: 3px auto 3px 3px;
+  width: calc((100% - 8px) / 3);
+  border-radius: 7px;
+  background: var(--accent-surface, white);
+  box-shadow: 0 1px 4px #1425521a;
+  z-index: -1;
+}
+.log .tabs:has(:nth-child(2).picked)::before {
+  translate: calc(100% + 1px);
+}
+.log .tabs:has(:nth-child(3).picked)::before {
+  translate: calc(200% + 2px);
+}
+:root .log .tabs .picked {
+  background: transparent;
+  box-shadow: none;
+}
+
+.group-connections {
+  display: grid;
+  grid-template-rows: 1fr;
+}
+.group-connections > div {
+  overflow: hidden;
+}
+.group-connections > div:focus-within {
+  overflow: visible;
+}
+.group-connections[inert] {
+  grid-template-rows: 0fr;
+  opacity: 0;
+}
+.copy-action span {
+  min-width: 5em;
+}
+.publish .primary span {
+  min-width: 3em;
+}
+.lucide-check {
+  color: var(--green-text, #057952);
+}
+.primary .lucide-check {
+  color: inherit;
+}
+:root :is(.name, .nav) i.connecting {
+  width: 10px;
+  height: 10px;
+  border: 2px solid var(--blue);
+  border-right-color: transparent;
+  background: transparent;
+}
+:root :is(.name, .nav) i.retrying {
+  background: #e89a22;
+}
+:root :is(.name, .nav) i.failed {
+  background: var(--red-text, #d63644);
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .group-connections {
+    transition:
+      grid-template-rows var(--popup) var(--ease),
+      opacity var(--control);
+  }
+  .subscription {
+    animation: reveal var(--control) var(--ease);
+  }
+  i.connecting,
+  .publish .primary .lucide-loader-circle {
+    animation: spin 850ms linear infinite;
+  }
+  i.retrying {
+    animation: breathe 1.5s ease-in-out infinite alternate;
+  }
+  i.green {
+    animation: connected 520ms ease-out;
+  }
+  i.failed {
+    animation: connected 520ms ease-out;
+    --pulse: #db43544d;
+  }
+  .copy-action svg,
+  .publish .primary svg,
+  .favorite-dialog .lucide-star {
+    animation: confirm var(--control) var(--ease);
+  }
+  ::view-transition-group(.side-row) {
+    animation-duration: var(--control);
+  }
+  ::view-transition-new(.side-row) {
+    animation: reveal var(--control) var(--ease);
+  }
+  ::view-transition-old(.side-row) {
+    animation: reveal var(--control) ease-in reverse;
+  }
+  :root,
+  main,
+  .panel,
+  .workspace-page,
+  .tabs,
+  .topic,
+  .search,
+  .publish footer {
+    transition:
+      background-color var(--popup),
+      color var(--popup),
+      border-color var(--popup);
+  }
+  aside {
+    transition:
+      margin-left var(--slide) var(--ease),
+      translate var(--slide) var(--ease),
+      visibility var(--slide),
+      background-color var(--popup);
+  }
+  .shell .shade {
+    transition:
+      opacity var(--popup),
+      visibility var(--slide);
+  }
+  button,
+  .subscription,
+  .name b,
+  input[role="switch"] {
+    transition:
+      color var(--fast),
+      background-color var(--control),
+      border-color var(--control),
+      box-shadow var(--control),
+      scale var(--fast);
+  }
+  :is(.btn, .icon, .detail-actions button):enabled:active {
+    scale: 0.97;
+  }
+  input[role="switch"]::before {
+    transition: transform var(--control) var(--ease);
+  }
+  .log .tabs::before {
+    transition: translate var(--popup) var(--ease);
+  }
+  .folder > svg:first-child,
+  .entry > svg {
+    transition: rotate var(--control) var(--ease);
+  }
+  .detail {
+    animation: reveal var(--control) var(--ease);
+  }
+  .create-menu:popover-open,
+  .subscription-menu:popover-open {
+    transform-origin: top left;
+    animation: pop 120ms var(--ease);
+  }
+  select::picker(select) {
+    animation: pop 120ms var(--ease);
+  }
+  dialog[open] {
+    animation: pop var(--popup) var(--ease);
+  }
+  dialog::backdrop {
+    animation: fade var(--popup) ease-out;
+  }
+  dialog.closing {
+    animation: dialog-out 130ms ease-in forwards;
+    pointer-events: none;
+  }
+  dialog.closing::backdrop {
+    animation: fade 130ms ease-in reverse forwards;
+  }
+  output {
+    animation:
+      toast-in var(--popup) var(--ease),
+      fade var(--control) 2250ms reverse forwards;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  ::view-transition-group(*),
+  ::view-transition-old(*),
+  ::view-transition-new(*) {
+    animation: none;
+  }
+  dialog .favorite-scope label {
+    transition: none;
+  }
+}
+@keyframes fade {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+@keyframes spin {
+  to {
+    rotate: 360deg;
+  }
+}
+@keyframes breathe {
+  to {
+    opacity: 0.4;
+  }
+}
+@keyframes connected {
+  from {
+    box-shadow: 0 0 0 0 var(--pulse, #13b78366);
+  }
+  to {
+    box-shadow: 0 0 0 6px transparent;
+  }
+}
+@keyframes confirm {
+  from {
+    opacity: 0;
+    scale: 0.82;
+  }
+}
+@keyframes reveal {
+  from {
+    opacity: 0;
+    translate: 0 -4px;
+  }
+}
+@keyframes pop {
+  from {
+    opacity: 0;
+    translate: 0 6px;
+    scale: 0.98;
+  }
+}
+@keyframes dialog-out {
+  to {
+    opacity: 0;
+    translate: 0 4px;
+    scale: 0.98;
+  }
+}
+@keyframes toast-in {
+  from {
+    opacity: 0;
+    translate: 0 6px;
+  }
+}
