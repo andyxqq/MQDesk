@@ -1,0 +1,279 @@
+package storage
+
+import (
+	"database/sql"
+	"errors"
+	"log"
+	"time"
+
+	"mqdesk/internal/mqtt"
+)
+
+type MessagePolicy struct {
+	Enabled bool `json:"enabled"`
+	Limit   int  `json:"limit"`
+	Days    int  `json:"days"`
+}
+
+type MessageQuery struct {
+	Topic     string `json:"topic"`
+	From      int64  `json:"from"`
+	To        int64  `json:"to"`
+	Direction string `json:"direction"`
+	Before    int64  `json:"before"`
+	Limit     int    `json:"limit"`
+}
+
+type Message struct {
+	ID        int64  `json:"id"`
+	Timestamp int64  `json:"timestamp"`
+	Sent      bool   `json:"sent"`
+	Topic     string `json:"topic"`
+	QoS       byte   `json:"qos"`
+	Retain    bool   `json:"retain"`
+	Text      string `json:"text"`
+	Binary    []byte `json:"binary,omitempty"`
+	Size      int    `json:"size"`
+}
+
+type pendingMessage struct {
+	profile   string
+	timestamp int64
+	msg       mqtt.Message
+	flush     chan error
+}
+
+func (s *Store) openMessages() error {
+	_, err := s.db.Exec(`CREATE TABLE IF NOT EXISTS message_policy (
+ id INTEGER PRIMARY KEY CHECK(id=1), enabled BOOLEAN NOT NULL, max_rows INTEGER NOT NULL, days INTEGER NOT NULL);
+ INSERT OR IGNORE INTO message_policy VALUES(1,1,10000,30);
+ CREATE TABLE IF NOT EXISTS messages (
+ id INTEGER PRIMARY KEY AUTOINCREMENT, profile_id TEXT NOT NULL, timestamp INTEGER NOT NULL,
+ sent BOOLEAN NOT NULL, topic TEXT NOT NULL, qos INTEGER NOT NULL, retain BOOLEAN NOT NULL, payload BLOB NOT NULL);
+ CREATE INDEX IF NOT EXISTS messages_profile ON messages(profile_id,id);
+ CREATE INDEX IF NOT EXISTS messages_time ON messages(timestamp);`)
+	if err != nil {
+		return err
+	}
+	p := &s.policy
+	if err = s.db.QueryRow(`SELECT enabled,max_rows,days FROM message_policy WHERE id=1`).Scan(&p.Enabled, &p.Limit, &p.Days); err != nil {
+		return err
+	}
+	if err = expireMessages(s.db, *p); err != nil {
+		return err
+	}
+	s.queue = make(chan pendingMessage, 1024)
+	go s.writeMessages(s.queue)
+	return nil
+}
+
+func (s *Store) GetMessagePolicy() (MessagePolicy, error) {
+	s.messageMu.RLock()
+	defer s.messageMu.RUnlock()
+	return s.policy, nil
+}
+
+func (s *Store) SaveMessagePolicy(p MessagePolicy) error {
+	if p.Limit < 1 || p.Limit > 100000 || p.Days < 0 || p.Days > 3650 {
+		return errors.New("消息保留设置无效")
+	}
+	s.messageMu.Lock()
+	defer s.messageMu.Unlock()
+	if err := s.flushMessages(); err != nil {
+		return err
+	}
+	tx, err := s.db.Begin()
+	if err != nil {
+		return err
+	}
+	defer tx.Rollback()
+	if _, err = tx.Exec(`UPDATE message_policy SET enabled=?,max_rows=?,days=? WHERE id=1`, p.Enabled, p.Limit, p.Days); err != nil {
+		return err
+	}
+	if err = expireMessages(tx, p); err != nil {
+		return err
+	}
+	if p.Limit < s.policy.Limit {
+		if _, err = tx.Exec(`DELETE FROM messages WHERE id IN (SELECT id FROM (
+ SELECT id,row_number() OVER(PARTITION BY profile_id ORDER BY id DESC) AS n FROM messages) WHERE n>?)`, p.Limit); err != nil {
+			return err
+		}
+	}
+	if err = tx.Commit(); err != nil {
+		return err
+	}
+	s.policy = p
+	return nil
+}
+
+func expireMessages(db interface {
+	Exec(string, ...any) (sql.Result, error)
+}, p MessagePolicy) error {
+	if p.Days == 0 {
+		return nil
+	}
+	_, err := db.Exec(`DELETE FROM messages WHERE timestamp < ?`, time.Now().Add(-time.Duration(p.Days)*24*time.Hour).UnixMilli())
+	return err
+}
+
+func (s *Store) RecordMessage(profileID string, msg mqtt.Message) {
+	s.messageMu.RLock()
+	defer s.messageMu.RUnlock()
+	if s.queue != nil && s.policy.Enabled && profileID != "" {
+		s.queue <- pendingMessage{profile: profileID, timestamp: time.Now().UnixMilli(), msg: msg}
+	}
+}
+
+// A marker in the same FIFO waits for every preceding commit, including a partial batch.
+func (s *Store) flushMessages() error {
+	if s.queue == nil {
+		return sql.ErrConnDone
+	}
+	done := make(chan error)
+	s.queue <- pendingMessage{flush: done}
+	return <-done
+}
+
+func (s *Store) writeMessages(queue <-chan pendingMessage) {
+	var failure error
+	for first := range queue {
+		batch := make([]pendingMessage, 0, 256)
+		item := first
+		if item.flush == nil {
+			timer := time.NewTimer(10 * time.Millisecond)
+		collect:
+			for {
+				batch = append(batch, item)
+				if len(batch) == cap(batch) {
+					break
+				}
+				select {
+				case item = <-queue:
+					if item.flush != nil {
+						break collect
+					}
+				case <-timer.C:
+					break collect
+				}
+			}
+			timer.Stop()
+			if err := s.insertMessages(batch); err != nil {
+				log.Printf("record MQTT messages: %v", err)
+				failure = err
+			}
+		}
+		if item.flush != nil {
+			item.flush <- failure
+			failure = nil
+		}
+	}
+}
+
+func (s *Store) insertMessages(batch []pendingMessage) error {
+	tx, err := s.db.Begin()
+	if err != nil {
+		return err
+	}
+	defer tx.Rollback()
+	stmt, err := tx.Prepare(`INSERT INTO messages(profile_id,timestamp,sent,topic,qos,retain,payload)
+ SELECT id,?,?,?,?,?,? FROM profiles WHERE id=?`)
+	if err != nil {
+		return err
+	}
+	defer stmt.Close()
+	profiles := map[string]bool{}
+	for _, entry := range batch {
+		m := entry.msg
+		// SQLite preserves TEXT and BLOB storage classes in a BLOB affinity column.
+		var payload any = m.Text
+		if m.Binary != nil {
+			payload = m.Binary
+		}
+		if _, err = stmt.Exec(entry.timestamp, m.Sent, m.Topic, m.QoS, m.Retain, payload, entry.profile); err != nil {
+			return err
+		}
+		profiles[entry.profile] = true
+	}
+	if err = expireMessages(tx, s.policy); err != nil {
+		return err
+	}
+	for profile := range profiles {
+		if _, err = tx.Exec(`DELETE FROM messages WHERE profile_id=? AND id <= (
+ SELECT id FROM messages WHERE profile_id=? ORDER BY id DESC LIMIT 1 OFFSET ?)`, profile, profile, s.policy.Limit); err != nil {
+			return err
+		}
+	}
+	return tx.Commit()
+}
+
+func (s *Store) ClearMessages(profileID string) error {
+	s.messageMu.RLock()
+	defer s.messageMu.RUnlock()
+	if err := s.flushMessages(); err != nil {
+		return err
+	}
+	_, err := s.db.Exec(`DELETE FROM messages WHERE profile_id=?`, profileID)
+	return err
+}
+
+func (s *Store) Messages(profileID string, q MessageQuery) ([]Message, error) {
+	if q.Limit < 1 || q.Limit > 500 || q.Before < 0 {
+		return nil, errors.New("消息分页参数无效")
+	}
+	query := `SELECT id,timestamp,sent,topic,qos,retain,payload FROM messages WHERE profile_id=?`
+	args := []any{profileID}
+	if q.Topic != "" {
+		query += ` AND instr(topic,?)>0`
+		args = append(args, q.Topic)
+	}
+	if q.From != 0 {
+		query += ` AND timestamp>=?`
+		args = append(args, q.From)
+	}
+	if q.To != 0 {
+		query += ` AND timestamp<=?`
+		args = append(args, q.To)
+	}
+	if q.Before != 0 {
+		query += ` AND id<?`
+		args = append(args, q.Before)
+	}
+	switch q.Direction {
+	case "", "all":
+	case "rx", "tx":
+		query += ` AND sent=?`
+		args = append(args, q.Direction == "tx")
+	default:
+		return nil, errors.New("消息方向无效")
+	}
+	s.messageMu.RLock()
+	defer s.messageMu.RUnlock()
+	if err := s.flushMessages(); err != nil {
+		return nil, err
+	}
+	if err := expireMessages(s.db, s.policy); err != nil {
+		return nil, err
+	}
+	rows, err := s.db.Query(query+` ORDER BY id DESC LIMIT ?`, append(args, q.Limit)...)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	result := []Message{}
+	for rows.Next() {
+		var m Message
+		var payload any
+		if err := rows.Scan(&m.ID, &m.Timestamp, &m.Sent, &m.Topic, &m.QoS, &m.Retain, &payload); err != nil {
+			return nil, err
+		}
+		switch v := payload.(type) {
+		case string:
+			m.Text = v
+		case []byte:
+			m.Binary = v
+		}
+		m.Size = len(m.Text) + len(m.Binary)
+		result = append(result, m)
+	}
+	return result, rows.Err()
+}

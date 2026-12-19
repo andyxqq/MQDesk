@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState, type ChangeEvent } from "react";
 import { Download, Upload } from "lucide-react";
 import {
-  parseProfiles,
+  parseProfileBackup,
   serializeProfiles,
   type SavedProfile,
 } from "./profileTransfer";
@@ -21,7 +21,8 @@ export type SettingsProps = {
   preferences: Preferences;
   onPreferencesChange: (preferences: Preferences) => Promise<void>;
   profiles: readonly Omit<SavedProfile, "password">[];
-  onImport: (profiles: SavedProfile[]) => Promise<void>;
+  groups: string[];
+  onImport: (profiles: SavedProfile[], groups: string[]) => Promise<void>;
   tell: (message: string) => void;
   version: string;
 };
@@ -38,6 +39,7 @@ export function Settings({
   preferences,
   onPreferencesChange,
   profiles,
+  groups,
   onImport,
   tell,
   version,
@@ -90,13 +92,15 @@ export function Settings({
     setPending("import");
     setFeedback("");
     try {
-      const imported = parseProfiles(await file.text());
-      await onImport(imported);
+      const { profiles: imported, groups: importedGroups } = parseProfileBackup(
+        await file.text(),
+      );
+      await onImport(imported, importedGroups);
       const unsupported = imported.filter(
         ({ version }) => version !== "3.1.1",
       ).length;
       report(
-        `已导入 ${imported.length} 个连接${unsupported ? `，其中 ${unsupported} 个使用当前桌面端不支持的协议或 MQTT 版本` : ""}。`,
+        `已导入 ${imported.length} 个连接、${importedGroups.length} 个分组${unsupported ? `，其中 ${unsupported} 个使用当前桌面端不支持的协议或 MQTT 版本` : ""}。`,
       );
     } catch (error) {
       report(`无法导入${error instanceof Error ? `：${error.message}` : ""}`);
@@ -107,7 +111,7 @@ export function Settings({
 
   function exportFile() {
     try {
-      const contents = new Blob([serializeProfiles(profiles)], {
+      const contents = new Blob([serializeProfiles(profiles, groups)], {
         type: "application/json",
       });
       const url = URL.createObjectURL(contents);
@@ -198,7 +202,8 @@ export function Settings({
         <h3>连接备份</h3>
         <p>
           使用 MQTTX JSON
-          格式导入或导出连接和订阅。导入时新增连接，导出文件包含自定义 CA 和遗嘱内容，不含登录密码。
+          格式导入或导出分组、连接和订阅。导入时新增连接。导出文件包含自定义
+          CA 和遗嘱内容，不含登录密码。
         </p>
         <div className="settings-actions">
           <input
@@ -220,7 +225,7 @@ export function Settings({
           <button
             type="button"
             className="btn"
-            disabled={pending !== null || !profiles.length}
+            disabled={pending !== null || (!profiles.length && !groups.length)}
             onClick={exportFile}
           >
             <Download aria-hidden="true" />

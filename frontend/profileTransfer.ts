@@ -158,6 +158,10 @@ function parseSubscriptions(value: unknown): ProfileSubscription[] {
 }
 
 export function parseProfiles(text: string): SavedProfile[] {
+  return parseProfileBackup(text).profiles;
+}
+
+export function parseProfileBackup(text: string) {
   let data: unknown;
   try {
     data = JSON.parse(text.replace(/^\uFEFF/, ""));
@@ -165,12 +169,49 @@ export function parseProfiles(text: string): SavedProfile[] {
     throw new Error("无法读取 JSON，请选择 MQTTX 格式的连接备份文件");
   }
   const records: unknown[] = Array.isArray(data) ? data : [data];
+  const collections = new Map<unknown, Fields>();
+  const groups = new Set<string>();
+  function addGroup(path: string) {
+    let prefix = "";
+    for (const part of path.split("/")) {
+      requiredText(part, "分组");
+      prefix = prefix ? `${prefix}/${part}` : part;
+      groups.add(prefix);
+    }
+  }
+  for (const value of records) {
+    if (!object(value) || value.isCollection !== true || value.id == null)
+      continue;
+    if (collections.has(value.id)) invalid("重复的分组 ID");
+    collections.set(value.id, value);
+  }
+  function parentPath(id: unknown) {
+    const seen = new Set<unknown>();
+    const parts: string[] = [];
+    while (id != null && id !== "") {
+      const parent = collections.get(id);
+      if (!parent || seen.has(id)) invalid("父分组");
+      seen.add(id);
+      parts.push(requiredText(parent.name, "分组").trim());
+      id = parent.parentId;
+    }
+    return parts.reverse().join("/");
+  }
   const profiles: SavedProfile[] = [];
   for (const [index, value] of records.entries()) {
     try {
       if (!object(value)) invalid("连接记录");
       const name = requiredText(value.name, "连接名称");
-      if (boolean(value.isCollection, "记录类型", false)) continue;
+      if (boolean(value.isCollection, "记录类型", false)) {
+        addGroup(
+          [parentPath(value.parentId), name.trim()].filter(Boolean).join("/"),
+        );
+        continue;
+      }
+      const group =
+        optionalText(value.mqdeskGroup, "分组").trim() ||
+        parentPath(value.parentId);
+      if (group) addGroup(group);
       const host = requiredText(value.host, "主机");
       if (/[\s/?#@]/.test(host)) invalid("主机");
       const port = integer(value.port, "端口", 1, 65535);
@@ -207,7 +248,7 @@ export function parseProfiles(text: string): SavedProfile[] {
       profiles.push({
         // Import copies so backup IDs cannot overwrite existing profiles.
         id: crypto.randomUUID(),
-        group: optionalText(value.mqdeskGroup, "分组").trim(),
+        group,
         name,
         host,
         port: String(port),
@@ -245,14 +286,41 @@ export function parseProfiles(text: string): SavedProfile[] {
       );
     }
   }
-  if (!profiles.length) throw new Error("备份文件中没有连接配置");
-  return profiles;
+  if (!profiles.length && !groups.size)
+    throw new Error("备份文件中没有连接配置或分组");
+  return { profiles, groups: [...groups] };
 }
 
 export function serializeProfiles(
   profiles: readonly Omit<SavedProfile, "password">[],
+  groups: readonly string[] = [],
 ): string {
-  // MQTTX Desktop's JSON backup is a top-level array of connection records.
+  const collections = new Map<
+    string,
+    {
+      id: string;
+      name: string;
+      parentId: string | null;
+      isCollection: true;
+      orderId: number;
+    }
+  >();
+  for (const path of [...groups, ...profiles.map((p) => p.group)]) {
+    if (!path) continue;
+    let prefix = "";
+    for (const name of path.split("/")) {
+      const parentId = collections.get(prefix)?.id ?? null;
+      prefix = prefix ? `${prefix}/${name}` : name;
+      if (!collections.has(prefix))
+        collections.set(prefix, {
+          id: crypto.randomUUID(),
+          name,
+          parentId,
+          isCollection: true,
+          orderId: collections.size,
+        });
+    }
+  }
   const connections = profiles.map((profile, orderId) => {
     const ssl = profile.protocol === "mqtts" || profile.protocol === "wss";
     return {
@@ -288,8 +356,8 @@ export function serializeProfiles(
           ? profile.path || "/mqtt"
           : "",
       isCollection: false,
-      parentId: null,
-      orderId,
+      parentId: collections.get(profile.group)?.id ?? null,
+      orderId: collections.size + orderId,
       unreadMessageCount: 0,
       subscriptions: profile.subscriptions.map(
         ({ topic, qos, enabled, color, alias }) => ({
@@ -303,5 +371,7 @@ export function serializeProfiles(
       messages: [],
     };
   });
-  return JSON.stringify(connections, null, 2) + "\n";
+  return (
+    JSON.stringify([...collections.values(), ...connections], null, 2) + "\n"
+  );
 }

@@ -23,7 +23,13 @@ func TestConnectionEvents(t *testing.T) {
 	ctx, cancel := context.WithDeadline(context.Background(), deadline)
 	defer cancel()
 	cfg := Config{Host: "127.0.0.1", Port: broker.Addr().(*net.TCPAddr).Port, ClientID: "event-test", Timeout: 3}
-	var service Service
+	recorded := make(chan Message, 8)
+	service := Service{Record: func(profile string, m Message) {
+		if profile != "profile" {
+			t.Errorf("unexpected profile %q", profile)
+		}
+		recorded <- m
+	}}
 	events := make(chan Event, 8)
 	done := make(chan error, 1)
 	go func() {
@@ -77,7 +83,11 @@ func TestConnectionEvents(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		sent, err := service.Publish("session", "device/test", 0, false, raw)
+		publish, id := service.Publish, "session"
+		if format == "Base64" {
+			publish, id = service.PublishByProfile, "profile"
+		}
+		sent, err := publish(id, "device/test", 0, false, raw)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -96,6 +106,9 @@ func TestConnectionEvents(t *testing.T) {
 			t.Fatal("unexpected message direction")
 		}
 		for _, m := range []Message{sent, *received} {
+			if len(recorded) == 0 || (<-recorded).ID != m.ID {
+				t.Fatal("missing or duplicate recorded message")
+			}
 			data, err := json.Marshal(m)
 			if err != nil || m.Size != 3 || !strings.Contains(string(data), `"binary":"AP9B"`) {
 				t.Fatalf("%s: %s %v", format, data, err)
@@ -107,6 +120,9 @@ func TestConnectionEvents(t *testing.T) {
 	}
 	if e := next(); !strings.Contains(e.PublishError, "device/#") || strings.Contains(e.PublishError, "private payload") {
 		t.Fatal(e)
+	}
+	if len(recorded) != 0 {
+		t.Fatal("unexpected extra recording")
 	}
 	conn.Close()
 	if e := next(); e.State != "offline" || e.Detail == "" {

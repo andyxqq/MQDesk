@@ -60,6 +60,7 @@ import {
   simulatedPayload,
   type PayloadFormat,
 } from "./payload";
+import { MessageArchive } from "./MessageArchive";
 import { MessageList } from "./MessageList";
 import { formatPayload } from "./formatPayload";
 import { TitleBar } from "./TitleBar";
@@ -447,6 +448,7 @@ function App() {
     [expanded, setExpanded] = useState(
       () => new Set<string>([seed[seed.length - 1].id]),
     ),
+    [archiveOpen, setArchiveOpen] = useState(false),
     [showEvents, setShowEvents] = useState(false),
     [paused, pause] = useState(false),
     [modal, dialog] = useState(""),
@@ -1019,8 +1021,21 @@ function App() {
     pruneBrowserHistory(next.historyLimit);
     setPreferences(next);
   }
-  async function addImportedProfiles(profiles: SavedProfile[]) {
-    if (isDesktop) await importProfiles(profiles);
+  async function addImportedProfiles(
+    profiles: SavedProfile[],
+    importedGroups: string[] = [],
+  ) {
+    const next = [...new Set([...createdGroups, ...importedGroups])];
+    if (importedGroups.length)
+      localStorage.setItem(groupsKey, JSON.stringify(next));
+    try {
+      if (isDesktop && profiles.length) await importProfiles(profiles);
+    } catch (error) {
+      if (importedGroups.length)
+        localStorage.setItem(groupsKey, JSON.stringify(createdGroups));
+      throw error;
+    }
+    if (importedGroups.length) setCreatedGroups(next);
     setConnections((prev) => [
       ...prev,
       ...profiles.map((profile) => ({
@@ -2059,6 +2074,11 @@ function App() {
                 <h2>设置</h2>
               </header>
               <Settings
+                groups={groups.filter(
+                  (group) =>
+                    createdGroups.includes(group) ||
+                    !initial.some((demo) => demo.group === group),
+                )}
                 preferences={preferences}
                 tolerant={tolerant}
                 onToleranceChange={(enabled) => {
@@ -2258,6 +2278,15 @@ function App() {
                     >
                       {paused ? <Play /> : <Pause />}
                     </Icon>
+                    <button
+                      className="open-events"
+                      title="历史消息与导出"
+                      aria-label="历史消息与导出"
+                      onClick={() => setArchiveOpen(true)}
+                    >
+                      <History />
+                      <span>历史消息</span>
+                    </button>
                     <button
                       className="open-events"
                       title="连接日志"
@@ -2598,7 +2627,9 @@ function App() {
               </>
             ) : modal === "清空记录" ? (
               <>
-                <p>清空当前连接的全部消息并重置收发统计？此操作无法撤销。</p>
+                <p>
+                  清空当前连接的实时消息并重置收发统计？已保存的历史消息不受影响。
+                </p>
                 <footer>
                   <button className="btn" onClick={dismissModal}>
                     取消
@@ -2867,6 +2898,17 @@ function App() {
             )}
             {note}
           </Modal>
+        )}
+        {archiveOpen && (
+          <MessageArchive
+            key={c.id}
+            profileId={c.id}
+            name={c.name}
+            real={c.real}
+            logs={c.logs}
+            close={() => setArchiveOpen(false)}
+            tell={tell}
+          />
         )}
         {favoritesOpen && (
           <FavoritesDialog

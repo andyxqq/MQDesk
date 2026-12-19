@@ -57,6 +57,9 @@ type Profile struct {
 type Store struct {
 	db          *sql.DB
 	variablesMu sync.RWMutex
+	messageMu   sync.RWMutex
+	queue       chan pendingMessage
+	policy      MessagePolicy
 }
 
 func Open(dir string) (*Store, error) {
@@ -91,7 +94,12 @@ func Open(dir string) (*Store, error) {
 		db.Close()
 		return nil, err
 	}
-	return &Store{db: db}, nil
+	s := &Store{db: db}
+	if err := s.openMessages(); err != nil {
+		db.Close()
+		return nil, err
+	}
+	return s, nil
 }
 
 func validPayloadFormat(format string) bool {
@@ -251,7 +259,20 @@ func ensureHistoryLimitColumn(db *sql.DB) error {
 	return err
 }
 
-func (s *Store) Close() error { return s.db.Close() }
+func (s *Store) Close() error {
+	s.messageMu.Lock()
+	defer s.messageMu.Unlock()
+	var err error
+	if s.queue != nil {
+		err = s.flushMessages()
+		close(s.queue)
+		s.queue = nil
+	}
+	if closeErr := s.db.Close(); err == nil {
+		err = closeErr
+	}
+	return err
+}
 
 func (s *Store) Profiles() ([]Profile, error) {
 	rows, err := s.db.Query(`SELECT settings, password, subscriptions FROM profiles ORDER BY rowid`)
@@ -330,6 +351,11 @@ func (s *Store) SaveProfile(settings Settings, password string) error {
 func (s *Store) DeleteProfile(id string) error {
 	s.variablesMu.Lock()
 	defer s.variablesMu.Unlock()
+	s.messageMu.Lock()
+	defer s.messageMu.Unlock()
+	if err := s.flushMessages(); err != nil {
+		return err
+	}
 	tx, err := s.db.Begin()
 	if err != nil {
 		return err
@@ -345,6 +371,9 @@ func (s *Store) DeleteProfile(id string) error {
 		return err
 	}
 	if _, err := tx.Exec(`DELETE FROM scheduled_publishes WHERE profile_id = ?`, id); err != nil {
+		return err
+	}
+	if _, err := tx.Exec(`DELETE FROM messages WHERE profile_id = ?`, id); err != nil {
 		return err
 	}
 	if _, err := tx.Exec(`DELETE FROM profiles WHERE id = ?`, id); err != nil {

@@ -1,3 +1,4 @@
+import { readFile } from 'node:fs/promises';
 import { chromium } from "playwright-core";
 import assert from "node:assert/strict";
 const browser = await chromium.launch({ channel: process.platform === 'darwin' ? 'chrome' : 'msedge' });
@@ -755,6 +756,20 @@ try {
   }
   assert.match(await page.locator('.stats').textContent(), /发送\s*2\s*6 B/);
 
+  async function downloadArchive(label) {
+    const file = page.waitForEvent('download');
+    await btn(label).click();
+    return readFile(await (await file).path(), 'utf8');
+  }
+  await btn('历史消息与导出').click();
+  await page.locator('.archive-results details').nth(1).waitFor();
+  const binaryRows = JSON.parse(await downloadArchive('导出全部'));
+  assert.equal(binaryRows.length, 2);
+  assert.equal(binaryRows[0].payload, 'AP9B');
+  assert.equal(binaryRows[0].encoding, 'base64');
+  await page.locator('.message-archive > header button').click();
+  await page.locator('.message-archive').waitFor({state:'detached'});
+
   // Control completion order without requiring the native host or a broker.
   await page.emulateMedia({ reducedMotion: 'no-preference' });
   await page.addInitScript(() => {
@@ -763,6 +778,14 @@ try {
       channel: receive => ({ receive, close() {} }),
       async call(method, ...args) {
         if (method === 'Desktop.Profiles') return [{ id: 'test', name: '延迟测试', password: 'test-secret' }];
+        if (method === 'Desktop.GetMessagePolicy') return { enabled: true, limit: 10000, days: 30 };
+        if (method === 'Desktop.ClearMessages') { window.cleared = args[0]; return; }
+        if (method === 'Desktop.Messages') {
+          if (window.cleared) return [];
+          const q = args[1];
+          return Array.from({length:501}, (_, i) => ({id:501-i, timestamp:1700000000000-i, sent:false, topic:i ? 'test' : 'unique', text:'=1+2,"hi"', size:9, qos:1, retain:true}))
+            .filter(m => (!q.before || m.id < q.before) && m.topic.includes(q.topic)).slice(0,q.limit);
+        }
         if (method === 'Desktop.Connect') {
           window.emitMQTT = args.at(-1).receive;
           return new Promise(() => {});
@@ -841,6 +864,22 @@ try {
   });
   await page.locator('.messages[data-message-count="500"]').waitFor();
   assert.match(await page.locator('.stats').textContent(), /接收\s*501\s*1503 B\s*发送\s*1\s*2 B/);
+  await btn('历史消息与导出').click();
+  await btn('下一页').click();
+  await page.getByText('第 2 页', {exact:true}).waitFor();
+  const archived = JSON.parse(await downloadArchive('导出全部'));
+  assert.equal(archived.length, 501);
+  assert.equal(archived.at(-1).topic, 'test');
+  await page.getByPlaceholder('全部主题').fill('unique');
+  await page.locator('.archive-results code').filter({hasText:'unique'}).waitFor();
+  await page.getByLabel('导出格式').selectOption('csv');
+  const csv = await downloadArchive('导出筛选结果');
+  assert.equal(csv.trim().split('\n').length, 2);
+  assert(csv.includes(`"'=1+2,""hi"""`));
+  await btn('清空归档').click();
+  await btn('确认清空').click();
+  await page.getByText('暂无匹配消息').waitFor();
+  assert.equal(await page.evaluate(() => window.cleared), 'test');
   assert.deepEqual(errors, []);
   console.log("Prototype smoke tests passed");
 } finally {

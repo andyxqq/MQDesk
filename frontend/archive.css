@@ -1,0 +1,129 @@
+dialog.message-archive {
+  width: min(980px, 94vw);
+  overflow-wrap: anywhere;
+}
+.message-archive[open] {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+.message-archive > header,
+.message-archive > footer,
+.message-archive label,
+.message-archive p {
+  margin: 0;
+}
+.message-archive summary {
+  cursor: pointer;
+  padding: 6px 2px;
+}
+.message-archive summary:focus-visible {
+  outline: 2px solid var(--focus, var(--blue));
+  outline-offset: -2px;
+}
+.archive-policy summary,
+.archive-results strong {
+  color: var(--blue);
+}
+.archive-policy form,
+.archive-filters,
+.archive-pages,
+.message-archive > footer {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  align-items: center;
+}
+.archive-policy form,
+.archive-filters {
+  align-items: end;
+}
+.archive-policy label,
+.archive-filters label {
+  flex: 1 1 155px;
+}
+.archive-filters label:has(input[type="datetime-local"]) {
+  flex-basis: 215px;
+}
+.archive-filters label:has(select) {
+  flex: 0 1 96px;
+}
+.archive-policy .archive-toggle {
+  flex-direction: row;
+  align-items: center;
+  min-height: 38px;
+}
+.archive-results {
+  height: min(44vh, 480px);
+  min-height: 150px;
+  overflow: auto;
+  border-block: 1px solid var(--line);
+  font-size: 13px;
+}
+.archive-results > p {
+  padding: 48px 12px;
+  text-align: center;
+}
+.archive-results details + details {
+  border-top: 1px solid var(--line);
+}
+.archive-results summary {
+  display: grid;
+  grid-template-columns: 12px 155px 32px minmax(0, 2fr) minmax(0, 3fr);
+  align-items: center;
+  gap: 10px;
+  padding: 12px 8px;
+}
+.archive-results summary::before {
+  content: "";
+  width: 7px;
+  height: 7px;
+  border: solid var(--mute);
+  border-width: 0 2px 2px 0;
+  transform: rotate(-45deg);
+}
+.archive-results details[open] summary::before {
+  transform: rotate(45deg);
+}
+.archive-results summary:hover,
+.archive-results details[open] {
+  background: var(--hover, #f4f6f9);
+}
+.archive-results time,
+.archive-results span,
+.archive-pages span {
+  color: var(--mute);
+  font-variant-numeric: tabular-nums;
+}
+.archive-results code,
+.archive-results span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.archive-results details p,
+.archive-results pre {
+  padding: 0 16px 10px 30px;
+  user-select: text;
+}
+.archive-results pre {
+  white-space: pre-wrap;
+  font: 13px/1.6 var(--mono);
+}
+.archive-pages span,
+.message-archive .archive-clear {
+  margin-right: auto;
+}
+.message-archive .archive-clear {
+  color: var(--red-text, #b52636);
+}
+@media (max-width: 680px) {
+  .archive-results summary {
+    grid-template-columns: 12px 1fr auto;
+    gap: 6px;
+  }
+  .archive-results code,
+  .archive-results span {
+    grid-column: 2 / -1;
+  }
+}

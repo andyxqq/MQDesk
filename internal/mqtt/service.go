@@ -64,6 +64,7 @@ type Event struct {
 }
 
 type Service struct {
+	Record   func(string, Message)
 	sessions sync.Map
 	profiles sync.Map
 }
@@ -75,6 +76,7 @@ type session struct {
 	desired       map[string]byte
 	applied       map[string]byte
 	timeout       time.Duration
+	record        func(Message)
 	publishErrors chan string
 }
 
@@ -144,6 +146,9 @@ func (service *Service) Run(ctx context.Context, profileID, id string, cfg Confi
 	}
 	s := &session{ctx: ctx, desired: filters, applied: make(map[string]byte), timeout: opts.ConnectTimeout,
 		publishErrors: make(chan string, 32)}
+	if service.Record != nil && profileID != "" {
+		s.record = func(msg Message) { service.Record(profileID, msg) }
+	}
 	if _, loaded := service.sessions.LoadOrStore(id, s); loaded {
 		return errors.New("连接已启动")
 	}
@@ -189,8 +194,12 @@ func (s *session) runClient(opts paho.ClientOptions, emit func(Event) error) err
 	opts.SetConnectionLostHandler(func(_ paho.Client, err error) {
 		lost <- err
 	}).SetDefaultPublishHandler(func(_ paho.Client, packet paho.Message) {
+		msg := message(packet.Topic(), packet.Qos(), packet.Retained(), string(packet.Payload()), false)
+		if s.record != nil {
+			s.record(msg)
+		}
 		select {
-		case incoming <- message(packet.Topic(), packet.Qos(), packet.Retained(), string(packet.Payload()), false):
+		case incoming <- msg:
 		case <-ctx.Done():
 		}
 	})
@@ -365,5 +374,9 @@ func (service *Service) Publish(id, topic string, qos byte, retain bool, text st
 	if err := wait(s.ctx, client.Publish(topic, qos, retain, []byte(text)), s.timeout); err != nil {
 		return Message{}, fmt.Errorf("发布失败: %w", err)
 	}
-	return message(topic, qos, retain, text, true), nil
+	msg := message(topic, qos, retain, text, true)
+	if s.record != nil {
+		s.record(msg)
+	}
+	return msg, nil
 }

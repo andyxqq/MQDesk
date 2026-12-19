@@ -63,6 +63,18 @@ func (d Desktop) PublishHistory(profileID string) ([]storage.HistoryEntry, error
 	return d.store.PublishHistory(profileID)
 }
 
+func (d Desktop) Messages(profileID string, query storage.MessageQuery) ([]storage.Message, error) {
+	return d.store.Messages(profileID, query)
+}
+
+func (d Desktop) ClearMessages(profileID string) error { return d.store.ClearMessages(profileID) }
+
+func (d Desktop) GetMessagePolicy() (storage.MessagePolicy, error) { return d.store.GetMessagePolicy() }
+
+func (d Desktop) SaveMessagePolicy(policy storage.MessagePolicy) error {
+	return d.store.SaveMessagePolicy(policy)
+}
+
 func (d Desktop) ScheduledTasks(profileID string) ([]scheduler.Task, error) {
 	if d.scheduler == nil {
 		return nil, nil
@@ -256,7 +268,7 @@ func main() {
 		log.Fatal(err)
 	}
 	defer store.Close()
-	mqttService := &mqtt.Service{}
+	mqttService := &mqtt.Service{Record: store.RecordMessage}
 	scheduled := scheduler.New(store, mqttService)
 	if err := scheduled.Start(); err != nil {
 		log.Fatal(err)

@@ -29,6 +29,10 @@ const desktop = (
   }
 ).mygo;
 
+export function desktopCall<T>(method: string, ...args: unknown[]): Promise<T> {
+  return desktop!.call(`Desktop.${method}`, ...args) as Promise<T>;
+}
+
 export const isDesktop = !!desktop;
 export const isMac = desktop?.platform === "darwin";
 export const desktopWindow =
