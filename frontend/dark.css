@@ -266,6 +266,56 @@
     outline-color: var(--focus);
   }
 
+  dialog .favorite-scope label,
+  .favorite-preview,
+  .favorite-row {
+    background: var(--field);
+    border-color: var(--line);
+  }
+
+  dialog .favorite-scope label:has(input:checked) {
+    background: var(--accent-surface);
+    border-color: var(--blue);
+  }
+
+  .favorite-preview-heading code,
+  .favorite-title strong,
+  .favorite-main code {
+    color: var(--text);
+  }
+
+  .favorite-meta > span {
+    background: var(--hover);
+  }
+
+  .favorite-meta .favorite-scope-tag {
+    background: var(--hover);
+    color: var(--mute);
+  }
+
+  .favorite-meta .favorite-scope-tag.global {
+    background: var(--accent-surface);
+    color: var(--blue);
+  }
+
+  dialog .favorite-search,
+  dialog .favorite-search input {
+    background: transparent;
+  }
+
+  .favorite-empty {
+    background: var(--field);
+    border-color: var(--line);
+  }
+
+  .favorite-main:hover {
+    background: var(--hover);
+  }
+
+  .favorite-title > svg {
+    color: #ffd166;
+  }
+
   output {
     background: var(--hover);
     color: var(--text);

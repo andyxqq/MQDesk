@@ -42,6 +42,18 @@ func (d Desktop) DeleteProfile(id string) error {
 	return d.store.DeleteProfile(id)
 }
 
+func (d Desktop) Favorites() ([]storage.Favorite, error) {
+	return d.store.Favorites()
+}
+
+func (d Desktop) SaveFavorite(favorite storage.Favorite) error {
+	return d.store.SaveFavorite(favorite)
+}
+
+func (d Desktop) DeleteFavorite(id string) error {
+	return d.store.DeleteFavorite(id)
+}
+
 func (d Desktop) GetPreferences() (storage.Preferences, error) {
 	return d.store.GetPreferences()
 }

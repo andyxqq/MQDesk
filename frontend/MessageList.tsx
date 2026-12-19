@@ -6,6 +6,7 @@ import {
   ChevronDown,
   ChevronRight,
   Copy,
+  Star,
 } from "lucide-react";
 import { formatPayload } from "./formatPayload";
 import type { Message } from "./desktop";
@@ -20,6 +21,7 @@ export function MessageList({
   expanded,
   toggleMessage,
   colorFor,
+  favorite,
   tell,
 }: {
   messages: Message[];
@@ -29,6 +31,7 @@ export function MessageList({
   expanded: ReadonlySet<string>;
   toggleMessage: (id: string) => void;
   colorFor: (topic: string) => string;
+  favorite: (message: Message) => void;
   tell: (text: string) => void;
 }) {
   const list = useRef<HTMLDivElement>(null);
@@ -128,7 +131,7 @@ export function MessageList({
                   <div
                     className="detail-actions"
                     role="group"
-                    aria-label="复制消息"
+                    aria-label="消息操作"
                   >
                     <button onClick={() => copy(m.text, "已复制消息内容")}>
                       <Copy /> 复制内容
@@ -142,6 +145,9 @@ export function MessageList({
                       }
                     >
                       <Copy /> 复制全部
+                    </button>
+                    <button onClick={() => favorite(m)}>
+                      <Star /> 收藏
                     </button>
                   </div>
                   {formatted?.warning && /[\[{]/.test(m.text) && (

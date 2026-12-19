@@ -60,7 +60,20 @@ func Open(dir string) (*Store, error) {
 			id INTEGER PRIMARY KEY CHECK (id = 1),
 			theme TEXT NOT NULL,
 			close_to_tray BOOLEAN NOT NULL
-		);`); err != nil {
+		);
+		CREATE TABLE IF NOT EXISTS favorites (
+			id TEXT PRIMARY KEY NOT NULL,
+			profile_id TEXT NOT NULL DEFAULT '',
+			name TEXT NOT NULL,
+			topic TEXT NOT NULL,
+			payload TEXT NOT NULL,
+			qos INTEGER NOT NULL CHECK (qos BETWEEN 0 AND 2),
+			retain BOOLEAN NOT NULL,
+			format TEXT NOT NULL CHECK (format IN ('JSON', 'Text')),
+			created_at INTEGER NOT NULL
+		);
+		CREATE INDEX IF NOT EXISTS favorites_profile
+			ON favorites (profile_id, created_at DESC);`); err != nil {
 		db.Close()
 		return nil, err
 	}
@@ -127,8 +140,18 @@ func (s *Store) SaveProfile(settings Settings, password string) error {
 }
 
 func (s *Store) DeleteProfile(id string) error {
-	_, err := s.db.Exec(`DELETE FROM profiles WHERE id = ?`, id)
-	return err
+	tx, err := s.db.Begin()
+	if err != nil {
+		return err
+	}
+	defer tx.Rollback()
+	if _, err := tx.Exec(`DELETE FROM favorites WHERE profile_id = ?`, id); err != nil {
+		return err
+	}
+	if _, err := tx.Exec(`DELETE FROM profiles WHERE id = ?`, id); err != nil {
+		return err
+	}
+	return tx.Commit()
 }
 
 func (s *Store) SaveSubscriptions(id string, subscriptions []Subscription) error {

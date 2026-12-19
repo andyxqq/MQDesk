@@ -67,6 +67,71 @@ export function persistSubscriptions(id: string, subscriptions: object[]) {
   return desktop!.call("Desktop.SaveSubscriptions", id, subscriptions);
 }
 
+export type Favorite = {
+  id: string;
+  profileId: string;
+  name: string;
+  topic: string;
+  payload: string;
+  qos: number;
+  retain: boolean;
+  format: "JSON" | "Text";
+  createdAt: number;
+};
+
+const favoritesKey = "mqdesk.favorites";
+
+function browserFavorites(): Favorite[] {
+  try {
+    const stored = JSON.parse(localStorage.getItem(favoritesKey) ?? "[]");
+    return Array.isArray(stored) ? stored : [];
+  } catch {
+    return [];
+  }
+}
+
+export function loadFavorites(): Promise<Favorite[]> {
+  if (desktop) return desktop.call("Desktop.Favorites") as Promise<Favorite[]>;
+  return Promise.resolve(browserFavorites());
+}
+
+export async function saveFavorite(favorite: Favorite) {
+  if (desktop) {
+    await desktop.call("Desktop.SaveFavorite", favorite);
+    return;
+  }
+  if (
+    !favorite.id.trim() ||
+    !favorite.topic ||
+    /[+#\0]/.test(favorite.topic) ||
+    ![0, 1, 2].includes(favorite.qos) ||
+    !["JSON", "Text"].includes(favorite.format)
+  ) {
+    throw new Error("收藏内容无效");
+  }
+  const favorites = browserFavorites();
+  const normalized = {
+    ...favorite,
+    name: favorite.name.trim() || favorite.topic,
+    createdAt: favorite.createdAt > 0 ? favorite.createdAt : Date.now(),
+  };
+  const index = favorites.findIndex((item) => item.id === favorite.id);
+  if (index >= 0) favorites[index] = normalized;
+  else favorites.push(normalized);
+  localStorage.setItem(favoritesKey, JSON.stringify(favorites));
+}
+
+export async function deleteFavorite(id: string) {
+  if (desktop) {
+    await desktop.call("Desktop.DeleteFavorite", id);
+    return;
+  }
+  localStorage.setItem(
+    favoritesKey,
+    JSON.stringify(browserFavorites().filter((item) => item.id !== id)),
+  );
+}
+
 export type MQTTConfig = {
   host: string;
   port: number;

@@ -36,11 +36,19 @@ import {
   Ellipsis,
   Settings as SettingsIcon,
   ArrowLeft,
+  Star,
+  Bookmark,
 } from "lucide-react";
 import { Editor } from "./Editor";
 import { MessageList } from "./MessageList";
 import { formatPayload } from "./formatPayload";
 import { TitleBar } from "./TitleBar";
+import { Modal } from "./Modal";
+import {
+  FavoritesDialog,
+  SaveFavoriteDialog,
+  type FavoriteDraft,
+} from "./Favorites";
 import {
   ContextMenu,
   type MenuTarget,
@@ -49,8 +57,11 @@ import {
 } from "./SubscriptionMenu";
 import {
   connectMQTT,
+  deleteFavorite,
   deleteProfile,
   importProfiles,
+  loadFavorites,
+  saveFavorite,
   isDesktop,
   isMac,
   loadPreferences,
@@ -63,6 +74,7 @@ import {
   setMQTTSubscriptions,
   signalReady,
   streamMessages,
+  type Favorite,
   type MQTTState,
   type Message,
   type Preferences,
@@ -281,37 +293,6 @@ function Icon({
     </button>
   );
 }
-function Modal({
-  title,
-  close,
-  children,
-}: {
-  title: string;
-  close: () => void;
-  children: ReactNode;
-}) {
-  const ref = useRef<HTMLDialogElement>(null);
-  useEffect(() => {
-    ref.current?.showModal();
-  }, []);
-  return (
-    <dialog
-      ref={ref}
-      onCancel={(event) => {
-        event.preventDefault();
-        close();
-      }}
-    >
-      <header>
-        <h2>{title}</h2>
-        <Icon title="关闭" onClick={close}>
-          <X />
-        </Icon>
-      </header>
-      {children}
-    </dialog>
-  );
-}
 function App() {
   const [connections, setConnections] = useState(() =>
       initial.filter(
@@ -340,6 +321,9 @@ function App() {
       () => localStorage.getItem(tolerantKey) !== "false",
     ),
     [settingsOpen, setSettingsOpen] = useState(false),
+    [favorites, setFavorites] = useState<Favorite[]>([]),
+    [favoriteDraft, setFavoriteDraft] = useState<FavoriteDraft | null>(null),
+    [favoritesOpen, setFavoritesOpen] = useState(false),
     [preferences, setPreferences] = useState(
       isDesktop ? defaultPreferences : browserPreferences,
     ),
@@ -356,6 +340,7 @@ function App() {
     timer = useRef<number>(0);
   const subscriptionWrites = useRef(new Set<string>());
   const profileWrite = useRef(false);
+  const favoriteWrite = useRef(false);
   const sessions = useRef(new Map<string, { id: string; close: () => void }>());
   const patchProfile = (id: string, data: Partial<Connection>) =>
     setConnections((prev) =>
@@ -537,6 +522,140 @@ function App() {
     clearTimeout(timer.current);
     timer.current = window.setTimeout(() => notice(""), 2400);
   };
+  useEffect(() => {
+    let active = true;
+    void loadFavorites()
+      .then((items) => {
+        if (active) setFavorites(items);
+      })
+      .catch((error) => {
+        if (active) tell(`读取收藏失败：${String(error)}`);
+      });
+    return () => {
+      active = false;
+    };
+  }, []);
+  const favoriteKey = (
+    favorite: Pick<
+      Favorite,
+      "profileId" | "topic" | "payload" | "qos" | "retain" | "format"
+    >,
+  ) =>
+    JSON.stringify([
+      favorite.profileId,
+      favorite.topic,
+      favorite.payload,
+      favorite.qos,
+      favorite.retain,
+      favorite.format,
+    ]);
+  function favoriteFromComposer() {
+    if (!c.target.trim() || /[+#\0]/.test(c.target))
+      return tell("发布主题不能为空或包含通配符");
+    setFavoriteDraft({
+      topic: c.target,
+      payload: c.body,
+      qos: c.qos,
+      retain: c.retain,
+      format: c.format === "JSON" ? "JSON" : "Text",
+    });
+  }
+  function favoriteFromMessage(message: Message) {
+    let format: "JSON" | "Text" = "Text";
+    try {
+      JSON.parse(message.text);
+      format = "JSON";
+    } catch {}
+    setFavoriteDraft({
+      topic: message.topic,
+      payload: message.text,
+      qos: message.qos,
+      retain: message.retain,
+      format,
+    });
+  }
+  async function saveFavoriteDraft(name: string, global: boolean) {
+    if (!favoriteDraft || favoriteWrite.current) return false;
+    const favorite: Favorite = {
+      id: crypto.randomUUID(),
+      profileId: global ? "" : c.id,
+      name: name.trim() || favoriteDraft.topic,
+      ...favoriteDraft,
+      createdAt: Date.now(),
+    };
+    if (favorites.some((item) => favoriteKey(item) === favoriteKey(favorite))) {
+      tell("该收藏已存在");
+      return false;
+    }
+    favoriteWrite.current = true;
+    try {
+      await saveFavorite(favorite);
+      setFavorites((prev) => [...prev, favorite]);
+      tell(global ? "已保存为全局收藏" : "已保存收藏");
+      return true;
+    } catch (error) {
+      tell(`保存收藏失败：${String(error)}`);
+      return false;
+    } finally {
+      favoriteWrite.current = false;
+    }
+  }
+  async function updateFavorite(favorite: Favorite) {
+    if (favoriteWrite.current) return false;
+    const normalized = {
+      ...favorite,
+      name: favorite.name.trim() || favorite.topic,
+    };
+    if (
+      favorites.some(
+        (item) =>
+          item.id !== normalized.id &&
+          favoriteKey(item) === favoriteKey(normalized),
+      )
+    ) {
+      tell("该收藏已存在");
+      return false;
+    }
+    favoriteWrite.current = true;
+    try {
+      await saveFavorite(normalized);
+      setFavorites((prev) =>
+        prev.map((item) => (item.id === normalized.id ? normalized : item)),
+      );
+      tell("收藏已更新");
+      return true;
+    } catch (error) {
+      tell(`更新收藏失败：${String(error)}`);
+      return false;
+    } finally {
+      favoriteWrite.current = false;
+    }
+  }
+  async function removeFavorite(id: string) {
+    if (favoriteWrite.current) return false;
+    favoriteWrite.current = true;
+    try {
+      await deleteFavorite(id);
+      setFavorites((prev) => prev.filter((item) => item.id !== id));
+      tell("已删除收藏");
+      return true;
+    } catch (error) {
+      tell(`删除收藏失败：${String(error)}`);
+      return false;
+    } finally {
+      favoriteWrite.current = false;
+    }
+  }
+  function applyFavorite(favorite: Favorite) {
+    patch({
+      target: favorite.topic,
+      body: favorite.payload,
+      qos: favorite.qos,
+      retain: favorite.retain,
+      format: favorite.format,
+    });
+    tell(`已填充收藏「${favorite.name}」`);
+  }
   const close = () => {
     if (!profileWrite.current) dialog("");
   };
@@ -1332,6 +1451,7 @@ function App() {
                     c.subscriptions.find((s) => matches(s.topic, topic))
                       ?.color || "#8c98ac"
                   }
+                  favorite={favoriteFromMessage}
                   tell={tell}
                 />
               </section>
@@ -1439,7 +1559,22 @@ function App() {
                     <History />
                     历史
                   </button>
+                  <button onClick={() => setFavoritesOpen(true)}>
+                    <Bookmark />
+                    收藏夹
+                    <small>
+                      {
+                        favorites.filter(
+                          (item) => !item.profileId || item.profileId === c.id,
+                        ).length
+                      }
+                    </small>
+                  </button>
                   <div className="grow" />
+                  <button onClick={favoriteFromComposer}>
+                    <Star />
+                    收藏
+                  </button>
                   <small>{bytes(c.body)} B</small>
                   <button
                     className="primary btn"
@@ -1768,7 +1903,35 @@ function App() {
             {note && <output>{note}</output>}
           </Modal>
         )}
-        {!modal && note && <output>{note}</output>}
+        {favoritesOpen && (
+          <FavoritesDialog
+            favorites={favorites}
+            currentId={c.id}
+            currentName={c.name}
+            note={note}
+            apply={applyFavorite}
+            update={updateFavorite}
+            remove={removeFavorite}
+            close={() => {
+              if (!favoriteWrite.current) setFavoritesOpen(false);
+            }}
+          />
+        )}
+        {favoriteDraft && (
+          <SaveFavoriteDialog
+            draft={favoriteDraft}
+            connectionId={c.id}
+            connectionName={c.name}
+            note={note}
+            save={saveFavoriteDraft}
+            close={() => {
+              if (!favoriteWrite.current) setFavoriteDraft(null);
+            }}
+          />
+        )}
+        {!modal && !favoritesOpen && !favoriteDraft && note && (
+          <output>{note}</output>
+        )}
       </div>
     </>
   );

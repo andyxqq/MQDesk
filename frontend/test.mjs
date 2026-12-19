@@ -250,6 +250,258 @@ try {
   await menuAction(btn('新环境'), '删除分组');
   await btn('确认删除').click();
   await page.locator('.root-connection').first().waitFor();
+
+  // 收藏：保存/重复校验/跨范围/搜索/回填/切换连接/重命名/移动/删除/持久化。
+  await btn('工厂网关').click();
+  const composer = page.locator('.publish');
+  const rawFavorite = '{"saved":true}';
+  await page.getByLabel('发布主题').fill('favorite/test/topic');
+  await page.getByLabel('消息格式').selectOption('JSON');
+  await editor.press('ControlOrMeta+a');
+  await page.keyboard.insertText(rawFavorite);
+  const favoriteButton = composer.getByRole('button', { name: '收藏', exact: true });
+  const favoritesButton = composer.getByRole('button', { name: /^收藏夹/ });
+  const saveDialog = page.locator('dialog.favorite-dialog');
+  const favoritesDialog = page.locator('dialog.favorites-dialog');
+  const favoriteBox = await favoriteButton.boundingBox();
+  const sizeBox = await composer.locator('footer > small').boundingBox();
+  const sendBox = await composer.getByRole('button', { name: /^发送/ }).boundingBox();
+  assert.ok(
+    favoriteBox &&
+      sizeBox &&
+      sendBox &&
+      favoriteBox.x < sizeBox.x &&
+      sizeBox.x < sendBox.x &&
+      sizeBox.x - (favoriteBox.x + favoriteBox.width) < 24 &&
+      sendBox.x - (sizeBox.x + sizeBox.width) < 24,
+    '收藏按钮应在 Payload 大小左侧，两者位于发送按钮左侧附近',
+  );
+
+  await favoriteButton.click();
+  await saveDialog.waitFor();
+  assert.equal(
+    await saveDialog.getByRole('radio', { name: /当前连接/ }).isChecked(),
+    true,
+  );
+  assert.equal(
+    await saveDialog.locator('.favorite-preview-heading code').innerText(),
+    'favorite/test/topic',
+  );
+  await saveDialog.getByLabel('收藏名称').fill('测试收藏');
+  await saveDialog.getByRole('button', { name: '保存收藏', exact: true }).click();
+  await saveDialog.waitFor({ state: 'detached' });
+
+  await favoriteButton.click();
+  await saveDialog.waitFor();
+  await saveDialog.getByRole('button', { name: '保存收藏', exact: true }).click();
+  await saveDialog.locator('output', { hasText: '该收藏已存在' }).waitFor();
+  await saveDialog.getByRole('button', { name: '取消', exact: true }).click();
+  await saveDialog.waitFor({ state: 'detached' });
+
+  await favoriteButton.click();
+  await saveDialog.waitFor();
+  await saveDialog.getByLabel('收藏名称').fill('全局收藏');
+  await saveDialog.getByRole('radio', { name: /全局收藏/ }).check();
+  await saveDialog.getByRole('button', { name: '保存收藏', exact: true }).click();
+  await saveDialog.waitFor({ state: 'detached' });
+
+  const received = page.locator('article').filter({ has: page.locator('.rx') }).first();
+  const receivedTopic = await received.locator('.payload strong').getAttribute('title');
+  if (!(await received.locator('.detail').count())) {
+    await received.locator('.entry').click();
+  }
+  await received.locator('.detail').getByRole('button', { name: '收藏', exact: true }).click();
+  await saveDialog.waitFor();
+  assert.equal(
+    await saveDialog.locator('.favorite-preview-heading code').innerText(),
+    receivedTopic,
+  );
+  await saveDialog.getByLabel('收藏名称').fill('接收收藏');
+  await saveDialog.getByRole('button', { name: '保存收藏', exact: true }).click();
+  await saveDialog.waitFor({ state: 'detached' });
+
+  await page.getByLabel('发布主题').fill('temp/other');
+  await page.getByLabel('消息格式').selectOption('Text');
+  await editor.press('ControlOrMeta+a');
+  await page.keyboard.insertText('changed');
+  const messageCount = await page.locator('.messages article').count();
+  const sentCount = await page.locator('.messages article .tx').count();
+
+  await favoritesButton.click();
+  await favoritesDialog.waitFor();
+  assert.equal(
+    await favoritesDialog.getByRole('tab', { name: /^全部/ }).getAttribute('aria-selected'),
+    'true',
+  );
+  assert.equal(
+    await favoritesDialog.getByRole('tab', { name: /^全部/ }).locator('small').innerText(),
+    '3',
+  );
+  assert.equal(
+    await favoritesDialog.getByRole('tab', { name: /当前连接/ }).locator('small').innerText(),
+    '2',
+  );
+  assert.equal(
+    await favoritesDialog.getByRole('tab', { name: /全局/ }).locator('small').innerText(),
+    '1',
+  );
+  assert.equal(await favoritesDialog.locator('.favorite-row').count(), 3);
+
+  const favoriteSearch = favoritesDialog.getByLabel('搜索收藏');
+  await favoriteSearch.fill('接收');
+  assert.equal(await favoritesDialog.locator('.favorite-row').count(), 1);
+  assert.match(await favoritesDialog.locator('.favorite-row').innerText(), /接收收藏/);
+  await favoriteSearch.fill('不存在');
+  assert.equal(await favoritesDialog.locator('.favorite-row').count(), 0);
+  assert.equal(
+    await favoritesDialog.locator('.favorite-empty').innerText(),
+    '没有匹配的收藏',
+  );
+  await favoriteSearch.fill('');
+
+  await favoritesDialog
+    .locator('.favorite-row', { hasText: '测试收藏' })
+    .locator('.favorite-main')
+    .click();
+  await favoritesDialog.waitFor({ state: 'detached' });
+  assert.equal(await page.getByLabel('发布主题').inputValue(), 'favorite/test/topic');
+  assert.equal(await page.getByLabel('消息格式').inputValue(), 'JSON');
+  assert.equal(await editor.innerText(), rawFavorite);
+  assert.equal(await page.locator('.messages article').count(), messageCount);
+  assert.equal(await page.locator('.messages article .tx').count(), sentCount);
+
+  await favoritesButton.click();
+  await favoritesDialog.waitFor();
+  await favoritesDialog.getByRole('tab', { name: /全局/ }).click();
+  assert.equal(await favoritesDialog.locator('.favorite-row').count(), 1);
+  await favoritesDialog
+    .locator('.favorite-row', { hasText: '全局收藏' })
+    .getByRole('button', { name: '移回当前连接', exact: true })
+    .click();
+  await favoritesDialog.locator('output', { hasText: '该收藏已存在' }).waitFor();
+  assert.equal(
+    await favoritesDialog.getByRole('tab', { name: /当前连接/ }).locator('small').innerText(),
+    '2',
+  );
+  assert.equal(
+    await favoritesDialog.getByRole('tab', { name: /全局/ }).locator('small').innerText(),
+    '1',
+  );
+  await favoritesDialog.getByRole('button', { name: '关闭', exact: true }).click();
+  await favoritesDialog.waitFor({ state: 'detached' });
+
+  await btn('本地调试').click();
+  await favoritesButton.click();
+  await favoritesDialog.waitFor();
+  assert.equal(
+    await favoritesDialog.getByRole('tab', { name: /^全部/ }).getAttribute('aria-selected'),
+    'true',
+  );
+  assert.equal(await favoritesDialog.locator('.favorite-row').count(), 1);
+  await favoritesDialog.getByRole('tab', { name: /当前连接/ }).click();
+  assert.equal(
+    await favoritesDialog.getByRole('tab', { name: /当前连接/ }).locator('small').innerText(),
+    '0',
+  );
+  assert.equal(await favoritesDialog.locator('.favorite-row').count(), 0);
+  assert.match(await favoritesDialog.locator('.favorite-empty').innerText(), /当前连接暂无收藏/);
+  await favoritesDialog.getByRole('tab', { name: /全局/ }).click();
+  assert.equal(await favoritesDialog.locator('.favorite-row').count(), 1);
+  await favoritesDialog.locator('.favorite-main').click();
+  await favoritesDialog.waitFor({ state: 'detached' });
+  assert.equal(await page.getByLabel('发布主题').inputValue(), 'favorite/test/topic');
+  assert.equal(await editor.innerText(), rawFavorite);
+
+  await favoritesButton.click();
+  await favoritesDialog.waitFor();
+  assert.equal(await favoritesDialog.locator('.favorite-row').count(), 1);
+  await favoritesDialog.getByRole('tab', { name: /全局/ }).click();
+  await favoritesDialog
+    .locator('.favorite-row', { hasText: '全局收藏' })
+    .getByRole('button', { name: '移回当前连接', exact: true })
+    .click();
+  await favoritesDialog.locator('output', { hasText: '收藏已更新' }).waitFor();
+  assert.equal(
+    await favoritesDialog.getByRole('tab', { name: /当前连接/ }).locator('small').innerText(),
+    '1',
+  );
+  assert.equal(
+    await favoritesDialog.getByRole('tab', { name: /全局/ }).locator('small').innerText(),
+    '0',
+  );
+  await favoritesDialog.getByRole('tab', { name: /当前连接/ }).click();
+  assert.equal(await favoritesDialog.locator('.favorite-row').count(), 1);
+  await favoritesDialog.getByRole('button', { name: '关闭', exact: true }).click();
+  await favoritesDialog.waitFor({ state: 'detached' });
+
+  await btn('工厂网关').click();
+  await favoritesButton.click();
+  await favoritesDialog.waitFor();
+  assert.equal(
+    await favoritesDialog.getByRole('tab', { name: /^全部/ }).getAttribute('aria-selected'),
+    'true',
+  );
+  assert.equal(await favoritesDialog.locator('.favorite-row').count(), 2);
+  await favoritesDialog.getByRole('tab', { name: /当前连接/ }).click();
+  assert.equal(
+    await favoritesDialog.getByRole('tab', { name: /当前连接/ }).locator('small').innerText(),
+    '2',
+  );
+  assert.equal(await favoritesDialog.locator('.favorite-row').count(), 2);
+  const testRow = favoritesDialog.locator('.favorite-row', { hasText: '测试收藏' });
+  await testRow.getByRole('button', { name: '重命名', exact: true }).click();
+  const renameForm = favoritesDialog.locator('.favorite-rename');
+  await renameForm.getByLabel('收藏名称').fill('重命名收藏');
+  await renameForm.getByRole('button', { name: '保存', exact: true }).click();
+  await favoritesDialog.locator('output', { hasText: '收藏已更新' }).waitFor();
+  assert.equal(await favoritesDialog.locator('.favorite-rename').count(), 0);
+  const renamedRow = favoritesDialog.locator('.favorite-row', { hasText: '重命名收藏' });
+  await renamedRow.waitFor();
+  await renamedRow.getByRole('button', { name: '设为全局', exact: true }).click();
+  await favoritesDialog.locator('output', { hasText: '收藏已更新' }).waitFor();
+  assert.equal(
+    await favoritesDialog.getByRole('tab', { name: /当前连接/ }).locator('small').innerText(),
+    '1',
+  );
+  assert.equal(
+    await favoritesDialog.getByRole('tab', { name: /全局/ }).locator('small').innerText(),
+    '1',
+  );
+
+  const receivedRow = favoritesDialog.locator('.favorite-row', { hasText: '接收收藏' });
+  await receivedRow.getByRole('button', { name: '删除', exact: true }).click();
+  await receivedRow.getByRole('button', { name: '确认删除', exact: true }).click();
+  await favoritesDialog.locator('output', { hasText: '已删除收藏' }).waitFor();
+  assert.equal(await favoritesDialog.locator('.favorite-row').count(), 0);
+  await favoritesDialog.getByRole('tab', { name: /全局/ }).click();
+  assert.equal(await favoritesDialog.locator('.favorite-row').count(), 1);
+  assert.match(await favoritesDialog.locator('.favorite-row').innerText(), /重命名收藏/);
+  await favoritesDialog.getByRole('button', { name: '关闭', exact: true }).click();
+  await favoritesDialog.waitFor({ state: 'detached' });
+
+  await page.reload();
+  await page.locator('article').first().waitFor();
+  await page.waitForTimeout(250);
+  await favoritesButton.click();
+  await favoritesDialog.waitFor();
+  assert.equal(
+    await favoritesDialog.getByRole('tab', { name: /^全部/ }).getAttribute('aria-selected'),
+    'true',
+  );
+  assert.equal(await favoritesDialog.locator('.favorite-row').count(), 1);
+  assert.equal(
+    await favoritesDialog.getByRole('tab', { name: /当前连接/ }).locator('small').innerText(),
+    '0',
+  );
+  assert.equal(
+    await favoritesDialog.getByRole('tab', { name: /全局/ }).locator('small').innerText(),
+    '1',
+  );
+  await favoritesDialog.getByRole('tab', { name: /全局/ }).click();
+  assert.match(await favoritesDialog.locator('.favorite-row').innerText(), /重命名收藏/);
+  await favoritesDialog.getByRole('button', { name: '关闭', exact: true }).click();
+  await favoritesDialog.waitFor({ state: 'detached' });
+
   assert.deepEqual(errors, []);
   console.log("Prototype smoke tests passed");
 } finally {
