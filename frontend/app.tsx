@@ -1439,55 +1439,77 @@ function App() {
       clearTimeout(sendTimer.current);
     };
   }, [c.id, c.online]);
+  const [sendingFavorite, setSendingFavorite] = useState("");
+  async function publish(
+    input: Pick<Favorite, "topic" | "payload" | "format" | "qos" | "retain">,
+  ) {
+    if (!c.online) throw new Error("请先连接");
+    const topic = resolveTopic(input.topic, c.variables);
+    if (input.format === "JSON") {
+      try {
+        JSON.parse(input.payload);
+      } catch {
+        throw new Error("JSON 格式有误，请检查后发送");
+      }
+    }
+    if (!c.real) {
+      const echo = simulatePublish(c, { ...input, topic });
+      return echo ? "已模拟发送并收到订阅回显" : "已模拟发送";
+    }
+    const session = sessions.current.get(c.id);
+    if (!session) throw new Error("请先连接");
+    const message = await publishMQTT(
+      session.id,
+      c.id,
+      input.format,
+      topic,
+      input.qos,
+      input.retain,
+      input.payload,
+    );
+    appendTo(c.id, [message]);
+    return "已发送";
+  }
+  function publishFailed(topic: string, error: unknown) {
+    const reason = error instanceof Error ? error.message : String(error);
+    record(c, "错误", `发布失败 ${topic}：${reason}`);
+    tell(`${c.name}：${reason}`);
+  }
+  async function sendFavorite(favorite: Favorite) {
+    if (sendingFavorite || (favorite.profileId && favorite.profileId !== c.id))
+      return;
+    setSendingFavorite(favorite.id);
+    try {
+      const result = await publish(favorite);
+      tell(`${result}「${favorite.name}」`);
+    } catch (error) {
+      publishFailed(favorite.topic, error);
+    } finally {
+      setSendingFavorite("");
+    }
+  }
   async function send() {
     const sequence = ++sendSequence.current;
     clearTimeout(sendTimer.current);
     setSendState("idle");
-    function failed(reason: string) {
-      record(c, "错误", `发布失败 ${c.target}：${reason}`);
-      tell(reason);
-    }
-    if (!c.online) return failed("请先连接");
-    if (!target.topic) return failed(target.error ?? "发布主题无效");
-    if (c.format === "JSON") {
-      try {
-        JSON.parse(c.body);
-      } catch {
-        return failed("JSON 格式有误，请检查后发送");
-      }
-    }
     void flushDraft();
-    if (c.real) {
-      const session = sessions.current.get(c.id);
-      if (!session) return failed("请先连接");
+    if (c.real)
       sendTimer.current = window.setTimeout(() => setSendState("pending"), 200);
-      try {
-        const message = await publishMQTT(
-          session.id,
-          c.id,
-          c.format === "JSON" ? "JSON" : "Text",
-          target.topic,
-          c.qos,
-          c.retain,
-          c.body,
-        );
-        appendTo(c.id, [message]);
-      } catch (error) {
-        if (sequence === sendSequence.current) {
-          clearTimeout(sendTimer.current);
-          setSendState("idle");
-        }
-        return failed(`${c.name}：${String(error)}`);
-      }
-    } else {
-      const echo = simulatePublish(c, {
-        topic: target.topic,
+    try {
+      const result = await publish({
+        topic: c.target,
         payload: c.body,
         format: c.format === "JSON" ? "JSON" : "Text",
         qos: c.qos,
         retain: c.retain,
       });
-      tell(echo ? "已模拟发送并收到订阅回显" : "已模拟发送");
+      if (!c.real) tell(result);
+    } catch (error) {
+      if (sequence === sendSequence.current) {
+        clearTimeout(sendTimer.current);
+        setSendState("idle");
+      }
+      return publishFailed(c.target, error);
     }
     if (sequence !== sendSequence.current) return;
     clearTimeout(sendTimer.current);
@@ -2730,6 +2752,9 @@ function App() {
             currentName={c.name}
             note={note}
             apply={applyFavorite}
+            send={sendFavorite}
+            sending={sendingFavorite}
+            variables={c.variables}
             update={updateFavorite}
             remove={removeFavorite}
             close={() => {

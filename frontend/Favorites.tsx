@@ -3,10 +3,12 @@ import {
   Globe,
   Pencil,
   Search,
+  Send,
   Server,
   Star,
   Trash2,
 } from "lucide-react";
+import { previewTopic, type Variables } from "./topicVariables";
 import { Modal, dismissModal } from "./Modal";
 import type { Favorite } from "./desktop";
 
@@ -119,6 +121,9 @@ export function FavoritesDialog({
   currentName,
   note,
   apply,
+  send,
+  sending,
+  variables,
   update,
   remove,
   close,
@@ -128,6 +133,9 @@ export function FavoritesDialog({
   currentName: string;
   note: React.ReactNode;
   apply: (favorite: Favorite) => void;
+  send: (favorite: Favorite) => Promise<void>;
+  sending: string;
+  variables: Variables;
   update: (favorite: Favorite) => Promise<boolean>;
   remove: (id: string) => Promise<boolean>;
   close: () => void;
@@ -156,6 +164,10 @@ export function FavoritesDialog({
     )
     .sort((a, b) => b.createdAt - a.createdAt);
 
+  function topicPreview(template: string) {
+    const { topic, error } = previewTopic(template, variables);
+    return error ?? `实际主题 ${topic}`;
+  }
   async function change(favorite: Favorite) {
     if (busy) return;
     setBusy(favorite.id);
@@ -277,6 +289,7 @@ export function FavoritesDialog({
               <>
                 <button
                   className="favorite-main"
+                  title="填入发布区"
                   onClick={() => {
                     apply(favorite);
                     close();
@@ -301,11 +314,22 @@ export function FavoritesDialog({
                     </span>
                   </span>
                   <code title={favorite.topic}>{favorite.topic}</code>
+                  {favorite.topic.includes("${") && (
+                    <code>{topicPreview(favorite.topic)}</code>
+                  )}
                   <span className="favorite-payload" title={favorite.payload}>
                     {favorite.payload || "（空 Payload）"}
                   </span>
                 </button>
                 <div className="favorite-actions">
+                  <button
+                    className="favorite-send"
+                    disabled={!!sending || !!busy || !currentId}
+                    title={`通过「${currentName}」直接发送`}
+                    onClick={() => void send(favorite)}
+                  >
+                    <Send /> {sending === favorite.id ? "发送中…" : "直接发送"}
+                  </button>
                   <button
                     onClick={() => {
                       setRenamingId(favorite.id);

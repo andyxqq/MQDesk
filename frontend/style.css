@@ -1252,6 +1252,11 @@ dialog .favorite-search input {
   border-radius: 6px;
   font-size: 12px;
 }
+.favorite-actions .favorite-send {
+  margin-right: auto;
+  color: var(--blue);
+  font-weight: 600;
+}
 .favorite-actions svg {
   width: 13px;
   height: 13px;
