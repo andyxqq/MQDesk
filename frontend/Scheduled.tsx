@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 import { Pencil, Play, Plus, Trash2 } from "lucide-react";
+import { previewTopic, resolveTopic, type Variables } from "./topicVariables";
 import { Modal, dismissModal } from "./Modal";
 import {
   deleteLocalScheduledTask,
@@ -38,6 +39,7 @@ function intervalLabel(ms: number) {
 export function ScheduledDialog({
   profileId,
   profileName,
+  variables,
   real,
   online,
   draft,
@@ -51,6 +53,7 @@ export function ScheduledDialog({
 }: {
   profileId: string;
   profileName: string;
+  variables: Variables;
   real: boolean;
   online: boolean;
   draft: Draft;
@@ -67,6 +70,7 @@ export function ScheduledDialog({
   const [editingId, setEditingId] = useState("");
   const [name, setName] = useState("");
   const [topic, setTopic] = useState(draft.topic);
+  const preview = previewTopic(topic.trim(), variables);
   const [payload, setPayload] = useState(draft.payload);
   const [format, setFormat] = useState<"JSON" | "Text">(draft.format);
   const [qos, setQos] = useState(draft.qos);
@@ -116,8 +120,7 @@ export function ScheduledDialog({
     event.preventDefault();
     if (busy) return;
     const trimmedTopic = topic.trim();
-    if (!trimmedTopic || /[+#\0]/.test(trimmedTopic))
-      return tell("发布主题不能为空或包含通配符");
+    if (preview.error) return tell(preview.error);
     if (format === "JSON") {
       try {
         JSON.parse(payload);
@@ -171,6 +174,7 @@ export function ScheduledDialog({
     if (busy) return;
     setBusy(`toggle:${task.id}`);
     try {
+      if (!task.enabled) resolveTopic(task.topic, variables);
       if (real) {
         await saveScheduledTask({
           ...task,
@@ -253,6 +257,9 @@ export function ScheduledDialog({
               placeholder="device/01/up"
               onChange={(event) => setTopic(event.target.value)}
             />
+            {topic.includes("${") && (
+              <small>{preview.error ?? `实际主题 ${preview.topic}`}</small>
+            )}
           </label>
           <label className="scheduled-payload">
             Payload

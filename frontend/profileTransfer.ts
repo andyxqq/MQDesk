@@ -1,3 +1,9 @@
+import {
+  resolvedSubscriptions,
+  validateVariables,
+  type Variables,
+} from "./topicVariables";
+
 export type ProfileSubscription = {
   topic: string;
   alias?: string;
@@ -22,6 +28,7 @@ export type SavedProfile = {
   clean: boolean;
   autoReconnect: boolean;
   interval: string;
+  variables: Variables;
   subscriptions: ProfileSubscription[];
 };
 
@@ -90,7 +97,8 @@ function parseSubscriptions(value: unknown): ProfileSubscription[] {
     return {
       topic,
       qos: integer(subscription.qos ?? 0, "订阅 QoS", 0, 2),
-      alias: optionalText(subscription.mqdeskAlias, "订阅别名").trim() || undefined,
+      alias:
+        optionalText(subscription.mqdeskAlias, "订阅别名").trim() || undefined,
       enabled: !boolean(subscription.disabled, "订阅停用状态", false),
       color:
         typeof color === "string" && /^#[\da-f]{6}$/i.test(color)
@@ -142,6 +150,11 @@ export function parseProfiles(text: string): SavedProfile[] {
         Number.MAX_SAFE_INTEGER,
       );
       const autoReconnect = boolean(value.reconnect, "自动重连状态", false);
+      const raw = value.mqdeskVariables ?? {};
+      if (!object(raw)) invalid("连接变量");
+      const variables = validateVariables(Object.entries(raw));
+      const subscriptions = parseSubscriptions(value.subscriptions);
+      resolvedSubscriptions(subscriptions, variables);
       profiles.push({
         // Import copies so backup IDs cannot overwrite existing profiles.
         id: crypto.randomUUID(),
@@ -170,7 +183,8 @@ export function parseProfiles(text: string): SavedProfile[] {
         interval: String(
           Math.min(2_147_483, Math.max(1, Math.ceil(retryMs / 1000))),
         ),
-        subscriptions: parseSubscriptions(value.subscriptions),
+        variables,
+        subscriptions,
       });
     } catch (error) {
       throw new Error(
@@ -191,6 +205,9 @@ export function serializeProfiles(
     return {
       id: profile.id,
       mqdeskGroup: profile.group || undefined,
+      mqdeskVariables: Object.keys(profile.variables).length
+        ? profile.variables
+        : undefined,
       name: profile.name,
       host: profile.host,
       port: Number(profile.port),

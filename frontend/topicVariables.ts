@@ -1,0 +1,77 @@
+import type { ProfileSubscription } from "./profileTransfer";
+
+export type Variables = Record<string, string>;
+const identifier = /^[A-Za-z_][A-Za-z0-9_]*$/;
+const encoder = new TextEncoder();
+
+export function validateVariables(rows: [string, unknown][]): Variables {
+  const result: Variables = Object.create(null);
+  for (const [name, value] of rows) {
+    if (!identifier.test(name))
+      throw new Error(`变量名无效：${name || "未填写"}`);
+    if (Object.hasOwn(result, name)) throw new Error(`变量名重复：${name}`);
+    if (
+      typeof value !== "string" ||
+      !value.trim() ||
+      value.includes("\0") ||
+      value.includes("${")
+    )
+      throw new Error(`请为 ${name} 填写非空值，不支持嵌套变量`);
+    result[name] = value;
+  }
+  return result;
+}
+
+export function resolveTopic(
+  template: string,
+  variables: Variables,
+  subscription = false,
+) {
+  const topic = template.replace(/\$\{([^}]*)\}/g, (_, name: string) => {
+    if (!identifier.test(name)) throw new Error(`变量名无效：${name}`);
+    if (!Object.hasOwn(variables, name)) throw new Error(`缺少变量：${name}`);
+    return variables[name];
+  });
+  if (topic.includes("${")) throw new Error("变量格式错误，请使用 ${sn}");
+  if (
+    !topic.trim() ||
+    topic.includes("\0") ||
+    encoder.encode(topic).length > 65535
+  )
+    throw new Error("主题不能为空、包含空字符或超过 65535 字节");
+  if (!subscription && /[+#]/.test(topic))
+    throw new Error("发布主题不能包含通配符");
+  if (
+    subscription &&
+    topic
+      .split("/")
+      .some(
+        (part, i, parts) =>
+          (part.includes("+") && part !== "+") ||
+          (part.includes("#") && (part !== "#" || i !== parts.length - 1)),
+      )
+  )
+    throw new Error(`订阅通配符位置无效：${topic}`);
+  return topic;
+}
+
+export function resolvedSubscriptions(
+  subs: ProfileSubscription[],
+  variables: Variables,
+) {
+  const seen = new Set<string>();
+  return subs.map((sub) => {
+    const topic = resolveTopic(sub.topic, variables, true);
+    if (seen.has(topic)) throw new Error(`订阅主题冲突：${topic}`);
+    seen.add(topic);
+    return { ...sub, topic };
+  });
+}
+
+export function previewTopic(template: string, variables: Variables) {
+  try {
+    return { topic: resolveTopic(template, variables) };
+  } catch (error) {
+    return { error: (error as Error).message };
+  }
+}

@@ -15,6 +15,9 @@ func (s *Store) ImportProfiles(profiles []Profile) error {
 		if profile.ID == "" {
 			return fmt.Errorf("导入的连接缺少 ID")
 		}
+		if err := validateVariables(profile.Variables); err != nil {
+			return fmt.Errorf("无法导入连接 %q: %w", profile.Name, err)
+		}
 		settings, err := json.Marshal(profile.Settings)
 		if err != nil {
 			return err

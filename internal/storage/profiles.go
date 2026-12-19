@@ -5,25 +5,27 @@ import (
 	"encoding/json"
 	"fmt"
 	"path/filepath"
+	"sync"
 
 	_ "modernc.org/sqlite"
 )
 
 type Settings struct {
-	ID            string `json:"id"`
-	Group         string `json:"group"`
-	Name          string `json:"name"`
-	Host          string `json:"host"`
-	Port          string `json:"port"`
-	Protocol      string `json:"protocol"`
-	Version       string `json:"version"`
-	Client        string `json:"client"`
-	Username      string `json:"username"`
-	Timeout       string `json:"timeout"`
-	KeepAlive     string `json:"keepAlive"`
-	Clean         bool   `json:"clean"`
-	AutoReconnect bool   `json:"autoReconnect"`
-	Interval      string `json:"interval"`
+	ID            string            `json:"id"`
+	Group         string            `json:"group"`
+	Name          string            `json:"name"`
+	Host          string            `json:"host"`
+	Port          string            `json:"port"`
+	Protocol      string            `json:"protocol"`
+	Version       string            `json:"version"`
+	Client        string            `json:"client"`
+	Username      string            `json:"username"`
+	Timeout       string            `json:"timeout"`
+	KeepAlive     string            `json:"keepAlive"`
+	Clean         bool              `json:"clean"`
+	AutoReconnect bool              `json:"autoReconnect"`
+	Interval      string            `json:"interval"`
+	Variables     map[string]string `json:"variables"`
 }
 
 type Subscription struct {
@@ -40,7 +42,10 @@ type Profile struct {
 	Subscriptions []Subscription `json:"subscriptions"`
 }
 
-type Store struct{ db *sql.DB }
+type Store struct {
+	db          *sql.DB
+	variablesMu sync.RWMutex
+}
 
 func Open(dir string) (*Store, error) {
 	// Forward slashes and an absolute path keep Windows file paths portable in the driver.
@@ -120,7 +125,7 @@ func Open(dir string) (*Store, error) {
 		db.Close()
 		return nil, err
 	}
-	return &Store{db}, nil
+	return &Store{db: db}, nil
 }
 
 func ensureHistoryLimitColumn(db *sql.DB) error {
@@ -172,6 +177,9 @@ func (s *Store) Profiles() ([]Profile, error) {
 		if err := json.Unmarshal(settings, &profile.Settings); err != nil {
 			return nil, err
 		}
+		if profile.Variables == nil {
+			profile.Variables = map[string]string{}
+		}
 		if err := json.Unmarshal(subscriptions, &profile.Subscriptions); err != nil {
 			return nil, err
 		}
@@ -200,6 +208,9 @@ func (s *Store) MoveProfiles(groups map[string]string) error {
 }
 
 func (s *Store) SaveProfile(settings Settings, password string) error {
+	if err := validateVariables(settings.Variables); err != nil {
+		return err
+	}
 	data, err := json.Marshal(settings)
 	if err != nil {
 		return err
@@ -208,12 +219,18 @@ func (s *Store) SaveProfile(settings Settings, password string) error {
 	if err != nil {
 		return fmt.Errorf("无法保存连接密码: %w", err)
 	}
+	s.variablesMu.Lock()
+	defer s.variablesMu.Unlock()
 	_, err = s.db.Exec(`INSERT INTO profiles (id, settings, password) VALUES (?, ?, ?)
-		ON CONFLICT (id) DO UPDATE SET settings = excluded.settings, password = excluded.password`, settings.ID, string(data), protected)
+		ON CONFLICT (id) DO UPDATE SET settings = CASE WHEN ? THEN
+		json_set(excluded.settings, '$.variables', json_extract(profiles.settings, '$.variables'))
+		ELSE excluded.settings END, password = excluded.password`, settings.ID, string(data), protected, settings.Variables == nil)
 	return err
 }
 
 func (s *Store) DeleteProfile(id string) error {
+	s.variablesMu.Lock()
+	defer s.variablesMu.Unlock()
 	tx, err := s.db.Begin()
 	if err != nil {
 		return err

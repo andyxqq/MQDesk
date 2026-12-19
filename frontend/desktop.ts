@@ -229,10 +229,9 @@ export function pruneBrowserHistory(limit: number) {
 }
 
 export function loadPublishHistory(profileId: string) {
-  return desktop!.call(
-    "Desktop.PublishHistory",
-    profileId,
-  ) as Promise<HistoryEntry[]>;
+  return desktop!.call("Desktop.PublishHistory", profileId) as Promise<
+    HistoryEntry[]
+  >;
 }
 
 export type ScheduledPublish = {
@@ -365,10 +364,9 @@ export function deleteBrowserProfileData(profileId: string) {
 }
 
 export function loadScheduledTasks(profileId: string) {
-  return desktop!.call(
-    "Desktop.ScheduledTasks",
-    profileId,
-  ) as Promise<ScheduledTask[]>;
+  return desktop!.call("Desktop.ScheduledTasks", profileId) as Promise<
+    ScheduledTask[]
+  >;
 }
 
 export function saveScheduledTask(task: ScheduledPublish) {
@@ -389,6 +387,13 @@ export function deleteProfile(id: string) {
 
 export function importProfiles(profiles: object[]) {
   return desktop!.call("Desktop.ImportProfiles", profiles);
+}
+
+export function persistVariables(
+  id: string,
+  variables: Record<string, string>,
+) {
+  return desktop!.call("Desktop.SaveVariables", id, variables);
 }
 
 export function persistSubscriptions(id: string, subscriptions: object[]) {

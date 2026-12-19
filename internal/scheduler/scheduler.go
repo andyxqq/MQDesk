@@ -202,7 +202,13 @@ func (s *Scheduler) run(task storage.ScheduledPublish, r *running) {
 }
 
 func (s *Scheduler) publish(task storage.ScheduledPublish, r *running) (mqtt.Message, error) {
-	result, err := s.publisher.PublishByProfile(task.ProfileID, task.Topic, task.QoS, task.Retain, task.Payload)
+	var result mqtt.Message
+	err := s.store.WithScheduledTopic(task.ProfileID, task.Topic, func(topic string) error {
+		task.Topic = topic
+		var err error
+		result, err = s.publisher.PublishByProfile(task.ProfileID, topic, task.QoS, task.Retain, task.Payload)
+		return err
+	})
 	if err != nil {
 		if !errors.Is(err, mqtt.ErrOffline) {
 			s.setResult(task.ID, r, time.Now().UnixMilli(), err.Error())

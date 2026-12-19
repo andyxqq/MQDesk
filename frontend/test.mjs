@@ -12,6 +12,28 @@ try {
   const btn = (name) => page.getByRole("button", { name, exact: true });
   await page.locator("article").first().waitFor();
   await page.waitForTimeout(250);
+  const template = 'device/${sn}/up';
+  await page.getByLabel('发布主题').fill(template);
+  await page.getByText('缺少变量：sn').waitFor();
+  await btn('连接变量').click();
+  await page.getByLabel('变量名').fill('sn');
+  await page.getByLabel('变量值').fill('A');
+  await btn('保存并应用').click();
+  await btn('添加订阅').click();
+  await page.getByPlaceholder('factory/+/telemetry').fill(`${template}\ndevice/B/up`);
+  await btn('保存').click();
+  await btn('连接变量').click();
+  await page.getByLabel('变量值').fill('B');
+  assert(await btn('保存并应用').isDisabled());
+  await page.getByText('订阅主题冲突：device/B/up').waitFor();
+  await page.getByLabel('变量值').fill('C');
+  await btn('保存并应用').click();
+  await page.getByText('实际主题 device/C/up').waitFor();
+  await page.locator('.publish .primary').click();
+  await page.locator('article', {hasText: 'device/C/up'}).nth(1).waitFor();
+  assert.equal(await page.getByLabel('发布主题').inputValue(), template);
+  await page.evaluate(() => localStorage.clear());
+  await page.reload();
   await page.locator('aside button[title="设置"]').click();
   const settings = page.locator('.workspace-page');
   for (const [width, height] of [[1320, 870], [390, 400]]) {

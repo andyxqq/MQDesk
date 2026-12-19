@@ -120,6 +120,10 @@ func (Desktop) Quit() {
 	mygo.App.Quit()
 }
 
+func (d Desktop) SaveVariables(id string, variables map[string]string) error {
+	return d.store.SaveVariables(id, variables)
+}
+
 func (d Desktop) SaveSubscriptions(id string, subscriptions []storage.Subscription) error {
 	return d.store.SaveSubscriptions(id, subscriptions)
 }

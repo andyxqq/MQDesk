@@ -749,6 +749,49 @@ em {
 .publish header {
   gap: 18px;
 }
+.variables-button, .variable-form .link {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  color: var(--blue);
+  white-space: nowrap;
+  padding: 5px;
+}
+.variable-form fieldset {
+  margin: 10px -5px 0;
+  padding: 5px;
+  min-width: 0;
+  border: 0;
+  max-height: 42vh;
+  overflow: auto;
+}
+.variable-head,
+.variable-row {
+  display: grid;
+  grid-template-columns: minmax(0, 2fr) minmax(0, 3fr) 30px;
+  align-items: center;
+  gap: 8px;
+}
+.variable-head {
+  font-size: 13px;
+  margin-bottom: 6px;
+}
+.variable-row {
+  margin-bottom: 10px;
+}
+.topic-preview {
+  flex: none;
+  font-size: 12px;
+  padding: 0 16px 5px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  color: var(--blue);
+}
+.variable-error, .variable-form .variable-error { color: #de4949; overflow-wrap: anywhere; }
+@media (max-width: 900px) {
+  .variables-button span { display: none; }
+}
 .publish label,
 .publish footer {
   font-size: 13px;

@@ -90,6 +90,7 @@ import {
   isMac,
   loadPreferences,
   loadProfiles,
+  persistVariables,
   persistSubscriptions,
   publishMQTT,
   savePreferences,
@@ -110,6 +111,14 @@ import {
 import "./style.css";
 import "./dark.css";
 import "./motion.css";
+import {
+  previewTopic,
+  resolveTopic,
+  resolvedSubscriptions,
+  validateVariables,
+  type Variables,
+} from "./topicVariables";
+import { VariableForm } from "./VariableForm";
 import { ScheduledDialog } from "./Scheduled";
 import { Settings } from "./Settings";
 import { version } from "./package.json";
@@ -196,6 +205,7 @@ function connection(
     protocol: "mqtt",
     version: "3.1.1",
     client: "mqdesk_" + Math.random().toString(36).slice(2, 8),
+    variables: {} as Variables,
     subscriptions: logs.length ? subs : [],
     target: topics[3],
     body: '{\n  "cmd": "read",\n  "target": "sensor_01"\n}',
@@ -219,6 +229,7 @@ function statusClass(profile: Connection) {
 }
 
 function profileSettings({
+  variables,
   id,
   group,
   name,
@@ -235,6 +246,7 @@ function profileSettings({
   interval,
 }: Connection) {
   return {
+    variables,
     id,
     group,
     name,
@@ -259,6 +271,17 @@ const demoGroupKey = "mqdesk.demoGroup";
 const browserDrafts = new Map(
   loadBrowserDrafts().map((draft) => [draft.profileId, draft]),
 );
+function demoVariables(id: string): Variables {
+  try {
+    return validateVariables(
+      Object.entries(
+        JSON.parse(localStorage.getItem(`mqdesk.variables.${id}`) ?? "{}"),
+      ),
+    );
+  } catch {
+    return {};
+  }
+}
 const initial = [
   connection(
     "工厂网关",
@@ -285,6 +308,7 @@ const initial = [
   const draft = browserDrafts.get(id);
   return {
     ...profile,
+    variables: demoVariables(id),
     group: localStorage.getItem(demoGroupKey) ?? "调试环境",
     id,
     ...(draft
@@ -434,7 +458,10 @@ function App() {
     const bottom = bar.nextElementSibling!.getBoundingClientRect().height;
     const total = top + bottom;
     if (total <= 2 * minSectionHeight) return;
-    const height = Math.max(minSectionHeight, Math.min(total - minSectionHeight, bottom - delta));
+    const height = Math.max(
+      minSectionHeight,
+      Math.min(total - minSectionHeight, bottom - delta),
+    );
     const ratio = height / total;
     setSidebarRatio(ratio);
     localStorage.setItem(sidebarRatioKey, String(ratio));
@@ -582,6 +609,13 @@ function App() {
       online: false,
       connectionFailed: false,
     });
+    let topics: Sub[];
+    try {
+      topics = resolvedSubscriptions(profile.subscriptions, profile.variables);
+    } catch (error) {
+      record(profile, "错误", String(error));
+      return tell(String(error));
+    }
     let retries = 0;
     const close = connectMQTT(
       profile.id,
@@ -598,7 +632,7 @@ function App() {
         autoReconnect: profile.autoReconnect,
         retrySeconds: Number(profile.interval),
       },
-      filters(profile.subscriptions),
+      filters(topics),
       ({
         state,
         detail,
@@ -656,41 +690,57 @@ function App() {
     session?.close();
     patchProfile(profile.id, { mqttState: "offline", online: false });
   }
-  async function saveSubscriptions(subscriptions: Sub[]) {
+  async function saveSubscriptions(
+    subscriptions: Sub[],
+    variables?: Variables,
+  ) {
+    let next: Sub[];
+    try {
+      next = resolvedSubscriptions(subscriptions, variables ?? c.variables);
+    } catch (error) {
+      return tell((error as Error).message);
+    }
     const session = sessions.current.get(c.id);
     if (subscriptionWrites.current.has(c.id))
       return tell("正在更新订阅，请稍候");
-    if (c.real) {
-      subscriptionWrites.current.add(c.id);
-      let applied = false;
-      try {
-        if (session) {
-          await setMQTTSubscriptions(session.id, filters(subscriptions));
-          applied = true;
-        }
-        await persistSubscriptions(c.id, subscriptions);
-      } catch (error) {
-        if (applied && session && sessions.current.get(c.id) === session) {
-          try {
-            await setMQTTSubscriptions(session.id, filters(c.subscriptions));
-          } catch {
-            stop(c, "恢复订阅失败，已断开连接");
-          }
-        }
-        record(c, "错误", `保存订阅失败：${String(error)}`);
-        return tell(`保存订阅失败：${String(error)}`);
-      } finally {
-        subscriptionWrites.current.delete(c.id);
+    const action = variables ? "保存变量" : "保存订阅";
+    subscriptionWrites.current.add(c.id);
+    let applied = false;
+    try {
+      if (session) {
+        await setMQTTSubscriptions(session.id, filters(next));
+        applied = true;
       }
+      if (c.real) {
+        if (variables) await persistVariables(c.id, variables);
+        else await persistSubscriptions(c.id, subscriptions);
+      } else if (variables) {
+        localStorage.setItem(
+          `mqdesk.variables.${c.id}`,
+          JSON.stringify(variables),
+        );
+      }
+    } catch (error) {
+      if (applied && session && sessions.current.get(c.id) === session) {
+        try {
+          await setMQTTSubscriptions(session.id, filters(actualSubs));
+        } catch {
+          stop(c, "恢复订阅失败，已断开连接");
+        }
+      }
+      const reason = `${action}失败：${String(error)}`;
+      record(c, "错误", reason);
+      return tell(reason);
+    } finally {
+      subscriptionWrites.current.delete(c.id);
     }
     record(
       c,
       "信息",
-      ...subscriptionChanges(c.subscriptions, subscriptions, c.online).slice(
-        -1000,
-      ),
+      ...subscriptionChanges(actualSubs, next, c.online).slice(-1000),
     );
-    if (subscriptions.length < c.subscriptions.length)
+    if (variables) patch({ variables });
+    else if (subscriptions.length < c.subscriptions.length)
       startTransition(() => patch({ subscriptions }));
     else patch({ subscriptions });
     if (!subscriptions.some((item) => item.enabled && item.topic === filter))
@@ -892,7 +942,8 @@ function App() {
     tell(`已填充收藏「${favorite.name}」`);
   }
   const close = () => {
-    if (!profileWrite.current) dialog("");
+    if (!profileWrite.current && !subscriptionWrites.current.has(c.id))
+      dialog("");
   };
   const switchTo = (id: string) => {
     void flushDraft();
@@ -999,6 +1050,20 @@ function App() {
       setSavingProfile(false);
     }
   }
+  const actualSubs = useMemo(() => {
+    try {
+      return resolvedSubscriptions(c.subscriptions, c.variables);
+    } catch {
+      // Older profiles may contain literal templates with no variables yet.
+      return [];
+    }
+  }, [c.subscriptions, c.variables]);
+  const actualFilter =
+    actualSubs[c.subscriptions.findIndex((s) => s.topic === filter)]?.topic;
+  const target = useMemo(
+    () => previewTopic(c.target, c.variables),
+    [c.target, c.variables],
+  );
   const sub = c.subscriptions[editing];
   const menuIndex = c.subscriptions.findIndex(
     (item) => item.topic === subscriptionMenu?.topic,
@@ -1048,14 +1113,15 @@ function App() {
     const term = query.toLowerCase();
     return c.logs.filter(
       (m) =>
-        (!filter || matches(filter, m.topic)) &&
+        (!filter || (actualFilter && matches(actualFilter, m.topic))) &&
         (direction === "全部" || m.sent === (direction === "发送")) &&
         (m.topic + " " + m.text).toLowerCase().includes(term),
     );
-  }, [c.logs, filter, direction, query]);
+  }, [c.logs, filter, actualFilter, direction, query]);
   const simulationTopic = (
-    c.subscriptions.find((s) => s.enabled && (!filter || s.topic === filter)) ??
-    c.subscriptions.find((s) => s.enabled)
+    actualSubs.find(
+      (s) => s.enabled && (!filter || s.topic === actualFilter),
+    ) ?? actualSubs.find((s) => s.enabled)
   )?.topic.replace(/[+#]/g, "01");
   function appendTo(id: string, items: Message[]) {
     setConnections((prev) =>
@@ -1085,9 +1151,10 @@ function App() {
       sent: true,
       stamp: time(),
     };
-    const echo = profile.subscriptions.find(
-      (s) => s.enabled && matches(s.topic, input.topic),
-    );
+    const echo = resolvedSubscriptions(
+      profile.subscriptions,
+      profile.variables,
+    ).find((s) => s.enabled && matches(s.topic, input.topic));
     appendTo(
       profile.id,
       echo
@@ -1123,7 +1190,7 @@ function App() {
     if (!profile || profile.real || !profile.online)
       throw new Error("MQTT 连接已断开");
     simulatePublish(profile, {
-      topic: task.topic,
+      topic: resolveTopic(task.topic, profile.variables),
       payload: task.payload,
       format: task.format,
       qos: task.qos,
@@ -1172,6 +1239,7 @@ function App() {
             const base = {
               ...connection("", ""),
               ...profile,
+              variables: profile.variables ?? {},
               real: true,
             };
             const draft = draftMap.get(profile.id);
@@ -1318,7 +1386,7 @@ function App() {
         const at = Date.now();
         try {
           simulatePublish(current, {
-            topic: task.topic,
+            topic: resolveTopic(task.topic, current.variables),
             payload: task.payload,
             format: task.format,
             qos: task.qos,
@@ -1333,7 +1401,11 @@ function App() {
             },
           }));
         } catch (error) {
-          record(current, "错误", `定时发布失败 ${task.topic}：${String(error)}`);
+          record(
+            current,
+            "错误",
+            `定时发布失败 ${task.topic}：${String(error)}`,
+          );
           setSimStatus((prev) => ({
             ...prev,
             [task.id]: {
@@ -1376,8 +1448,7 @@ function App() {
       tell(reason);
     }
     if (!c.online) return failed("请先连接");
-    if (!c.target.trim() || /[+#\0]/.test(c.target))
-      return failed("发布主题不能为空或包含通配符");
+    if (!target.topic) return failed(target.error ?? "发布主题无效");
     if (c.format === "JSON") {
       try {
         JSON.parse(c.body);
@@ -1395,7 +1466,7 @@ function App() {
           session.id,
           c.id,
           c.format === "JSON" ? "JSON" : "Text",
-          c.target,
+          target.topic,
           c.qos,
           c.retain,
           c.body,
@@ -1410,7 +1481,7 @@ function App() {
       }
     } else {
       const echo = simulatePublish(c, {
-        topic: c.target,
+        topic: target.topic,
         payload: c.body,
         format: c.format === "JSON" ? "JSON" : "Text",
         qos: c.qos,
@@ -1459,7 +1530,13 @@ function App() {
               </Icon>
             </header>
           )}
-          <section style={connections.length && sidebarRatio ? sidebarSection(1 - sidebarRatio) : undefined}>
+          <section
+            style={
+              connections.length && sidebarRatio
+                ? sidebarSection(1 - sidebarRatio)
+                : undefined
+            }
+          >
             <header>
               连接 <small>{connections.length}</small>
               <div className="grow" />
@@ -1615,26 +1692,37 @@ function App() {
                 onPointerDown={(event) => {
                   if (event.button !== 0 || !event.isPrimary) return;
                   const bar = event.currentTarget;
-                  dragOffset.current = event.clientY - bar.getBoundingClientRect().top;
+                  dragOffset.current =
+                    event.clientY - bar.getBoundingClientRect().top;
                   bar.setPointerCapture(event.pointerId);
                 }}
                 onPointerMove={(event) => {
                   const bar = event.currentTarget;
                   if (!bar.hasPointerCapture(event.pointerId)) return;
-                  const delta = event.clientY - bar.getBoundingClientRect().top - dragOffset.current;
+                  const delta =
+                    event.clientY -
+                    bar.getBoundingClientRect().top -
+                    dragOffset.current;
                   if (Math.abs(delta) >= 1) resizeSidebar(bar, delta);
                 }}
                 onKeyDown={(event) => {
-                  if (event.key !== "ArrowUp" && event.key !== "ArrowDown") return;
+                  if (event.key !== "ArrowUp" && event.key !== "ArrowDown")
+                    return;
                   event.preventDefault();
-                  resizeSidebar(event.currentTarget, event.key === "ArrowUp" ? -16 : 16);
+                  resizeSidebar(
+                    event.currentTarget,
+                    event.key === "ArrowUp" ? -16 : 16,
+                  );
                 }}
                 onDoubleClick={() => {
                   setSidebarRatio(null);
                   localStorage.removeItem(sidebarRatioKey);
                 }}
               />
-              <section className="subs" style={sidebarRatio ? sidebarSection(sidebarRatio) : undefined}>
+              <section
+                className="subs"
+                style={sidebarRatio ? sidebarSection(sidebarRatio) : undefined}
+              >
                 <header>
                   订阅 <small>{c.subscriptions.length}</small>
                   <div className="grow" />
@@ -1648,7 +1736,7 @@ function App() {
                     <Plus />
                   </Icon>
                 </header>
-                {c.subscriptions.map((s) => (
+                {c.subscriptions.map((s, index) => (
                   <ViewTransition
                     key={s.topic}
                     enter="side-row"
@@ -1674,7 +1762,11 @@ function App() {
                     >
                       <button
                         className="grow"
-                        title={s.topic}
+                        title={
+                          s.topic.includes("${")
+                            ? `${s.topic} → ${actualSubs[index]?.topic ?? "请配置变量"}`
+                            : s.topic
+                        }
                         onClick={() => {
                           setShowEvents(false);
                           filterBy(filter === s.topic ? "" : s.topic);
@@ -1959,6 +2051,16 @@ function App() {
                   <ArrowUpRight />
                   发送 <strong>{c.logs.length - incoming}</strong>
                 </div>
+                <button
+                  className="variables-button"
+                  title="连接变量"
+                  aria-label="连接变量"
+                  onClick={() => dialog("连接变量")}
+                >
+                  <Braces />
+                  <span>变量</span>
+                  {Object.keys(c.variables).length || null}
+                </button>
                 <Icon title="连接设置" onClick={() => dialog("连接设置")}>
                   <SlidersHorizontal />
                 </Icon>
@@ -2060,7 +2162,7 @@ function App() {
                   </header>
                   {filter && (
                     <button className="chip" onClick={() => filterBy("")}>
-                      {filter}
+                      {actualFilter ?? filter}
                       <X />
                     </button>
                   )}
@@ -2080,8 +2182,8 @@ function App() {
                     expanded={expanded}
                     toggleMessage={toggleMessage}
                     colorFor={(topic) =>
-                      c.subscriptions.find((s) => matches(s.topic, topic))
-                        ?.color || "#8c98ac"
+                      actualSubs.find((s) => matches(s.topic, topic))?.color ||
+                      "#8c98ac"
                     }
                     favorite={favoriteFromMessage}
                     tell={tell}
@@ -2167,6 +2269,14 @@ function App() {
                     />
                   </label>
                 </header>
+                {c.target.includes("${") && (
+                  <div
+                    className={`topic-preview ${target.error ? "variable-error" : ""}`}
+                    title={target.error ?? target.topic}
+                  >
+                    {target.error ?? `实际主题 ${target.topic}`}
+                  </div>
+                )}
                 <Editor
                   key={c.id}
                   value={c.body}
@@ -2264,7 +2374,14 @@ function App() {
         </main>
         {modal && (
           <Modal key={modal} title={modal} close={close}>
-            {modal === "删除分组" ? (
+            {modal === "连接变量" ? (
+              <VariableForm
+                variables={c.variables}
+                subscriptions={c.subscriptions}
+                scheduled={currentScheduled}
+                save={(values) => saveSubscriptions(c.subscriptions, values)}
+              />
+            ) : modal === "删除分组" ? (
               <>
                 <p>
                   删除「{groupTarget}」及其所有子分组？所有连接将移到上一级。
@@ -2635,6 +2752,7 @@ function App() {
         {scheduledOpen && (
           <ScheduledDialog
             profileId={c.id}
+            variables={c.variables}
             profileName={c.name}
             real={c.real}
             online={c.online}
