@@ -3,6 +3,55 @@ import { chromium } from "playwright-core";
 import assert from "node:assert/strict";
 const browser = await chromium.launch({ channel: process.platform === 'darwin' ? 'chrome' : 'msedge' });
 try {
+  await testBackup();
+  async function testBackup() {
+    const view = await browser.newPage();
+    view.setDefaultTimeout(5000);
+    const settings = async () => {
+      await view.goto(new URL('./dist/index.html', import.meta.url).href);
+      await view.locator('aside button[title="设置"]').click();
+    };
+    const load = buffer => view.locator('.settings-panel input[type=file]').setInputFiles({name:'backup.json', mimeType:'application/json', buffer});
+    const save = async () => {
+      const download = view.waitForEvent('download');
+      await view.getByText('导出连接', {exact:true}).click();
+      return readFile(await (await download).path());
+    };
+    await settings();
+    await load(Buffer.from(JSON.stringify({name:'backup-demo', host:'localhost', port:1883, clientId:'backup-client', password:'fixture-login'})));
+    await view.locator('.settings-feedback').filter({hasText:'已导入 1'}).waitFor();
+    assert.doesNotMatch((await save()).toString(), /fixture-login|"password"/);
+    await view.getByLabel('加密导出（包含连接密码）').check();
+    const password = view.getByLabel('备份密码', {exact:true});
+    await password.fill('backup-passphrase');
+    await view.getByLabel('确认备份密码').fill('backup-passphrase');
+    const file = await save();
+    assert.doesNotMatch(file.toString(), /fixture-login|backup-demo/);
+    await view.reload();
+    await view.locator('aside button[title="设置"]').click();
+    await load(file);
+    await password.fill('wrong-password');
+    const restore = view.getByText('解密并导入', {exact:true});
+    await restore.click();
+    await view.locator('.settings-feedback').filter({hasText:'密码错误'}).waitFor();
+    assert.equal(await view.locator('.nav').filter({hasText:'backup-demo'}).count(), 0);
+    await password.fill('backup-passphrase');
+    await restore.click();
+    await view.locator('.nav').filter({hasText:'backup-demo'}).waitFor();
+    await view.getByLabel('加密导出（包含连接密码）').check();
+    await password.fill('second-passphrase');
+    await view.getByLabel('确认备份密码').fill('second-passphrase');
+    const restored = await save();
+    const { registerHooks } = await import('node:module');
+    const hooks = registerHooks({resolve(specifier, context, next) {
+      return next(specifier.startsWith('./') && !specifier.endsWith('.ts') ? `${specifier}.ts` : specifier, context);
+    }});
+    const { encryptedBackup } = await import('./profileTransfer.ts');
+    hooks.deregister();
+    const backup = await encryptedBackup(restored.toString())('second-passphrase');
+    assert.equal(backup.profiles[0].password, 'fixture-login');
+    await view.close();
+  }
   await testSorting();
   async function testSorting() {
     const sorting = await browser.newPage();

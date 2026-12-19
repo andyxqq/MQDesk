@@ -13,8 +13,40 @@ registerHooks({
     );
   },
 });
-const { parseProfileBackup, parseProfiles, serializeProfiles } =
-  await import("./profileTransfer.ts");
+const {
+  parseProfileBackup,
+  parseProfiles,
+  serializeProfiles,
+  encryptProfiles,
+  encryptedBackup,
+} = await import("./profileTransfer.ts");
+
+test("encrypted backup restores passwords and rejects invalid input", async () => {
+  const profiles = parseProfiles(
+    JSON.stringify({
+      name: "private-broker",
+      host: "localhost",
+      port: 1883,
+      clientId: "fixture",
+      password: "连接密码 🔐",
+    }),
+  );
+  const pass = "独立备份密码 测试用例";
+  const text = await encryptProfiles(profiles, ["A/B"], pass);
+  assert.doesNotMatch(text, /private-broker|连接密码|localhost|独立备份密码/);
+  assert.notEqual(await encryptProfiles(profiles, ["A/B"], pass), text);
+  const decrypt = encryptedBackup(text);
+  await assert.rejects(decrypt("wrong-password"), /密码错误/);
+  const result = await decrypt(pass);
+  assert.equal(result.profiles[0].password, profiles[0].password);
+  assert.deepEqual(result.groups, ["A", "A/B"]);
+  const changed = JSON.parse(text);
+  changed.data = (changed.data[0] === "A" ? "B" : "A") + changed.data.slice(1);
+  await assert.rejects(encryptedBackup(JSON.stringify(changed))(pass), /损坏/);
+  assert.throws(() => encryptedBackup('{"mqdeskEncrypted":2}'), /版本/);
+  assert.equal(encryptedBackup(serializeProfiles(profiles)), null);
+  await assert.rejects(encryptProfiles(profiles, [], "short"), /至少/);
+});
 
 test("empty collections survive reversed MQTTX record order", () => {
   const records = JSON.parse(serializeProfiles([], ["A/B", "A", "C/B"]));

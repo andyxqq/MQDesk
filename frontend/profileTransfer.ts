@@ -306,10 +306,95 @@ export function parseProfileBackup(text: string) {
   return { profiles, groups: [...groups] };
 }
 
+// Version 1 fixes PBKDF2-SHA256 parameters and AES-256-GCM with a 128-bit tag.
+async function backupKey(password: string, salt: Uint8Array<ArrayBuffer>) {
+  const material = await crypto.subtle.importKey(
+    "raw",
+    new TextEncoder().encode(password),
+    "PBKDF2",
+    false,
+    ["deriveKey"],
+  );
+  return crypto.subtle.deriveKey(
+    { name: "PBKDF2", salt, iterations: 600_000, hash: "SHA-256" },
+    material,
+    { name: "AES-GCM", length: 256 },
+    false,
+    ["encrypt", "decrypt"],
+  );
+}
+
+function base64(bytes: Uint8Array) {
+  let raw = "";
+  for (let i = 0; i < bytes.length; i += 32768)
+    raw += String.fromCharCode(...bytes.subarray(i, i + 32768));
+  return btoa(raw);
+}
+
+export async function encryptProfiles(
+  profiles: readonly SavedProfile[],
+  groups: readonly string[],
+  password: string,
+) {
+  if (password.trim().length < 8) throw new Error("备份密码至少需要 8 个字符");
+  const salt = crypto.getRandomValues(new Uint8Array(16));
+  const iv = crypto.getRandomValues(new Uint8Array(12));
+  const key = await backupKey(password, salt);
+  const encrypted = await crypto.subtle.encrypt(
+    { name: "AES-GCM", iv },
+    key,
+    new TextEncoder().encode(serializeBackup(profiles, groups, true)),
+  );
+  return JSON.stringify({
+    mqdeskEncrypted: 1,
+    salt: base64(salt),
+    iv: base64(iv),
+    data: base64(new Uint8Array(encrypted)),
+  });
+}
+
+export function encryptedBackup(text: string) {
+  let value;
+  try {
+    value = JSON.parse(text.replace(/^\uFEFF/, ""));
+  } catch {
+    return null;
+  }
+  if (!object(value) || !("mqdeskEncrypted" in value)) return null;
+  if (value.mqdeskEncrypted !== 1) throw new Error("不支持此加密备份版本");
+  function decode(field: unknown) {
+    if (typeof field !== "string") throw new Error("加密备份格式错误");
+    return Uint8Array.from(atob(field), (c) => c.charCodeAt(0));
+  }
+  const salt = decode(value.salt),
+    iv = decode(value.iv),
+    data = decode(value.data);
+  if (salt.length !== 16 || iv.length !== 12 || data.length < 16)
+    throw new Error("加密备份格式错误");
+  return async (password: string) => {
+    const key = await backupKey(password, salt);
+    let plain;
+    try {
+      plain = await crypto.subtle.decrypt({ name: "AES-GCM", iv }, key, data);
+    } catch {
+      throw new Error("备份密码错误或文件已损坏");
+    }
+    return parseProfileBackup(new TextDecoder().decode(plain));
+  };
+}
+
 export function serializeProfiles(
-  profiles: readonly Omit<SavedProfile, "password">[],
+  profiles: readonly SavedProfile[],
   groups: readonly string[] = [],
 ): string {
+  return serializeBackup(profiles, groups, false);
+}
+
+function serializeBackup(
+  profiles: readonly SavedProfile[],
+  groups: readonly string[],
+  includePasswords: boolean,
+) {
   const collections = new Map<
     string,
     {
@@ -354,6 +439,7 @@ export function serializeProfiles(
       mqttVersion: profile.version,
       clientId: profile.client,
       username: profile.username,
+      password: includePasswords ? profile.password : undefined,
       keepalive: Number(profile.keepAlive),
       connectTimeout: Number(profile.timeout) * 1000,
       properties:

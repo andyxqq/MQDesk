@@ -2261,7 +2261,7 @@ function App() {
                   )
                   .map((profile) => ({
                     ...profileSettings(profile),
-                    password: "",
+                    password: profile.password,
                     subscriptions: profile.subscriptions,
                   }))}
                 onImport={addImportedProfiles}

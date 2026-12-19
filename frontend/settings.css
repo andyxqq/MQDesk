@@ -46,6 +46,16 @@
   line-height: 1.5;
 }
 
+.settings-panel input[type="password"] {
+  width: 100%;
+  min-width: 0;
+  padding: 8px 10px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: var(--field, #fff);
+  color: inherit;
+}
+
 .settings-panel input[role="switch"] {
   flex: none;
   margin: 0;
