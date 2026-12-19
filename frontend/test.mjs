@@ -3,6 +3,93 @@ import { chromium } from "playwright-core";
 import assert from "node:assert/strict";
 const browser = await chromium.launch({ channel: process.platform === 'darwin' ? 'chrome' : 'msedge' });
 try {
+  await testSorting();
+  async function testSorting() {
+    const sorting = await browser.newPage();
+    sorting.setDefaultTimeout(3000);
+    await sorting.goto(new URL("./dist/index.html", import.meta.url).href);
+    await sorting.evaluate(() =>
+      localStorage.setItem(
+        "mqdesk.groups",
+        JSON.stringify(["调试环境", "调试环境/子组", "其他"]),
+      ),
+    );
+    await sorting.reload();
+    const expected = new Map();
+    for (const selector of [".nav", ".subscription", ".folder"]) {
+      const rows = sorting.locator(selector);
+      await rows.nth(1).waitFor();
+      const names = await rows.allTextContents();
+      const last = selector === ".folder" ? 2 : 1;
+      await rows
+        .nth(last)
+        .dragTo(rows.first(), { targetPosition: { x: 20, y: 4 } });
+      names.unshift(...names.splice(last, 1));
+      assert.deepEqual(await rows.allTextContents(), names);
+      expected.set(selector, names);
+    }
+    await sorting.reload();
+    await sorting.locator(".subscription").first().waitFor();
+    for (const [selector, names] of expected)
+      assert.deepEqual(
+        await sorting.locator(selector).allTextContents(),
+        names,
+      );
+    const other = sorting.locator(".folder").first();
+    const otherRows = sorting
+      .locator(".folder + .group-connections")
+      .first()
+      .locator(".nav");
+    const nav = sorting.locator(".nav");
+    const [first, second, third] = await nav.allTextContents();
+    await nav.last().dragTo(other);
+    assert.deepEqual(await otherRows.allTextContents(), [third]);
+    await nav
+      .last()
+      .dragTo(otherRows.first(), { targetPosition: { x: 20, y: 4 } });
+    assert.deepEqual(await otherRows.allTextContents(), [second, third]);
+    await other.click();
+    await nav.last().hover();
+    await sorting.mouse.down();
+    await other.hover();
+    await other.hover();
+    await sorting
+      .locator('.folder[aria-expanded="true"]')
+      .filter({ hasText: "其他" })
+      .waitFor();
+    await sorting.mouse.up();
+    assert.deepEqual(await otherRows.allTextContents(), [second, third, first]);
+    await otherRows
+      .nth(1)
+      .dragTo(
+        sorting
+          .locator("header")
+          .filter({ has: sorting.getByTitle("新建", { exact: true }) }),
+      );
+    await sorting.reload();
+    await sorting.locator(".root-connection").waitFor();
+    assert.deepEqual(
+      await sorting.locator(".root-connection").allTextContents(),
+      [third],
+    );
+    assert.deepEqual(await otherRows.allTextContents(), [second, first]);
+    const folder = path => sorting.locator(`.folder span[title="${path}"]`);
+    await folder('调试环境/子组').dragTo(folder('其他'));
+    await folder('其他/子组').waitFor();
+    await folder('其他/子组').click({button: 'right'});
+    await sorting.getByRole('menuitem', {name: '新建连接'}).click();
+    assert.equal(await sorting.locator('.connection-form select').first().inputValue(), '其他/子组');
+    await sorting.getByRole('button', {name: '取消', exact: true}).click();
+    await folder('其他').dragTo(folder('调试环境'));
+    await folder('调试环境/其他/子组').waitFor();
+    await folder('调试环境').dragTo(folder('调试环境/其他/子组'));
+    await sorting.reload();
+    await folder('调试环境/其他/子组').waitFor();
+    assert.deepEqual(await sorting.locator('.folder + .group-connections').nth(1).locator('.nav').allTextContents(), [second, first]);
+    await folder('调试环境/其他').dragTo(sorting.locator('header').filter({has: sorting.getByTitle('新建', {exact:true})}));
+    await folder('其他/子组').waitFor();
+    await sorting.close();
+  }
   const page = await browser.newPage({
     viewport: { width: 1320, height: 870 },
   });

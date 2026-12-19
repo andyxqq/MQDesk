@@ -67,6 +67,36 @@ export function displayPayload(
 export const messageSize = (m: Message) =>
   m.size ?? encoder.encode(m.text).length;
 
+export const liveMessageLimit = 500;
+const liveByteLimit = 16 * 1024 * 1024;
+
+// Messages are immutable. Avoid re-encoding retained text on every batch.
+const cachedBytes = new WeakMap<Message, number>();
+export function appendLiveMessages(
+  previous: Message[],
+  incoming: Message[],
+  byteLimit = liveByteLimit,
+) {
+  const kept: Message[] = [];
+  let remaining = byteLimit;
+  for (const batch of [incoming, previous]) {
+    for (let i = batch.length - 1; i >= 0; i--) {
+      const message = batch[i];
+      let bytes = cachedBytes.get(message);
+      if (bytes === undefined) {
+        bytes = encoder.encode(message.topic).length + messageSize(message);
+        cachedBytes.set(message, bytes);
+      }
+      if (bytes > byteLimit) continue;
+      if (bytes > remaining) return kept.reverse();
+      remaining -= bytes;
+      kept.push(message);
+      if (kept.length === liveMessageLimit) return kept.reverse();
+    }
+  }
+  return kept.reverse();
+}
+
 export function countMessages(
   messages: Message[],
   previous = { rx: 0, tx: 0, rxBytes: 0, txBytes: 0 },

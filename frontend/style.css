@@ -14,6 +14,23 @@
   --mono: Consolas, "SFMono-Regular", monospace;
   background: #f3f4f8;
 }
+button[draggable="true"].folder,
+button[draggable="true"].nav,
+.subscription[draggable="true"] .grow {
+  cursor: grab;
+}
+header[data-insert="inside"],
+button.folder[data-insert="inside"] {
+  background: color-mix(in srgb, var(--blue) 14%, transparent);
+  outline: 2px solid var(--blue);
+  outline-offset: -2px;
+}
+[draggable][data-insert="before"] {
+  box-shadow: inset 0 2px var(--blue);
+}
+[draggable][data-insert="after"] {
+  box-shadow: inset 0 -2px var(--blue);
+}
 button,
 select,
 input[type="checkbox"],

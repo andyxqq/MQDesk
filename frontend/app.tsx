@@ -8,6 +8,7 @@ import {
   useMemo,
   type ReactNode,
 } from "react";
+import { useRowSort } from "./useRowSort";
 import { createRoot } from "react-dom/client";
 import {
   ListFilter,
@@ -54,6 +55,8 @@ import {
 } from "./connectionEvents";
 import { ConnectionLog } from "./ConnectionLog";
 import {
+  appendLiveMessages,
+  liveMessageLimit,
   countMessages,
   displayPayload,
   inputSize,
@@ -199,7 +202,7 @@ function resizePublish(bar: HTMLElement, delta: number) {
   bar.parentElement!.style.setProperty("--publish-height", `${height}px`);
 }
 
-const logLimit = replayRate ? 100_000 : 500;
+const logLimit = replayRate ? 100_000 : liveMessageLimit;
 const seed = Array.from({ length: 24 }, (_, i) => sample(i)).reverse();
 function connection(
   name: string,
@@ -305,6 +308,11 @@ type SavedProfile = ReturnType<typeof profileSettings> &
   Pick<Connection, "password" | "subscriptions">;
 const historyEnd = Date.now();
 const demoGroupKey = "mqdesk.demoGroup";
+const demoKey = (id: string) => `${demoGroupKey}.${id}`;
+const demoGroup = (id: string) =>
+  localStorage.getItem(demoKey(id)) ??
+  localStorage.getItem(demoGroupKey) ??
+  "调试环境";
 const browserDrafts = new Map(
   loadBrowserDrafts().map((draft) => [draft.profileId, draft]),
 );
@@ -345,9 +353,14 @@ const initial = [
   const draft = browserDrafts.get(id);
   return {
     ...profile,
+    subscriptions: inSavedOrder(
+      profile.subscriptions,
+      storedNames(`mqdesk.subscriptionOrder.${id}`),
+      (row) => row.topic,
+    ),
     quickCommands: loadDemoCommands(id),
     variables: demoVariables(id),
-    group: localStorage.getItem(demoGroupKey) ?? "调试环境",
+    group: demoGroup(id),
     id,
     ...(draft
       ? {
@@ -361,9 +374,20 @@ const initial = [
   };
 });
 const groupsKey = "mqdesk.groups";
-function storedGroups(): string[] {
+const connectionOrderKey = "mqdesk.connectionOrder";
+function inSavedOrder<T>(rows: T[], order: string[], key: (row: T) => string) {
+  if (!order.length) return rows;
+  const rank = new Map(order.map((id, index) => [id, index]));
+  return rows
+    .slice()
+    .sort(
+      (a, b) =>
+        (rank.get(key(a)) ?? order.length) - (rank.get(key(b)) ?? order.length),
+    );
+}
+function storedNames(key: string): string[] {
   try {
-    const names = JSON.parse(localStorage.getItem(groupsKey) ?? "[]");
+    const names = JSON.parse(localStorage.getItem(key) ?? "[]");
     return Array.isArray(names)
       ? names.filter((name) => typeof name === "string" && name.trim())
       : [];
@@ -443,7 +467,7 @@ function App() {
     [hidden, toggle] = useState(false),
     [drawer, open] = useState(false),
     [groupTarget, setGroupTarget] = useState(""),
-    [createdGroups, setCreatedGroups] = useState(storedGroups),
+    [createdGroups, setCreatedGroups] = useState(() => storedNames(groupsKey)),
     [folded, setFolded] = useState<string[]>([]),
     [filter, filterBy] = useState(""),
     [query, search] = useState(""),
@@ -549,6 +573,36 @@ function App() {
     Object.fromEntries(
       subs.filter((s) => s.enabled).map((s) => [s.topic, s.qos]),
     );
+  const { sortable, showRoot, rootDrop, connectionRow } = useRowSort(
+    moveConnection,
+    (source, parent) =>
+      changeGroup(source.split("/").at(-1)!, { source, parent }),
+    (group) =>
+      setFolded((prev) =>
+        prev.includes(group) ? prev.filter((path) => path !== group) : prev,
+      ),
+  );
+  const [connectionOrder, setConnectionOrder] = useState(() =>
+    storedNames(connectionOrderKey),
+  );
+  const orderedConnections = inSavedOrder(
+    connections,
+    connectionOrder,
+    (row) => row.id,
+  );
+  function saveOrder(
+    key: string,
+    names: string[],
+    update: (names: string[]) => void,
+  ) {
+    if (profileWrite.current) return tell("正在保存，请稍候");
+    try {
+      localStorage.setItem(key, JSON.stringify(names));
+      update(names);
+    } catch (error) {
+      tell(`保存排序失败：${String(error)}`);
+    }
+  }
   const paths = new Set<string>();
   for (const path of [
     ...connections.map((item) => item.group),
@@ -560,18 +614,75 @@ function App() {
       if (prefix) paths.add(prefix);
     }
   }
-  // Sort by path segments so siblings like A-1 never split A from A/B.
-  const groups = [...paths]
-    .map((path) => path.replaceAll("/", "\0"))
-    .sort()
-    .map((path) => path.replaceAll("\0", "/"));
-  async function changeGroup(name: string) {
+  // Traverse siblings in saved order so moving a folder carries its subtree.
+  const parentOf = (path: string) => path.substring(0, path.lastIndexOf("/"));
+  const children = new Map<string, string[]>();
+  for (const path of new Set([...createdGroups, ...[...paths].sort()])) {
+    const parent = parentOf(path);
+    if (!children.has(parent)) children.set(parent, []);
+    children.get(parent)!.push(path);
+  }
+  const groups: string[] = [];
+  const pending = [...(children.get("") ?? [])].reverse();
+  while (pending.length) {
+    const path = pending.pop()!;
+    groups.push(path);
+    pending.push(...[...(children.get(path) ?? [])].reverse());
+  }
+  async function moveConnection(
+    id: string,
+    group: string,
+    target?: string,
+    after = false,
+  ) {
+    if (profileWrite.current) return tell("正在保存，请稍候");
+    const item = connections.find((row) => row.id === id);
+    if (!item || target === id) return;
+    const order = orderedConnections
+      .map((row) => row.id)
+      .filter((key) => key !== id);
+    const index =
+      target === undefined
+        ? order.length
+        : order.indexOf(target) + Number(after);
+    order.splice(index, 0, id);
+    if (item.group === group)
+      return saveOrder(connectionOrderKey, order, setConnectionOrder);
+
+    profileWrite.current = true;
+    setSavingProfile(true);
+    try {
+      localStorage.setItem(connectionOrderKey, JSON.stringify(order));
+      if (item.real) await moveProfiles({ [id]: group });
+      else localStorage.setItem(demoKey(id), group);
+      setConnectionOrder(order);
+      patchProfile(id, { group });
+      setFolded((prev) => prev.filter((path) => path !== group));
+    } catch (error) {
+      tell(`移动连接失败：${String(error)}`);
+      localStorage.setItem(connectionOrderKey, JSON.stringify(connectionOrder));
+    } finally {
+      profileWrite.current = false;
+      setSavingProfile(false);
+    }
+  }
+  async function changeGroup(
+    name: string,
+    relocation?: { source: string; parent: string },
+  ) {
     if (profileWrite.current) return;
-    const deleting = modal === "删除分组";
-    const creating = modal === "新建分组" || modal === "新建子分组";
-    const parent = creating
-      ? groupTarget
-      : groupTarget.split("/").slice(0, -1).join("/");
+    const source = relocation?.source ?? groupTarget;
+    const deleting = !relocation && modal === "删除分组";
+    const creating =
+      !relocation && (modal === "新建分组" || modal === "新建子分组");
+    const parent = relocation?.parent ?? (creating ? source : parentOf(source));
+    if (
+      relocation &&
+      (parent === parentOf(source) ||
+        parent === source ||
+        parent.startsWith(source + "/"))
+    )
+      return;
     const dest = deleting ? parent : [parent, name].filter(Boolean).join("/");
     if (
       !deleting &&
@@ -579,18 +690,23 @@ function App() {
     )
       return tell("名称不能为空、包含 /、使用根目录或与同级分组重名");
     const affected = (path: string) =>
-      !creating && (path === groupTarget || path.startsWith(groupTarget + "/"));
+      !creating && (path === source || path.startsWith(source + "/"));
     const move = (path: string) =>
       !affected(path)
         ? path
         : deleting
           ? parent
-          : dest + path.slice(groupTarget.length);
+          : dest + path.slice(source.length);
     const next = deleting
       ? groups.filter((path) => !affected(path))
       : creating
         ? [...groups, dest]
-        : groups.map(move);
+        : relocation
+          ? [
+              ...groups.filter((path) => !affected(path)),
+              ...groups.filter(affected).map(move),
+            ]
+          : groups.map(move);
     const changes = Object.fromEntries(
       connections
         .filter((item) => item.real && affected(item.group))
@@ -598,10 +714,13 @@ function App() {
     );
     profileWrite.current = true;
     setSavingProfile(true);
-    const oldDemo = localStorage.getItem(demoGroupKey) ?? "调试环境";
+    const oldDemos = initial
+      .map(({ id }) => ({ id, group: demoGroup(id) }))
+      .filter((row) => affected(row.group));
     try {
       localStorage.setItem(groupsKey, JSON.stringify(next));
-      if (affected(oldDemo)) localStorage.setItem(demoGroupKey, move(oldDemo));
+      for (const row of oldDemos)
+        localStorage.setItem(demoKey(row.id), move(row.group));
       if (Object.keys(changes).length) await moveProfiles(changes);
       setConnections((prev) =>
         prev.map((item) =>
@@ -616,7 +735,8 @@ function App() {
     } catch (error) {
       tell(`保存分组失败：${String(error)}`);
       localStorage.setItem(groupsKey, JSON.stringify(createdGroups));
-      localStorage.setItem(demoGroupKey, oldDemo);
+      for (const row of oldDemos)
+        localStorage.setItem(demoKey(row.id), row.group);
     } finally {
       profileWrite.current = false;
       setSavingProfile(false);
@@ -740,6 +860,24 @@ function App() {
     sessions.current.delete(profile.id);
     session?.close();
     patchProfile(profile.id, { mqttState: "offline", online: false });
+  }
+  async function reorderSubscriptions(subscriptions: Sub[]) {
+    if (subscriptionWrites.current.has(c.id))
+      return tell("正在更新订阅，请稍候");
+    subscriptionWrites.current.add(c.id);
+    try {
+      if (c.real) await persistSubscriptions(c.id, subscriptions);
+      else
+        localStorage.setItem(
+          `mqdesk.subscriptionOrder.${c.id}`,
+          JSON.stringify(subscriptions.map((row) => row.topic)),
+        );
+      patch({ subscriptions });
+    } catch (error) {
+      tell(`保存订阅排序失败：${String(error)}`);
+    } finally {
+      subscriptionWrites.current.delete(c.id);
+    }
   }
   async function saveSubscriptions(
     subscriptions: Sub[],
@@ -1197,7 +1335,9 @@ function App() {
         item.id === id
           ? {
               ...item,
-              logs: item.logs.concat(items).slice(-logLimit),
+              logs: replayRate
+                ? item.logs.concat(items).slice(-logLimit)
+                : appendLiveMessages(item.logs, items),
               totals: countMessages(items, item.totals),
             }
           : item,
@@ -1667,8 +1807,14 @@ function App() {
                 : undefined
             }
           >
-            <header>
-              连接 <small>{connections.length}</small>
+            <header {...rootDrop}>
+              {showRoot ? (
+                "移到根目录"
+              ) : (
+                <>
+                  连接 <small>{connections.length}</small>
+                </>
+              )}
               <div className="grow" />
               <Icon title="设置" onClick={openSettings}>
                 <SettingsIcon />
@@ -1718,6 +1864,14 @@ function App() {
                   {group && (
                     <button
                       className="folder"
+                      {...sortable(
+                        `folder:${parentOf(group)}`,
+                        group,
+                        groups,
+                        (path) => path,
+                        (next) => saveOrder(groupsKey, next, setCreatedGroups),
+                        group,
+                      )}
                       style={{
                         paddingLeft: 7 + 16 * (group.split("/").length - 1),
                       }}
@@ -1751,7 +1905,7 @@ function App() {
                     aria-hidden={folded.includes(group)}
                   >
                     <div>
-                      {connections
+                      {orderedConnections
                         .filter((item) => item.group === group)
                         .map((item) => {
                           const scheduledCount = (
@@ -1760,6 +1914,7 @@ function App() {
                           return (
                             <button
                               key={item.id}
+                              {...connectionRow(item.id, group)}
                               className={
                                 "nav " +
                                 (group ? "" : "root-connection ") +
@@ -1874,6 +2029,13 @@ function App() {
                     update="none"
                   >
                     <div
+                      {...sortable(
+                        `subscription:${c.id}`,
+                        s.topic,
+                        c.subscriptions,
+                        (row) => row.topic,
+                        reorderSubscriptions,
+                      )}
                       className={
                         "subscription " + (filter === s.topic ? "chosen" : "")
                       }
@@ -1999,6 +2161,7 @@ function App() {
             label={`分组操作 ${navMenu.group}`}
             dismiss={() => setNavMenu(null)}
             items={[
+              [<Server />, "新建连接", () => dialog("新建连接")],
               [<FolderPlus />, "新建子分组", () => dialog("新建子分组")],
               [<SquarePen />, "重命名", () => dialog("重命名分组")],
               [<Trash2 />, "删除分组", () => dialog("删除分组"), true],
@@ -2131,7 +2294,10 @@ function App() {
                 <button
                   className="btn primary"
                   disabled={!profilesReady}
-                  onClick={() => dialog("新建连接")}
+                  onClick={() => {
+                    setGroupTarget("");
+                    dialog("新建连接");
+                  }}
                 >
                   <Plus /> 新建连接
                 </button>
@@ -2818,6 +2984,7 @@ function App() {
             ) : (
               <ConnectionForm
                 groups={groups}
+                initialGroup={groupTarget}
                 current={modal === "连接设置" ? c : undefined}
                 saving={savingProfile}
                 save={async (v) => {
@@ -2999,12 +3166,14 @@ function App() {
   );
 }
 function ConnectionForm({
+  initialGroup,
   groups,
   current,
   save,
   saving,
   remove,
 }: {
+  initialGroup: string;
   groups: string[];
   current?: Connection;
   save: (v: Connection) => void;
@@ -3015,6 +3184,7 @@ function ConnectionForm({
     () =>
       current ?? {
         ...connection("", "", !isDesktop),
+        group: initialGroup,
         real: isDesktop,
       },
   );
@@ -3224,7 +3394,9 @@ function ConnectionForm({
               max="4294967295"
               step="1"
               title="0 表示断开连接时结束会话"
-              value={Number.isNaN(draft.sessionExpiry) ? "" : draft.sessionExpiry}
+              value={
+                Number.isNaN(draft.sessionExpiry) ? "" : draft.sessionExpiry
+              }
               onChange={(e) =>
                 set({ ...draft, sessionExpiry: e.target.valueAsNumber })
               }

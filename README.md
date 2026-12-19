@@ -12,7 +12,7 @@ MQDesk 是 Windows MQTT 调试工具，使用 MyGo WebView2、Go 和 React。桌
 
 在桌面端点击「新建连接」，填写 Broker 主机、端口和独立的 Client ID，再点击「连接」。连接支持用户名、密码、会话、Keep Alive、超时及自动重连配置。
 
-真实连接和订阅保存在 `%LOCALAPPDATA%\MQDesk\mqdesk.sqlite3`。密码进入数据库前由 Windows DPAPI 加密。重启后加载保存的配置，连接保持离线，可从「历史消息」查看已归档的记录。
+真实连接和订阅保存在 `%LOCALAPPDATA%\MQDesk\mqdesk.sqlite3`。Windows 使用 DPAPI 加密密码，macOS 使用系统钥匙串保管 AES-GCM 密钥，数据库只保存密码密文。重启后加载保存的配置，连接保持离线，可从「历史消息」查看已归档的记录。
 
 ### 持久会话
 
@@ -55,7 +55,7 @@ MQDesk 备份在 `path`、`mqdeskCaPem`、`mqdeskWill` 中保留路径、CA 和�
 在 `frontend` 目录运行以下命令。桌面测试使用已构建的 EXE。
 
 ```powershell
-node --test profileTransfer.test.mjs
+node --test profileTransfer.test.mjs payload.test.mjs
 npm test
 npm run test:desktop
 npm run test:desktop -- --mqtt
@@ -67,7 +67,7 @@ npm run test:desktop -- --measure
 
 `--mqtt` 使用本地回环 Broker 验证双客户端收发、强制断线后的订阅恢复与手动断开，并通过关闭后再次启动验证连接和订阅恢复。`--public` 使用 EMQX 公共 Broker 验证双客户端收发。
 
-正常模式每个连接在内存中保留最近 500 条消息。性能测试通过 `MQDESK_BENCHMARK` 载入 10 万条合成历史，测试中的回放消息由 Go 生成。
+正常模式下，每个连接的实时列表最多保留 500 条消息，Topic 的 UTF-8 字节数与原始 Payload 字节数合计最多 16 MiB。超限时淘汰最旧记录。单条超过 16 MiB 的消息跳过实时列表，仍计入统计，归档规则不变。性能测试通过 `MQDESK_BENCHMARK` 载入 10 万条合成历史，测试中的回放消息由 Go 生成。
 
 ## M0-2 性能记录
 

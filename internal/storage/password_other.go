@@ -1,4 +1,4 @@
-//go:build !windows
+//go:build !windows && (!darwin || !cgo)
 
 package storage
 
@@ -8,5 +8,5 @@ func protectPassword(data []byte, _ bool) ([]byte, error) {
 	if len(data) == 0 {
 		return nil, nil
 	}
-	return nil, errors.New("保存密码需要 Windows 数据保护服务")
+	return nil, errors.New("当前构建不支持系统密码保护")
 }
