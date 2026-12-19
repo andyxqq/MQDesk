@@ -210,6 +210,36 @@ try {
   assert.equal(await group.inputValue(), "");
   await group.selectOption("测试分组");
   await page.screenshot({ path: "../MQDesk-connection.png" });
+  const protocol = page.getByLabel('协议');
+  for (const [scheme, port] of [['mqtts', '8883'], ['ws', '8083'], ['wss', '8084']]) {
+    await protocol.selectOption(scheme);
+    assert.equal(await page.getByLabel('端口').inputValue(), port);
+    assert.equal(await page.getByLabel('CA 证书').isVisible(), scheme !== 'ws');
+    assert.equal(await page.getByLabel('WebSocket 路径').isVisible(), scheme !== 'mqtts');
+  }
+  const wsPath = page.getByLabel('WebSocket 路径');
+  assert.equal(await wsPath.inputValue(), '/mqtt');
+  await wsPath.fill('/custom?client=1');
+  await page.getByLabel('遗嘱消息').check();
+  await page.getByLabel('遗嘱主题').fill('test/status');
+  await page.getByLabel('遗嘱格式').selectOption('Hex');
+  await page.getByLabel('遗嘱 QoS').selectOption('2');
+  await page.getByLabel('遗嘱 Retain').check();
+  await page.getByLabel('遗嘱内容').fill('00 FF 41');
+  async function checkConnectionScroll() {
+    const fields = page.locator('.connection-fields');
+    const header = page.locator('dialog > header');
+    const footer = page.locator('.connection-form > footer');
+    await fields.evaluate(el => { el.scrollTop = 0; });
+    const top = (await header.boundingBox()).y;
+    const bottom = (await footer.boundingBox()).y;
+    await fields.evaluate(el => { el.scrollTop = el.scrollHeight; });
+    assert(await fields.evaluate(el => el.scrollTop > 0));
+    assert.equal((await header.boundingBox()).y, top);
+    assert.equal((await footer.boundingBox()).y, bottom);
+    assert.equal(await page.locator('dialog').evaluate(el => el.scrollTop), 0);
+  }
+  await checkConnectionScroll();
   await page.getByPlaceholder("开发环境").fill("测试设备");
   await page.getByPlaceholder("localhost").fill("localhost");
   const period = page.getByLabel("重连周期（秒）"),
@@ -239,8 +269,14 @@ try {
   await folder.click();
   assert.equal(await btn("测试设备").count(), 0);
   await btn("连接设置").click();
+  assert.equal(await wsPath.inputValue(), '/custom?client=1');
+  assert.equal(await page.getByLabel('遗嘱内容').inputValue(), '00 FF 41');
+  assert.equal(await page.getByLabel('遗嘱 QoS').inputValue(), '2');
+  assert(await page.getByLabel('遗嘱 Retain').isChecked());
+  await page.getByLabel('遗嘱消息').uncheck();
   assert.equal(await group.inputValue(), "测试分组");
   await group.selectOption("");
+  await checkConnectionScroll();
   assert.equal(await keep.inputValue(), "30");
   assert.equal(await period.inputValue(), "1");
   assert(!(await page.getByLabel("Clean Start").isChecked()));

@@ -93,7 +93,7 @@ export function Settings({
       const imported = parseProfiles(await file.text());
       await onImport(imported);
       const unsupported = imported.filter(
-        ({ protocol, version }) => protocol !== "mqtt" || version !== "3.1.1",
+        ({ version }) => version !== "3.1.1",
       ).length;
       report(
         `已导入 ${imported.length} 个连接${unsupported ? `，其中 ${unsupported} 个使用当前桌面端不支持的协议或 MQTT 版本` : ""}。`,
@@ -198,7 +198,7 @@ export function Settings({
         <h3>连接备份</h3>
         <p>
           使用 MQTTX JSON
-          格式导入或导出连接和订阅。导入时新增连接，导出文件不含密码。
+          格式导入或导出连接和订阅。导入时新增连接，导出文件包含自定义 CA 和遗嘱内容，不含登录密码。
         </p>
         <div className="settings-actions">
           <input

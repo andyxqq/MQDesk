@@ -13,7 +13,54 @@ export type ProfileSubscription = {
   enabled: boolean;
 };
 
+import { formats, binaryInput, type PayloadFormat } from "./payload";
+export type Will = {
+  topic: string;
+  payload: string;
+  format: PayloadFormat;
+  qos: number;
+  retain: boolean;
+};
+
+export function validateWill(will: Will) {
+  const encoder = new TextEncoder();
+  if (
+    !will.topic.trim() ||
+    /[+#\0]/.test(will.topic) ||
+    encoder.encode(will.topic).length > 65535
+  )
+    invalid("遗嘱主题");
+  if (will.format === "JSON") {
+    try {
+      JSON.parse(will.payload);
+    } catch {
+      invalid("遗嘱 JSON");
+    }
+  }
+  if (
+    (binaryInput(will.format, will.payload)?.length ??
+      encoder.encode(will.payload).length) > 65535
+  )
+    throw new Error("遗嘱内容不能超过 65535 字节");
+}
+function parseWill(value: unknown): Will | null {
+  if (value == null) return null;
+  if (!object(value) || !formats.includes(value.format as PayloadFormat))
+    invalid("遗嘱消息");
+  const will = {
+    topic: requiredText(value.topic, "遗嘱主题"),
+    payload: optionalText(value.payload, "遗嘱内容"),
+    format: value.format as PayloadFormat,
+    qos: integer(value.qos, "遗嘱 QoS", 0, 2),
+    retain: boolean(value.retain, "遗嘱 Retain", false),
+  };
+  validateWill(will);
+  return will;
+}
 export type SavedProfile = {
+  path: string;
+  caPem: string;
+  will: Will | null;
   id: string;
   group: string;
   name: string;
@@ -170,6 +217,9 @@ export function parseProfiles(text: string): SavedProfile[] {
             : ssl && protocol === "ws"
               ? "wss"
               : protocol,
+        path: optionalText(value.path, "WebSocket 路径") || "/mqtt",
+        caPem: optionalText(value.mqdeskCaPem, "CA 证书"),
+        will: parseWill(value.mqdeskWill),
         version,
         client: requiredText(value.clientId, "客户端 ID"),
         username: optionalText(value.username, "用户名"),
@@ -228,11 +278,15 @@ export function serializeProfiles(
       reconnectPeriod: Number(profile.interval) * 1000,
       ssl,
       certType: ssl ? "server" : "",
+      mqdeskCaPem: ssl ? profile.caPem || undefined : undefined,
+      mqdeskWill: profile.will ?? undefined,
       ca: "",
       cert: "",
       key: "",
       path:
-        profile.protocol === "ws" || profile.protocol === "wss" ? "/mqtt" : "",
+        profile.protocol === "ws" || profile.protocol === "wss"
+          ? profile.path || "/mqtt"
+          : "",
       isCollection: false,
       parentId: null,
       orderId,

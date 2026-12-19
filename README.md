@@ -1,6 +1,6 @@
 # MQDesk
 
-MQDesk 是 Windows MQTT 调试工具，使用 MyGo WebView2、Go 和 React。桌面端的新建连接支持通过 TCP 连接真实 MQTT 3.1.1 Broker。内置示例连接和浏览器原型使用模拟数据。
+MQDesk 是 Windows MQTT 调试工具，使用 MyGo WebView2、Go 和 React。桌面端支持通过 MQTT、MQTTS、WS 和 WSS 连接真实 MQTT 3.1.1 Broker。内置示例连接和浏览器原型使用模拟数据。
 
 ## 运行
 
@@ -17,6 +17,16 @@ MQDesk 是 Windows MQTT 调试工具，使用 MyGo WebView2、Go 和 React。桌
 应用内容延伸到标题栏。macOS 保留左侧红黄绿按钮，Windows 使用右侧自绘窗口按钮。拖动标题栏空白处可移动窗口。
 
 可用 EMQX 公共 Broker `broker.emqx.io:1883` 验证收发。为测试主题加上独有前缀，并使用合成消息。公共 Broker 的 TCP 连接不加密。
+
+## 连接与遗嘱
+
+选择 MQTT、MQTTS、WS、WSS 时，默认端口分别为 1883、8883、8083、8084。按 Broker 的监听配置修改端口。WS 和 WSS 的路径默认 `/mqtt`，支持查询参数。
+
+MQTTS 和 WSS 要求 TLS 1.2 或更高版本，始终验证证书链和主机名。默认使用系统信任库。使用私有 CA 时，在连接设置中粘贴 PEM 证书，当前连接将只信任所填证书。请勿粘贴私钥。
+
+开启遗嘱消息后，填写主题、内容、QoS 和 Retain。支持 Text、JSON、HEX 和 Base64，解码后最多 65535 字节。Broker 检测到异常断开后发布遗嘱，正常断开不会触发。可用另一客户端订阅遗嘱主题，再中断测试客户端网络验证。
+
+MQDesk 备份在 `path`、`mqdeskCaPem`、`mqdeskWill` 中保留路径、CA 和遗嘱配置。分享前检查查询参数和遗嘱内容是否包含敏感信息。
 
 ## 二进制消息与统计
 

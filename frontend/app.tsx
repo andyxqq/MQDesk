@@ -75,7 +75,11 @@ import {
   SubscriptionMenu,
   type SubscriptionMenuTarget,
 } from "./SubscriptionMenu";
-import type { ProfileSubscription as Sub } from "./profileTransfer";
+import {
+  validateWill,
+  type Will,
+  type ProfileSubscription as Sub,
+} from "./profileTransfer";
 import {
   addBrowserHistory,
   browserPublishHistory,
@@ -220,6 +224,9 @@ function connection(
     events: [] as LogEntry[],
     port: "1883",
     protocol: "mqtt",
+    path: "/mqtt",
+    caPem: "",
+    will: null as Will | null,
     version: "3.1.1",
     client: "mqdesk_" + Math.random().toString(36).slice(2, 8),
     quickCommands: [] as QuickCommand[],
@@ -255,6 +262,9 @@ function profileSettings({
   host,
   port,
   protocol,
+  path,
+  caPem,
+  will,
   version,
   client,
   username,
@@ -273,6 +283,9 @@ function profileSettings({
     host,
     port,
     protocol,
+    path,
+    caPem,
+    will,
     version,
     client,
     username,
@@ -355,7 +368,10 @@ function storedGroups(): string[] {
   }
 }
 function supported(profile: Connection) {
-  return profile.protocol === "mqtt" && profile.version === "3.1.1";
+  return (
+    ["mqtt", "mqtts", "ws", "wss"].includes(profile.protocol) &&
+    profile.version === "3.1.1"
+  );
 }
 const blankConnection = connection("", "");
 const hiddenDemoKey = (id: string) => `mqdesk.hidden.${id}`;
@@ -623,8 +639,8 @@ function App() {
   }
   function start(profile: Connection) {
     if (!supported(profile)) {
-      record(profile, "错误", "连接失败：桌面端当前仅支持 MQTT 3.1.1 / TCP");
-      return tell("桌面端当前仅支持 MQTT 3.1.1 / TCP，无法连接此配置");
+      record(profile, "错误", "连接失败：桌面端当前仅支持 MQTT 3.1.1");
+      return tell("桌面端当前仅支持 MQTT 3.1.1，无法连接此配置");
     }
     if (sessions.current.has(profile.id)) return;
     const id = crypto.randomUUID();
@@ -646,6 +662,10 @@ function App() {
       id,
       {
         host: profile.host,
+        protocol: profile.protocol,
+        path: profile.path,
+        caPem: profile.caPem,
+        will: profile.will,
         port: Number(profile.port),
         clientId: profile.client,
         username: profile.username,
@@ -673,7 +693,7 @@ function App() {
           record(
             profile,
             "信息",
-            `${action} ${profile.host}:${profile.port} · MQTT ${profile.version} / TCP`,
+            `${action} ${profile.host}:${profile.port} · MQTT ${profile.version} / ${profile.protocol.toUpperCase()}`,
           );
         } else if (state === "online") {
           const result = retries ? "自动重连成功" : "连接成功";
@@ -2809,6 +2829,9 @@ function App() {
                     const reconnect = c.real && sessions.current.has(c.id);
                     if (reconnect) stop(c, "连接设置已修改，断开原连接");
                     patch({
+                      path: v.path,
+                      caPem: v.caPem,
+                      will: v.will,
                       group,
                       name,
                       host,
@@ -2947,186 +2970,328 @@ function ConnectionForm({
         real: isDesktop,
       },
   );
+  const ws = draft.protocol === "ws" || draft.protocol === "wss";
+  const tls = draft.protocol === "mqtts" || draft.protocol === "wss";
+  const [error, setError] = useState("");
+  const will = draft.will;
+  function updateWill(change: Partial<Will>) {
+    if (will) set({ ...draft, will: { ...will, ...change } });
+  }
   return (
     <form
+      className="connection-form"
       onSubmit={(e) => {
         e.preventDefault();
-        save({ ...draft, interval: draft.interval || "5" });
+        try {
+          if (will) validateWill(will);
+          if (
+            tls &&
+            draft.caPem.trim() &&
+            !/^(?:\s*-----BEGIN CERTIFICATE-----[A-Za-z0-9+/=\s]+-----END CERTIFICATE-----\s*)+$/.test(
+              draft.caPem,
+            )
+          )
+            throw new Error("请仅粘贴 PEM 格式的 CA 证书，勿包含私钥");
+        } catch (err) {
+          return setError((err as Error).message);
+        }
+        save({
+          ...draft,
+          path: ws ? draft.path : "/mqtt",
+          caPem: tls ? draft.caPem.trim() : "",
+          interval: draft.interval || "5",
+        });
       }}
     >
-      <div className="address">
-        <label>
-          连接名称
-          <input
-            required
-            autoFocus
-            pattern=".*\S.*"
-            placeholder="开发环境"
-            value={draft.name}
-            onChange={(e) => set({ ...draft, name: e.target.value })}
-          />
-        </label>
-        <label>
-          分组
-          <select
-            value={draft.group}
-            onChange={(event) => set({ ...draft, group: event.target.value })}
-          >
-            <option value="">根目录</option>
-            {groups.map((group) => (
-              <option key={group} value={group}>
-                {group}
-              </option>
-            ))}
-          </select>
-        </label>
-      </div>
-      <div className="address">
-        <label>
-          协议
-          <select
-            value={draft.protocol}
-            onChange={(e) =>
-              set({
-                ...draft,
-                protocol: e.target.value,
-                port: ["1883", "8883", "8083", "8084"][e.target.selectedIndex],
-              })
-            }
-          >
-            {["mqtt", "mqtts", "ws", "wss"].map((p) => (
-              <option key={p}>{p}</option>
-            ))}
-          </select>
-        </label>
-        <label>
-          主机地址
-          <input
-            required
-            placeholder={draft.real ? "broker.emqx.io" : "localhost"}
-            pattern="\S+"
-            value={draft.host}
-            onChange={(e) => set({ ...draft, host: e.target.value })}
-          />
-        </label>
-        <label>
-          端口
-          <input
-            required
-            type="number"
-            min="1"
-            max="65535"
-            value={draft.port}
-            onChange={(e) => set({ ...draft, port: e.target.value })}
-          />
-        </label>
-      </div>
-      <label>
-        Client ID
-        <input
-          required
-          value={draft.client}
-          onChange={(e) => set({ ...draft, client: e.target.value })}
-        />
-      </label>
-      {draft.real && (
-        <>
-          <div className="address">
-            <label>
-              用户名
-              <input
-                autoComplete="off"
-                value={draft.username}
-                onChange={(e) => set({ ...draft, username: e.target.value })}
-              />
-            </label>
-            <label>
-              密码
-              <input
-                type="password"
-                autoComplete="new-password"
-                value={draft.password}
-                onChange={(e) => set({ ...draft, password: e.target.value })}
-              />
-            </label>
-          </div>
+      <div className="connection-fields">
+        <div className="address">
           <label>
-            连接超时（秒）
+            连接名称
+            <input
+              required
+              autoFocus
+              pattern=".*\S.*"
+              placeholder="开发环境"
+              value={draft.name}
+              onChange={(e) => set({ ...draft, name: e.target.value })}
+            />
+          </label>
+          <label>
+            分组
+            <select
+              value={draft.group}
+              onChange={(event) => set({ ...draft, group: event.target.value })}
+            >
+              <option value="">根目录</option>
+              {groups.map((group) => (
+                <option key={group} value={group}>
+                  {group}
+                </option>
+              ))}
+            </select>
+          </label>
+        </div>
+        <div className="address">
+          <label>
+            协议
+            <select
+              value={draft.protocol}
+              onChange={(e) =>
+                set({
+                  ...draft,
+                  protocol: e.target.value,
+                  port: ["1883", "8883", "8083", "8084"][
+                    e.target.selectedIndex
+                  ],
+                })
+              }
+            >
+              {["mqtt", "mqtts", "ws", "wss"].map((p) => (
+                <option key={p}>{p}</option>
+              ))}
+            </select>
+          </label>
+          <label>
+            主机地址
+            <input
+              required
+              placeholder={draft.real ? "broker.emqx.io" : "localhost"}
+              pattern="\S+"
+              value={draft.host}
+              onChange={(e) => set({ ...draft, host: e.target.value })}
+            />
+          </label>
+          <label>
+            端口
+            <input
+              required
+              type="number"
+              min="1"
+              max="65535"
+              value={draft.port}
+              onChange={(e) => set({ ...draft, port: e.target.value })}
+            />
+          </label>
+        </div>
+        {ws && (
+          <label>
+            WebSocket 路径
+            <input
+              required
+              pattern="/[^#\s]*"
+              placeholder="/mqtt"
+              value={draft.path}
+              onChange={(e) => set({ ...draft, path: e.target.value })}
+            />
+          </label>
+        )}
+        {tls && (
+          <label>
+            CA 证书（PEM，可选）
+            <textarea
+              name="topic"
+              rows={3}
+              spellCheck={false}
+              placeholder="留空使用系统信任库，始终校验服务器证书和主机名"
+              value={draft.caPem}
+              onChange={(e) => set({ ...draft, caPem: e.target.value })}
+            />
+          </label>
+        )}
+        <label>
+          Client ID
+          <input
+            required
+            value={draft.client}
+            onChange={(e) => set({ ...draft, client: e.target.value })}
+          />
+        </label>
+        {draft.real && (
+          <>
+            <div className="address">
+              <label>
+                用户名
+                <input
+                  autoComplete="off"
+                  value={draft.username}
+                  onChange={(e) => set({ ...draft, username: e.target.value })}
+                />
+              </label>
+              <label>
+                密码
+                <input
+                  type="password"
+                  autoComplete="new-password"
+                  value={draft.password}
+                  onChange={(e) => set({ ...draft, password: e.target.value })}
+                />
+              </label>
+            </div>
+            <label>
+              连接超时（秒）
+              <input
+                type="number"
+                min="1"
+                max="120"
+                required
+                value={draft.timeout}
+                onChange={(e) => set({ ...draft, timeout: e.target.value })}
+              />
+            </label>
+          </>
+        )}
+        <div className="address">
+          <label>
+            MQTT 版本
+            <select
+              value={draft.version}
+              onChange={(e) => set({ ...draft, version: e.target.value })}
+            >
+              {draft.version === "3.1" && <option>3.1</option>}
+              <option>3.1.1</option>
+              <option>5.0</option>
+            </select>
+          </label>
+          <label>
+            Keep Alive（秒）
+            <input
+              type="number"
+              required
+              min="0"
+              max="65535"
+              title="0 表示关闭心跳"
+              value={draft.keepAlive}
+              onChange={(e) => set({ ...draft, keepAlive: e.target.value })}
+            />
+          </label>
+        </div>
+        <div className="session-options">
+          <label>
+            {draft.version === "5.0" ? "Clean Start" : "Clean Session"}
+            <input
+              type="checkbox"
+              role="switch"
+              checked={draft.clean}
+              onChange={(e) => set({ ...draft, clean: e.target.checked })}
+            />
+          </label>
+          <label>
+            自动重连
+            <input
+              type="checkbox"
+              role="switch"
+              checked={draft.autoReconnect}
+              onChange={(e) =>
+                set({ ...draft, autoReconnect: e.target.checked })
+              }
+            />
+          </label>
+          <label>
+            重连周期（秒）
             <input
               type="number"
               min="1"
-              max="120"
+              max="2147483"
               required
-              value={draft.timeout}
-              onChange={(e) => set({ ...draft, timeout: e.target.value })}
+              disabled={!draft.autoReconnect}
+              value={draft.interval}
+              onChange={(e) => set({ ...draft, interval: e.target.value })}
             />
           </label>
-        </>
-      )}
-      <div className="address">
-        <label>
-          MQTT 版本
-          <select
-            value={draft.version}
-            onChange={(e) => set({ ...draft, version: e.target.value })}
-          >
-            {draft.version === "3.1" && <option>3.1</option>}
-            <option>3.1.1</option>
-            <option>5.0</option>
-          </select>
-        </label>
-        <label>
-          Keep Alive（秒）
-          <input
-            type="number"
-            required
-            min="0"
-            max="65535"
-            title="0 表示关闭心跳"
-            value={draft.keepAlive}
-            onChange={(e) => set({ ...draft, keepAlive: e.target.value })}
-          />
-        </label>
+          <label>
+            遗嘱消息
+            <input
+              type="checkbox"
+              role="switch"
+              checked={!!will}
+              onChange={(e) =>
+                set({
+                  ...draft,
+                  will: e.target.checked
+                    ? {
+                        topic: "",
+                        payload: "",
+                        format: "Text",
+                        qos: 0,
+                        retain: false,
+                      }
+                    : null,
+                })
+              }
+            />
+          </label>
+        </div>
+        {will && (
+          <>
+            <label>
+              遗嘱主题
+              <input
+                required
+                value={will.topic}
+                onChange={(e) => updateWill({ topic: e.target.value })}
+              />
+            </label>
+            <div className="address">
+              <label>
+                遗嘱格式
+                <select
+                  value={will.format}
+                  onChange={(e) =>
+                    updateWill({ format: e.target.value as PayloadFormat })
+                  }
+                >
+                  <option>Text</option>
+                  <option>JSON</option>
+                  <option value="Hex">HEX</option>
+                  <option>Base64</option>
+                </select>
+              </label>
+              <label>
+                遗嘱 QoS
+                <select
+                  value={will.qos}
+                  onChange={(e) => updateWill({ qos: Number(e.target.value) })}
+                >
+                  <option>0</option>
+                  <option>1</option>
+                  <option>2</option>
+                </select>
+              </label>
+              <label>
+                遗嘱 Retain
+                <input
+                  role="switch"
+                  type="checkbox"
+                  checked={will.retain}
+                  onChange={(e) => updateWill({ retain: e.target.checked })}
+                />
+              </label>
+            </div>
+            <label>
+              遗嘱内容
+              <textarea
+                name="topic"
+                rows={3}
+                value={will.payload}
+                onChange={(e) => updateWill({ payload: e.target.value })}
+              />
+            </label>
+            <p>连接异常中断时由 Broker 发布，正常断开不会触发。</p>
+          </>
+        )}
+        {error && (
+          <p role="alert" className="red">
+            {error}
+          </p>
+        )}
+        <p>
+          {draft.real
+            ? supported(draft)
+              ? "当前支持 MQTT 3.1.1。"
+              : "桌面端仅支持 MQTT 3.1.1。此配置仅保存，不会连接。"
+            : "仅在本地模拟连接，不会访问此地址。刷新后恢复样例。"}
+        </p>
       </div>
-      <div className="session-options">
-        <label>
-          {draft.version === "5.0" ? "Clean Start" : "Clean Session"}
-          <input
-            type="checkbox"
-            role="switch"
-            checked={draft.clean}
-            onChange={(e) => set({ ...draft, clean: e.target.checked })}
-          />
-        </label>
-        <label>
-          自动重连
-          <input
-            type="checkbox"
-            role="switch"
-            checked={draft.autoReconnect}
-            onChange={(e) => set({ ...draft, autoReconnect: e.target.checked })}
-          />
-        </label>
-        <label>
-          重连周期（秒）
-          <input
-            type="number"
-            min="1"
-            max="2147483"
-            required
-            disabled={!draft.autoReconnect}
-            value={draft.interval}
-            onChange={(e) => set({ ...draft, interval: e.target.value })}
-          />
-        </label>
-      </div>
-      <p>
-        {draft.real
-          ? supported(draft)
-            ? "当前支持 MQTT 3.1.1 / TCP。"
-            : "桌面端仅支持 MQTT 3.1.1 / TCP。此配置仅保存，不会连接。"
-          : "仅在本地模拟连接，不会访问此地址。刷新后恢复样例。"}
-      </p>
       <footer>
         {remove && (
           <button

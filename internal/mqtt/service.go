@@ -16,7 +16,19 @@ import (
 	paho "github.com/eclipse/paho.mqtt.golang"
 )
 
+type Will struct {
+	Topic   string `json:"topic"`
+	Payload string `json:"payload"`
+	Format  string `json:"format"`
+	QoS     byte   `json:"qos"`
+	Retain  bool   `json:"retain"`
+}
+
 type Config struct {
+	Protocol      string `json:"protocol"`
+	Path          string `json:"path"`
+	CAPEM         string `json:"caPem"`
+	Will          *Will  `json:"will"`
 	Host          string `json:"host"`
 	Port          int    `json:"port"`
 	ClientID      string `json:"clientId"`
@@ -84,9 +96,11 @@ func message(topic string, qos byte, retain bool, text string, sent bool) Messag
 }
 
 func (cfg Config) address() (string, error) {
-	host := strings.TrimSuffix(strings.TrimPrefix(strings.TrimSpace(cfg.Host), "["), "]")
-	if host == "" || strings.ContainsAny(host, "/?#@\\ \t\r\n\x00") ||
-		(strings.Contains(host, ":") && net.ParseIP(host) == nil) || cfg.Port < 1 || cfg.Port > 65535 {
+	host := strings.TrimSpace(cfg.Host)
+	if strings.HasPrefix(host, "[") && strings.HasSuffix(host, "]") && strings.Contains(host, ":") {
+		host = host[1 : len(host)-1]
+	}
+	if !validHost(host) || cfg.Port < 1 || cfg.Port > 65535 {
 		return "", errors.New("请检查 Broker 地址和端口")
 	}
 	if !mqttText(cfg.ClientID) || !utf8.ValidString(cfg.Username) || strings.ContainsRune(cfg.Username, 0) ||
@@ -121,14 +135,14 @@ func validateFilters(filters map[string]byte) error {
 
 // Run owns the network connection and reconnects until the caller cancels.
 func (service *Service) Run(ctx context.Context, profileID, id string, cfg Config, filters map[string]byte, emit func(Event) error) error {
-	addr, err := cfg.address()
+	opts, err := cfg.clientOptions()
 	if err != nil {
 		return err
 	}
 	if err := validateFilters(filters); err != nil {
 		return err
 	}
-	s := &session{ctx: ctx, desired: filters, applied: make(map[string]byte), timeout: time.Duration(cfg.Timeout) * time.Second,
+	s := &session{ctx: ctx, desired: filters, applied: make(map[string]byte), timeout: opts.ConnectTimeout,
 		publishErrors: make(chan string, 32)}
 	if _, loaded := service.sessions.LoadOrStore(id, s); loaded {
 		return errors.New("连接已启动")
@@ -143,7 +157,7 @@ func (service *Service) Run(ctx context.Context, profileID, id string, cfg Confi
 		if err := emit(Event{State: "connecting"}); err != nil {
 			return err
 		}
-		err := s.runClient(cfg, addr, emit)
+		err := s.runClient(*opts, emit)
 		if ctx.Err() != nil {
 			return ctx.Err()
 		}
@@ -163,18 +177,16 @@ func (service *Service) Run(ctx context.Context, profileID, id string, cfg Confi
 	}
 }
 
-func (s *session) runClient(cfg Config, addr string, emit func(Event) error) error {
+func (s *session) runClient(opts paho.ClientOptions, emit func(Event) error) error {
 	ctx, cancel := context.WithCancel(s.ctx)
 	lost := make(chan error, 1)
 	incoming := make(chan Message, 256)
-	opts := paho.NewClientOptions().AddBroker("tcp://" + addr).SetProtocolVersion(4).
-		SetClientID(cfg.ClientID).SetUsername(cfg.Username).SetPassword(cfg.Password).
-		SetCleanSession(cfg.CleanSession).SetKeepAlive(time.Duration(cfg.KeepAlive) * time.Second).
-		SetConnectTimeout(s.timeout).SetWriteTimeout(s.timeout).SetAutoReconnect(false).
-		SetCustomOpenConnectionFn(func(uri *url.URL, _ paho.ClientOptions) (net.Conn, error) {
-			dialer := net.Dialer{Timeout: s.timeout}
-			return dialer.DialContext(ctx, "tcp", uri.Host)
-		}).SetConnectionLostHandler(func(_ paho.Client, err error) {
+	if opts.Servers[0].Scheme == "tcp" {
+		opts.SetCustomOpenConnectionFn(func(uri *url.URL, _ paho.ClientOptions) (net.Conn, error) {
+			return opts.Dialer.DialContext(ctx, "tcp", uri.Host)
+		})
+	}
+	opts.SetConnectionLostHandler(func(_ paho.Client, err error) {
 		lost <- err
 	}).SetDefaultPublishHandler(func(_ paho.Client, packet paho.Message) {
 		select {
@@ -182,7 +194,7 @@ func (s *session) runClient(cfg Config, addr string, emit func(Event) error) err
 		case <-ctx.Done():
 		}
 	})
-	client := paho.NewClient(opts)
+	client := paho.NewClient(&opts)
 	defer func() {
 		cancel()
 		client.Disconnect(200)
@@ -336,7 +348,7 @@ func (service *Service) ProfileOnline(profileID string) bool {
 }
 
 func (service *Service) Publish(id, topic string, qos byte, retain bool, text string) (Message, error) {
-	if !mqttText(topic) || strings.ContainsAny(topic, "+#") || qos > 2 {
+	if !validPublish(topic, qos) {
 		return Message{}, errors.New("发布主题或 QoS 无效")
 	}
 	value, ok := service.sessions.Load(id)

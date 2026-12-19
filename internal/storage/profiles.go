@@ -10,7 +10,18 @@ import (
 	_ "modernc.org/sqlite"
 )
 
+type Will struct {
+	Topic   string `json:"topic"`
+	Payload string `json:"payload"`
+	Format  string `json:"format"`
+	QoS     byte   `json:"qos"`
+	Retain  bool   `json:"retain"`
+}
+
 type Settings struct {
+	Path          string            `json:"path,omitempty"`
+	CAPEM         string            `json:"caPem,omitempty"`
+	Will          *Will             `json:"will,omitempty"`
 	ID            string            `json:"id"`
 	Group         string            `json:"group"`
 	Name          string            `json:"name"`

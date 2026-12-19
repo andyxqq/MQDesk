@@ -292,8 +292,7 @@ function normalizeScheduled(task: ScheduledPublish): ScheduledPublish {
   if (!profileId) throw new Error("定时任务所属连接不能为空");
   if (!topic || /[+#\0]/.test(topic))
     throw new Error("发布主题不能为空或包含通配符");
-  if (!formats.includes(task.format))
-    throw new Error("不支持的定时任务格式");
+  if (!formats.includes(task.format)) throw new Error("不支持的定时任务格式");
   if (!Number.isInteger(task.qos) || task.qos < 0 || task.qos > 2)
     throw new Error("QoS 必须为 0、1 或 2");
   if (
@@ -475,6 +474,10 @@ export async function deleteFavorite(id: string) {
 }
 
 export type MQTTConfig = {
+  protocol: string;
+  path: string;
+  caPem: string;
+  will: import("./profileTransfer").Will | null;
   host: string;
   port: number;
   clientId: string;
