@@ -1447,7 +1447,7 @@ function App() {
                     disabled={!c.online}
                   >
                     <Send />
-                    发送 <kbd>Ctrl ↵</kbd>
+                    发送 <kbd>{isMac ? "⌘ ↵" : "Ctrl ↵"}</kbd>
                   </button>
                 </footer>
               </section>
