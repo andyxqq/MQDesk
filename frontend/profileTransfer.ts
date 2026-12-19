@@ -1,5 +1,6 @@
 export type ProfileSubscription = {
   topic: string;
+  alias?: string;
   color: string;
   qos: number;
   enabled: boolean;
@@ -89,6 +90,7 @@ function parseSubscriptions(value: unknown): ProfileSubscription[] {
     return {
       topic,
       qos: integer(subscription.qos ?? 0, "订阅 QoS", 0, 2),
+      alias: optionalText(subscription.mqdeskAlias, "订阅别名").trim() || undefined,
       enabled: !boolean(subscription.disabled, "订阅停用状态", false),
       color:
         typeof color === "string" && /^#[\da-f]{6}$/i.test(color)
@@ -213,8 +215,9 @@ export function serializeProfiles(
       orderId,
       unreadMessageCount: 0,
       subscriptions: profile.subscriptions.map(
-        ({ topic, qos, enabled, color }) => ({
+        ({ topic, qos, enabled, color, alias }) => ({
           topic,
+          mqdeskAlias: alias || undefined,
           qos,
           disabled: !enabled,
           color,

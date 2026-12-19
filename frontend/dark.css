@@ -180,6 +180,7 @@
   .search,
   .topic,
   select,
+  dialog textarea[name="topic"],
   dialog input:not([type="checkbox"], [type="radio"]),
   dialog .session-options input[type="number"] {
     background: var(--field);
@@ -187,6 +188,7 @@
   }
 
   select,
+  dialog textarea[name="topic"],
   dialog input:not([type="checkbox"], [type="radio"]) {
     color: var(--text);
   }

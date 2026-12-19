@@ -144,9 +144,33 @@ try {
   await btn("连接").click();
   await btn("添加订阅").click();
   assert.equal(await page.locator("select[name=qos]").inputValue(), "0");
-  await page.getByPlaceholder("factory/+/telemetry").fill("factory/+/command");
-  await btn("保存").click();
-  await page.locator(".publish .primary").click();
+  const topicInput = page.getByPlaceholder("factory/+/telemetry");
+  for (const invalid of ['bad/#/topic', 'factory/+/command']) {
+    await topicInput.fill(`factory/+/command\n${invalid}`);
+    await btn('保存').click();
+    assert(await topicInput.isVisible());
+    assert.equal(await page.locator('.subscription').count(), 0);
+  }
+  await topicInput.fill('factory/+/command\n\nfactory/status/#');
+  await btn('保存').click();
+  assert.equal(await page.locator('.subscription').count(), 2);
+  const command = btn('订阅操作 factory/+/command');
+  await command.click();
+  await page.getByRole('menuitem', { name: '编辑订阅' }).click();
+  await page.getByLabel('显示别名').fill('设备指令');
+  await btn('保存').click();
+  await page.locator('.subscription', { hasText: '设备指令' }).waitFor();
+  await page.evaluate(() => {
+    navigator.clipboard.writeText = async text => { window.copiedTopic = text; };
+  });
+  await command.click();
+  await page.getByRole('menuitem', { name: '复制 Topic' }).click();
+  assert.equal(await page.evaluate(() => window.copiedTopic), 'factory/+/command');
+  await page.evaluate(() => { delete navigator.clipboard.writeText; });
+  await page.getByLabel('Retain').check();
+  await page.locator('.publish .primary').click();
+  await page.locator('article .tx + .payload .retain-flag').waitFor();
+  await page.getByLabel('Retain').uncheck();
   await page.locator("article").first().waitFor();
   assert.deepEqual(
     await page.locator("article .tx, article .rx").allTextContents(),

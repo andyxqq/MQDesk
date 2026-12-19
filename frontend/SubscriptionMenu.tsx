@@ -1,5 +1,5 @@
 import { useLayoutEffect, useRef } from "react";
-import { Pause, Play, SquarePen, Trash2 } from "lucide-react";
+import { Copy, Pause, Play, SquarePen, Trash2 } from "lucide-react";
 
 export type MenuTarget = {
   anchor: HTMLElement;
@@ -101,6 +101,7 @@ export function SubscriptionMenu({
   enabled,
   dismiss,
   edit,
+  copy,
   toggle,
   remove,
 }: {
@@ -108,6 +109,7 @@ export function SubscriptionMenu({
   enabled: boolean;
   dismiss: () => void;
   edit: () => void;
+  copy: () => void;
   toggle: () => void;
   remove: () => void;
 }) {
@@ -118,6 +120,7 @@ export function SubscriptionMenu({
       dismiss={dismiss}
       items={[
         [<SquarePen />, "编辑订阅", edit],
+        [<Copy />, "复制 Topic", copy],
         [
           enabled ? <Pause /> : <Play />,
           enabled ? "禁用订阅" : "启用订阅",

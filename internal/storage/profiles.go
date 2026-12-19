@@ -28,6 +28,7 @@ type Settings struct {
 
 type Subscription struct {
 	Topic   string `json:"topic"`
+	Alias   string `json:"alias,omitempty"`
 	Color   string `json:"color"`
 	QoS     byte   `json:"qos"`
 	Enabled bool   `json:"enabled"`

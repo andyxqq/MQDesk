@@ -647,6 +647,15 @@ em {
   font: 600 14px var(--mono);
   color: #242f41;
 }
+.retain-flag {
+  display: inline-block;
+  margin-right: 6px;
+  padding: 1px 4px;
+  border: 1px solid currentColor;
+  border-radius: 4px;
+  font-size: 11px;
+  vertical-align: middle;
+}
 .payload i {
   width: 7px;
   height: 7px;
@@ -707,11 +716,16 @@ em {
 }
 .topic,
 select,
+dialog textarea[name="topic"],
 dialog input:not([type="checkbox"], [type="radio"]) {
   padding: 6px 9px;
   border-radius: 8px;
   background: #f4f6f9;
   border: 1px solid #e6eaf0;
+}
+dialog textarea[name="topic"] {
+  resize: vertical;
+  font: 13px/1.5 var(--mono);
 }
 .topic {
   flex: 1;

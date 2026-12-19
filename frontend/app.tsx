@@ -59,6 +59,7 @@ import {
   SubscriptionMenu,
   type SubscriptionMenuTarget,
 } from "./SubscriptionMenu";
+import type { ProfileSubscription as Sub } from "./profileTransfer";
 import {
   addBrowserHistory,
   browserPublishHistory,
@@ -116,10 +117,9 @@ const topics = [
   "factory/line01/alarm",
   "factory/line01/command",
 ];
-const subs = topics
+const subs: Sub[] = topics
   .slice(0, 3)
   .map((topic, i) => ({ topic, color: palette[i], qos: 0, enabled: true }));
-type Sub = (typeof subs)[number];
 function matches(pattern: string, topic: string) {
   const parts = pattern.split("/"),
     path = topic.split("/");
@@ -187,7 +187,7 @@ function connection(
     protocol: "mqtt",
     version: "3.1.1",
     client: "mqdesk_" + Math.random().toString(36).slice(2, 8),
-    subscriptions: logs.length ? subs : ([] as Sub[]),
+    subscriptions: logs.length ? subs : [],
     target: topics[3],
     body: '{\n  "cmd": "read",\n  "target": "sensor_01"\n}',
     qos: 0,
@@ -1594,7 +1594,7 @@ function App() {
                           }}
                         />
                         <span>
-                          {s.topic}
+                          {s.alias || s.topic}
                           <small>{s.enabled ? "QoS " + s.qos : "已禁用"}</small>
                         </span>
                       </button>
@@ -1723,6 +1723,7 @@ function App() {
           <SubscriptionMenu
             target={subscriptionMenu}
             enabled={menuSub.enabled}
+            copy={() => void copyAddress(menuSub.topic)}
             dismiss={() =>
               setSubscriptionMenu((current) =>
                 current === subscriptionMenu ? null : current,
@@ -2255,43 +2256,79 @@ function App() {
                 onSubmit={(e) => {
                   e.preventDefault();
                   const data = new FormData(e.currentTarget);
-                  const topic = String(data.get("topic")).trim();
-                  if (
-                    !topic ||
-                    topic
-                      .split("/")
-                      .some(
-                        (t, i, a) =>
-                          (t.includes("+") && t !== "+") ||
-                          (t.includes("#") &&
-                            (t !== "#" || i !== a.length - 1)),
-                      ) ||
-                    c.subscriptions.some(
-                      (s, i) => i !== editing && s.topic === topic,
+                  const topics = String(data.get("topic"))
+                    .split("\n")
+                    .map((line) => line.trim())
+                    .filter(Boolean);
+                  if (!topics.length) return tell("请输入订阅主题");
+                  const alias = String(data.get("alias")).trim();
+                  if (alias && topics.length > 1)
+                    return tell("批量添加时请留空别名，保存后可逐条编辑");
+                  const seen = new Set(
+                    c.subscriptions
+                      .filter((s) => s !== sub)
+                      .map((s) => s.topic),
+                  );
+                  for (const topic of topics) {
+                    if (
+                      seen.has(topic) ||
+                      bytes(topic) > 65535 ||
+                      topic.includes("\0") ||
+                      topic
+                        .split("/")
+                        .some(
+                          (t, i, a) =>
+                            (t.includes("+") && t !== "+") ||
+                            (t.includes("#") &&
+                              (t !== "#" || i !== a.length - 1)),
+                        )
                     )
-                  )
-                    return tell("请检查主题是否重复或通配符位置是否正确");
-                  const value = {
+                      return tell("请检查主题是否重复或通配符位置是否正确");
+                    seen.add(topic);
+                  }
+                  const values = topics.map((topic) => ({
                     topic,
+                    alias: alias || undefined,
                     color: String(data.get("color")),
                     enabled: data.has("enabled"),
                     qos: Number(data.get("qos")),
-                  };
+                  }));
                   void saveSubscriptions(
                     sub
-                      ? c.subscriptions.map((s) => (s === sub ? value : s))
-                      : [...c.subscriptions, value],
+                      ? c.subscriptions.map((s) => (s === sub ? values[0] : s))
+                      : [...c.subscriptions, ...values],
                   );
                 }}
               >
                 <label>
                   订阅主题
+                  {sub ? (
+                    <input
+                      autoFocus
+                      required
+                      name="topic"
+                      defaultValue={sub.topic}
+                    />
+                  ) : (
+                    <textarea
+                      autoFocus
+                      required
+                      name="topic"
+                      rows={3}
+                      placeholder="factory/+/telemetry"
+                      spellCheck={false}
+                    />
+                  )}
+                  {!sub && (
+                    <small>每行一个 Topic，批量添加时共用下方设置</small>
+                  )}
+                </label>
+                <label>
+                  显示别名
                   <input
-                    autoFocus
-                    required
-                    name="topic"
-                    placeholder="factory/+/telemetry"
-                    defaultValue={sub?.topic}
+                    name="alias"
+                    defaultValue={sub?.alias}
+                    placeholder={sub ? "可选" : "可选，仅限单条订阅"}
                   />
                 </label>
                 <label>

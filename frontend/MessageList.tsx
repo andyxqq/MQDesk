@@ -148,6 +148,7 @@ export function MessageList({
                         background: colorFor(m.topic),
                       }}
                     />
+                    {m.retain && <small className="retain-flag">Retain</small>}
                     {m.topic}
                   </strong>
                   {!active && <p>{m.text}</p>}
