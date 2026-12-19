@@ -5,12 +5,14 @@ import (
 	"embed"
 	"encoding/base64"
 	"errors"
+	"fmt"
 	"io/fs"
 	"log"
 	"os"
 	"path/filepath"
 	"runtime"
 	"strconv"
+	"strings"
 	"time"
 
 	"github.com/egoist/mygo"
@@ -170,6 +172,36 @@ func (d Desktop) Connect(ctx context.Context, profileID, id string, cfg mqtt.Con
 
 func (d Desktop) SetSubscriptions(id string, filters map[string]byte) error {
 	return d.mqtt.SetSubscriptions(id, filters)
+}
+
+func (Desktop) SaveFile(ctx context.Context, name, content string) (string, error) {
+	name = filepath.Base(strings.TrimSpace(name))
+	if name == "" || name == "." || name == string(filepath.Separator) {
+		name = "mqdesk-export.json"
+	}
+	ext := filepath.Ext(name)
+	opts := mygo.SaveDialogOptions{
+		Parent:      mygo.CallerWindow(ctx),
+		Title:       "选择导出位置",
+		DefaultPath: name,
+	}
+	switch strings.ToLower(ext) {
+	case ".json":
+		opts.Filters = []mygo.FileFilter{{Name: "JSON 文件", Extensions: []string{"json"}}}
+	case ".csv":
+		opts.Filters = []mygo.FileFilter{{Name: "CSV 文件", Extensions: []string{"csv"}}}
+	}
+	path, err := mygo.Dialog.Save(opts)
+	if err != nil || path == "" {
+		return "", err
+	}
+	if ext != "" && filepath.Ext(path) == "" {
+		path += ext
+	}
+	if err := os.WriteFile(path, []byte(content), 0600); err != nil {
+		return "", fmt.Errorf("无法写入导出文件：%w", err)
+	}
+	return path, nil
 }
 
 func (d Desktop) Publish(id, profileID, topic, format string, qos byte, retain bool, text string) (mqtt.Message, error) {

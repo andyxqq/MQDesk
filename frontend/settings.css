@@ -79,6 +79,65 @@
   margin-top: 4px;
 }
 
+.backup-dialog form,
+.backup-dialog fieldset {
+  display: grid;
+  gap: 10px;
+  min-width: 0;
+}
+
+.backup-dialog fieldset {
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+.backup-dialog label {
+  flex-direction: row;
+  align-items: center;
+  gap: 10px;
+  margin: 0;
+  cursor: pointer;
+}
+
+.backup-dialog input[type="radio"],
+.backup-dialog input[type="checkbox"] {
+  flex: none;
+  margin: 0;
+}
+
+.backup-dialog .backup-extras {
+  padding-top: 10px;
+  border-top: 1px solid var(--line);
+}
+
+.backup-dialog .backup-extras legend {
+  padding: 0;
+  color: var(--mute);
+  font-size: 12px;
+}
+
+.backup-dialog input[type="password"] {
+  width: 100%;
+  min-width: 0;
+  padding: 8px 10px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: var(--field, #fff);
+  color: inherit;
+}
+
+.backup-dialog p {
+  margin: 0;
+}
+
+.backup-dialog footer {
+  display: flex;
+  justify-content: end;
+  gap: 8px;
+  margin-top: 8px;
+}
+
 .settings-actions svg {
   width: 15px;
   height: 15px;

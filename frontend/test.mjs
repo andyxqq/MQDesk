@@ -12,44 +12,126 @@ try {
       await view.locator('aside button[title="设置"]').click();
     };
     const load = buffer => view.locator('.settings-panel input[type=file]').setInputFiles({name:'backup.json', mimeType:'application/json', buffer});
-    const save = async () => {
+    const passphrase = 'backup-passphrase';
+    const secondPassphrase = 'second-passphrase';
+    const secret = 'fixture-login';
+    const openExport = async () => {
+      await view.getByRole('button', {name:'导出连接', exact:true}).click();
+      const dialog = view.locator('dialog.backup-dialog');
+      await dialog.waitFor();
+      return dialog;
+    };
+    const save = async ({encrypted = false, passphrase = '', configure} = {}) => {
       const download = view.waitForEvent('download');
-      await view.getByText('导出连接', {exact:true}).click();
+      const dialog = await openExport();
+      if (configure) await configure(dialog);
+      if (encrypted) {
+        await dialog.getByLabel('加密导出（包含连接密码）').check();
+        await dialog.getByLabel('备份密码', {exact:true}).fill(passphrase);
+      }
+      await dialog.getByRole('button', {name:'导出', exact:true}).click();
       return readFile(await (await download).path());
     };
     await settings();
-    await load(Buffer.from(JSON.stringify({name:'backup-demo', host:'localhost', port:1883, clientId:'backup-client', password:'fixture-login'})));
+    await load(Buffer.from(JSON.stringify({
+      id:'backup-source', name:'backup-demo', host:'localhost', port:1883,
+      clientId:'backup-client', password:secret,
+      mqdeskQuickCommands:[{id:'quick-1', name:'快发', topic:'demo/quick', payload:'{}', format:'JSON', qos:1, retain:false, color:'blue'}],
+    })));
     await view.locator('.settings-feedback').filter({hasText:'已导入 1'}).waitFor();
-    assert.doesNotMatch((await save()).toString(), /fixture-login|"password"/);
-    await view.getByLabel('加密导出（包含连接密码）').check();
-    const password = view.getByLabel('备份密码', {exact:true});
-    await password.fill('backup-passphrase');
-    await view.getByLabel('确认备份密码').fill('backup-passphrase');
-    const file = await save();
+    const inspect = await openExport();
+    const all = inspect.getByLabel('全部', {exact:true});
+    assert(await all.isChecked());
+    await inspect.getByLabel('收藏', {exact:true}).uncheck();
+    assert.equal(await all.evaluate(el => el.indeterminate), true);
+    assert.equal(await all.isChecked(), false);
+    await all.check();
+    assert(await inspect.getByLabel('快捷指令', {exact:true}).isChecked());
+    await inspect.getByRole('button', {name:'取消', exact:true}).click();
+    await inspect.waitFor({state:'detached'});
+    const plain = await save();
+    assert.doesNotMatch(plain.toString(), /fixture-login|"password"/);
+    assert.equal(JSON.parse(plain).records.find(r => r.name === 'backup-demo').mqdeskQuickCommands[0].name, '快发');
+    const file = await save({encrypted:true, passphrase});
     assert.doesNotMatch(file.toString(), /fixture-login|backup-demo/);
     await view.reload();
     await view.locator('aside button[title="设置"]').click();
     await load(file);
+    const password = view.getByLabel('备份密码', {exact:true});
     await password.fill('wrong-password');
     const restore = view.getByText('解密并导入', {exact:true});
     await restore.click();
     await view.locator('.settings-feedback').filter({hasText:'密码错误'}).waitFor();
     assert.equal(await view.locator('.nav').filter({hasText:'backup-demo'}).count(), 0);
-    await password.fill('backup-passphrase');
+    await password.fill(passphrase);
     await restore.click();
     await view.locator('.nav').filter({hasText:'backup-demo'}).waitFor();
-    await view.getByLabel('加密导出（包含连接密码）').check();
-    await password.fill('second-passphrase');
-    await view.getByLabel('确认备份密码').fill('second-passphrase');
-    const restored = await save();
+    const restored = await save({encrypted:true, passphrase:secondPassphrase});
     const { registerHooks } = await import('node:module');
     const hooks = registerHooks({resolve(specifier, context, next) {
       return next(specifier.startsWith('./') && !specifier.endsWith('.ts') ? `${specifier}.ts` : specifier, context);
     }});
     const { encryptedBackup } = await import('./profileTransfer.ts');
     hooks.deregister();
-    const backup = await encryptedBackup(restored.toString())('second-passphrase');
-    assert.equal(backup.profiles[0].password, 'fixture-login');
+    const backup = await encryptedBackup(restored.toString())(secondPassphrase);
+    assert.equal(backup.profiles[0].password, secret);
+    assert.equal(backup.profiles[0].quickCommands[0].name, '快发');
+    await view.close();
+  }
+  await testBackupExtras();
+  async function testBackupExtras() {
+    const view = await browser.newPage();
+    view.setDefaultTimeout(5000);
+    await view.goto(new URL('./dist/index.html', import.meta.url).href);
+    await view.evaluate(() => localStorage.clear());
+    await view.reload();
+    await view.locator('aside button[title="设置"]').click();
+    const file = {
+      format: 'mqdesk-backup',
+      version: 2,
+      records: [{
+        id: 'source-a', name: 'extras-demo', host: 'localhost', port: 1883, clientId: 'extras-client',
+        mqdeskQuickCommands: [{id: 'quick-a', name: '快发', topic: 'demo/quick', payload: '{}', format: 'JSON', qos: 1, retain: false, color: 'blue'}],
+      }],
+      favorites: [{id: 'fav-a', profileId: 'source-a', name: '收藏一', topic: 'favorite/topic', payload: '{}', qos: 1, retain: false, format: 'JSON', createdAt: 1}],
+      scheduledTasks: [{id: 'task-a', profileId: 'source-a', name: '定时一', topic: 'scheduled/topic', payload: '{}', format: 'JSON', qos: 0, retain: false, intervalMs: 60000, enabled: true, createdAt: 1, updatedAt: 2}],
+      preferences: {theme: 'dark', closeToTray: false, historyLimit: 123},
+    };
+    await view.locator('.settings-panel input[type=file]').setInputFiles({name: 'backup.json', mimeType: 'application/json', buffer: Buffer.from(JSON.stringify(file))});
+    await view.locator('.settings-feedback').filter({hasText: '并恢复1 个收藏、1 个定时任务、偏好设置、1 个快捷指令'}).waitFor();
+    await view.waitForSelector('[data-theme="dark"]');
+    const stored = await view.evaluate(() => ({
+      favorites: JSON.parse(localStorage.getItem('mqdesk.favorites')),
+      tasks: JSON.parse(localStorage.getItem('mqdesk.scheduledTasks')),
+      theme: localStorage.getItem('mqdesk.preferences'),
+      limit: localStorage.getItem('mqdesk.historyLimit'),
+    }));
+    assert.equal(stored.favorites[0].name, '收藏一');
+    assert.equal(stored.favorites[0].profileId, stored.tasks[0].profileId);
+    assert.notEqual(stored.favorites[0].profileId, 'source-a');
+    assert.equal(stored.theme, 'dark');
+    assert.equal(stored.limit, '123');
+    const download = view.waitForEvent('download');
+    await view.getByRole('button', {name: '导出连接', exact: true}).click();
+    const dialog = view.locator('dialog.backup-dialog');
+    await dialog.getByLabel('快捷指令', {exact: true}).uncheck();
+    assert.equal(await dialog.getByLabel('全部', {exact: true}).evaluate(el => el.indeterminate), true);
+    await dialog.getByRole('button', {name: '导出', exact: true}).click();
+    const exported = JSON.parse(await readFile(await (await download).path(), 'utf8'));
+    assert.equal(exported.format, 'mqdesk-backup');
+    assert.equal(exported.favorites[0].name, '收藏一');
+    assert.equal(exported.scheduledTasks[0].name, '定时一');
+    assert.deepEqual(exported.preferences, {theme: 'dark', closeToTray: false, historyLimit: 123});
+    assert.equal(exported.records.find(record => record.name === 'extras-demo').mqdeskQuickCommands, undefined);
+    const legacyDownload = view.waitForEvent('download');
+    await view.getByRole('button', {name: '导出连接', exact: true}).click();
+    const plainDialog = view.locator('dialog.backup-dialog');
+    await plainDialog.getByLabel('全部', {exact: true}).uncheck();
+    assert.equal(await plainDialog.getByLabel('收藏', {exact: true}).isChecked(), false);
+    await plainDialog.getByRole('button', {name: '导出', exact: true}).click();
+    const legacy = JSON.parse(await readFile(await (await legacyDownload).path(), 'utf8'));
+    assert(Array.isArray(legacy));
+    assert.equal(legacy.find(record => record.name === 'extras-demo').mqdeskQuickCommands, undefined);
     await view.close();
   }
   await testSorting();
@@ -938,6 +1020,18 @@ try {
         }
         if (method === 'Desktop.Publish') {
           return new Promise((resolve, reject) => window.pending.push({ resolve, reject }));
+        }
+        if (method === 'Desktop.SaveFile') {
+          const [name, content] = args;
+          const url = URL.createObjectURL(new Blob([content], {type: name.endsWith('.csv') ? 'text/csv;charset=utf-8' : 'application/json'}));
+          const link = document.createElement('a');
+          link.href = url;
+          link.download = name;
+          document.body.append(link);
+          link.click();
+          link.remove();
+          setTimeout(() => URL.revokeObjectURL(url), 1000);
+          return `/tmp/${name}`;
         }
         return [];
       },

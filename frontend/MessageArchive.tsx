@@ -120,8 +120,12 @@ export function MessageArchive({
 
   function download(query: MessageQuery) {
     run(async () => {
-      const count = await exportMessages(profileId, name, query, format, demo);
-      return count ? `已导出 ${count} 条消息` : "没有可导出的消息";
+      const result = await exportMessages(profileId, name, query, format, demo);
+      if (!result.count) return "没有可导出的消息";
+      if (result.canceled) return "已取消导出";
+      return result.path !== result.filename
+        ? `已导出 ${result.count} 条消息到 ${result.path}`
+        : `已导出 ${result.count} 条消息`;
     });
   }
 

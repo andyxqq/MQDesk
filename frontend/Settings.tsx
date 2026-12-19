@@ -1,16 +1,23 @@
 import { useEffect, useRef, useState, type ChangeEvent } from "react";
 import { Download, Upload } from "lucide-react";
+import { Modal, dismissModal } from "./Modal";
 import {
   encryptedBackup,
   encryptProfiles,
   parseProfileBackup,
   serializeProfiles,
+  type BackupExtras,
+  type ParsedBackup,
   type SavedProfile,
 } from "./profileTransfer";
 import {
   MAX_HISTORY_LIMIT,
   MIN_HISTORY_LIMIT,
+  isDesktop,
+  saveFile,
+  type Favorite,
   type Preferences,
+  type ScheduledPublish,
 } from "./desktop";
 import "./settings.css";
 
@@ -24,10 +31,21 @@ export type SettingsProps = {
   onPreferencesChange: (preferences: Preferences) => Promise<void>;
   profiles: readonly SavedProfile[];
   groups: string[];
-  onImport: (profiles: SavedProfile[], groups: string[]) => Promise<void>;
+  favorites: readonly Favorite[];
+  scheduledTasks: readonly ScheduledPublish[];
+  onImport: (backup: ParsedBackup) => Promise<void>;
   tell: (message: string) => void;
   version: string;
 };
+
+const defaultExportOptions = {
+  favorites: true,
+  scheduledTasks: true,
+  preferences: true,
+  quickCommands: true,
+};
+type ExportOptionKey = keyof typeof defaultExportOptions;
+const exportOptionKeys = Object.keys(defaultExportOptions) as ExportOptionKey[];
 
 const themes = {
   system: "跟随系统",
@@ -42,6 +60,8 @@ export function Settings({
   onPreferencesChange,
   profiles,
   groups,
+  favorites,
+  scheduledTasks,
   onImport,
   tell,
   version,
@@ -50,16 +70,25 @@ export function Settings({
   const [pending, setPending] = useState<
     "preferences" | "import" | "export" | null
   >(null);
+  const [exportOpen, setExportOpen] = useState(false);
   const [encrypted, setEncrypted] = useState(false);
+  const [exportOptions, setExportOptions] = useState({
+    ...defaultExportOptions,
+  });
   const [unlock, setUnlock] =
     useState<ReturnType<typeof encryptedBackup>>(null);
   const [password, setPassword] = useState("");
-  const [confirm, setConfirm] = useState("");
   function resetBackup() {
     setUnlock(null);
     setPassword("");
-    setConfirm("");
     setFeedback("");
+  }
+  function closeExport() {
+    if (pending) return;
+    setExportOpen(false);
+    setEncrypted(false);
+    setPassword("");
+    setExportOptions({ ...defaultExportOptions });
   }
   const [feedback, setFeedback] = useState("");
   const [historyLimit, setHistoryLimit] = useState(
@@ -123,13 +152,24 @@ export function Settings({
       const backup = await read();
       if (!backup) return;
       const { profiles: imported, groups: importedGroups } = backup;
-      await onImport(imported, importedGroups);
+      await onImport(backup);
       resetBackup();
       const unsupported = imported.filter(
         ({ version }) => version !== "3.1.1" && version !== "5.0",
       ).length;
+      const extras: string[] = [];
+      if (backup.favorites?.length)
+        extras.push(`${backup.favorites.length} 个收藏`);
+      if (backup.scheduledTasks?.length)
+        extras.push(`${backup.scheduledTasks.length} 个定时任务`);
+      if (backup.preferences) extras.push("偏好设置");
+      const quickCount = imported.reduce(
+        (count, profile) => count + profile.quickCommands.length,
+        0,
+      );
+      if (quickCount) extras.push(`${quickCount} 个快捷指令`);
       report(
-        `已导入 ${imported.length} 个连接、${importedGroups.length} 个分组${unsupported ? `，其中 ${unsupported} 个使用当前桌面端不支持的协议或 MQTT 版本` : ""}。`,
+        `已导入 ${imported.length} 个连接、${importedGroups.length} 个分组${extras.length ? `，并恢复${extras.join("、")}` : ""}${unsupported ? `，其中 ${unsupported} 个使用当前桌面端不支持的协议或 MQTT 版本` : ""}。`,
       );
     } catch (error) {
       report(`无法导入${error instanceof Error ? `：${error.message}` : ""}`);
@@ -139,31 +179,27 @@ export function Settings({
   }
 
   async function exportFile() {
-    if (encrypted && password !== confirm)
-      return report("两次输入的备份密码不一致");
     setPending("export");
     try {
+      const extras: BackupExtras = {
+        quickCommands: exportOptions.quickCommands,
+      };
+      if (exportOptions.favorites) extras.favorites = favorites;
+      if (exportOptions.scheduledTasks) extras.scheduledTasks = scheduledTasks;
+      if (exportOptions.preferences) extras.preferences = preferences;
       const text = encrypted
-        ? await encryptProfiles(profiles, groups, password)
-        : serializeProfiles(profiles, groups);
-      const contents = new Blob([text], {
-        type: "application/json",
-      });
-      const url = URL.createObjectURL(contents);
-      const link = document.createElement("a");
-      link.href = url;
-      link.download = encrypted
+        ? await encryptProfiles(profiles, groups, password, extras)
+        : serializeProfiles(profiles, groups, extras);
+      const filename = encrypted
         ? "mqdesk-encrypted.json"
         : "mqdesk-connections.json";
-      document.body.append(link);
-      try {
-        link.click();
-      } finally {
-        link.remove();
-        window.setTimeout(() => URL.revokeObjectURL(url), 30_000);
-      }
-      resetBackup();
-      report("已请求下载连接备份。");
+      const saved = await saveFile(filename, text, "application/json");
+      if (saved.canceled) return report("已取消导出");
+      setExportOpen(false);
+      setEncrypted(false);
+      setPassword("");
+      setExportOptions({ ...defaultExportOptions });
+      report(isDesktop ? `已保存到 ${saved.path}` : "已请求下载连接备份。");
     } catch (error) {
       report(`无法导出${error instanceof Error ? `：${error.message}` : ""}`);
     } finally {
@@ -246,48 +282,20 @@ export function Settings({
       </section>
       <section className="settings-section">
         <h3>连接备份</h3>
-        {!unlock && (
-          <label className="settings-row">
-            加密导出（包含连接密码）
-            <input
-              type="checkbox"
-              role="switch"
-              checked={encrypted}
-              disabled={!!pending}
-              onChange={(event) => {
-                resetBackup();
-                setEncrypted(event.target.checked);
-              }}
-            />
-          </label>
-        )}
         <p>
           {unlock
             ? "检测到加密备份。输入导出时设置的密码，解密后将新增连接。"
-            : encrypted
-              ? "整个文件将加密，仅供 MQDesk 导入。请妥善保存备份密码，遗忘后无法恢复。"
-              : "导出为未加密的 MQTTX JSON，不含登录密码。分组、订阅、变量、自定义 CA 和遗嘱内容均可直接查看。"}
+            : "使用 MQTTX JSON 格式导入或导出分组、连接和订阅。导入时新增连接。"}
         </p>
-        {(encrypted || unlock) && (
+        {unlock && (
           <input
             type="password"
             aria-label="备份密码"
-            placeholder={unlock ? "备份密码" : "设置备份密码（至少 8 个字符）"}
+            placeholder="备份密码"
             autoComplete="off"
             disabled={!!pending}
             value={password}
             onChange={(event) => setPassword(event.target.value)}
-          />
-        )}
-        {encrypted && !unlock && (
-          <input
-            type="password"
-            aria-label="确认备份密码"
-            placeholder="再次输入备份密码"
-            autoComplete="new-password"
-            disabled={!!pending}
-            value={confirm}
-            onChange={(event) => setConfirm(event.target.value)}
           />
         )}
         {unlock ? (
@@ -318,7 +326,7 @@ export function Settings({
               disabled={pending !== null}
               onClick={() => picker.current?.click()}
             >
-              <Upload aria-hidden="true" />
+              <Download aria-hidden="true" />
               {pending === "import" ? "导入中…" : "导入连接"}
             </button>
             <button
@@ -327,10 +335,15 @@ export function Settings({
               disabled={
                 pending !== null || (!profiles.length && !groups.length)
               }
-              onClick={exportFile}
+              onClick={() => {
+                resetBackup();
+                setEncrypted(false);
+                setExportOptions({ ...defaultExportOptions });
+                setExportOpen(true);
+              }}
             >
-              <Download aria-hidden="true" />
-              {pending === "export" ? "导出中…" : "导出连接"}
+              <Upload aria-hidden="true" />
+              导出连接
             </button>
           </div>
         )}
@@ -338,6 +351,117 @@ export function Settings({
           {feedback}
         </p>
       </section>
+      {exportOpen && (
+        <Modal title="导出连接" className="backup-dialog" close={closeExport}>
+          <form
+            aria-label="导出连接"
+            onSubmit={(event) => {
+              event.preventDefault();
+              void exportFile();
+            }}
+          >
+            <fieldset disabled={pending !== null}>
+              <label>
+                明文导出（不含密码）
+                <input
+                  type="radio"
+                  name="backup-export-mode"
+                  checked={!encrypted}
+                  onChange={() => {
+                    setEncrypted(false);
+                    setPassword("");
+                  }}
+                />
+              </label>
+              <label>
+                加密导出（包含连接密码）
+                <input
+                  type="radio"
+                  name="backup-export-mode"
+                  checked={encrypted}
+                  onChange={() => setEncrypted(true)}
+                />
+              </label>
+              {encrypted && (
+                <input
+                  type="password"
+                  aria-label="备份密码"
+                  placeholder="设置备份密码（至少 8 个字符）"
+                  autoComplete="new-password"
+                  autoFocus
+                  value={password}
+                  onChange={(event) => setPassword(event.target.value)}
+                />
+              )}
+              <fieldset className="backup-extras">
+                <legend>附加内容</legend>
+                <label>
+                  全部
+                  <input
+                    type="checkbox"
+                    checked={exportOptionKeys.every(
+                      (key) => exportOptions[key],
+                    )}
+                    ref={(element) => {
+                      if (element)
+                        element.indeterminate =
+                          exportOptionKeys.some((key) => exportOptions[key]) &&
+                          !exportOptionKeys.every((key) => exportOptions[key]);
+                    }}
+                    onChange={(event) =>
+                      setExportOptions({
+                        favorites: event.target.checked,
+                        scheduledTasks: event.target.checked,
+                        preferences: event.target.checked,
+                        quickCommands: event.target.checked,
+                      })
+                    }
+                  />
+                </label>
+                {(
+                  [
+                    ["favorites", "收藏"],
+                    ["scheduledTasks", "定时任务"],
+                    ["preferences", "偏好设置"],
+                    ["quickCommands", "快捷指令"],
+                  ] as const
+                ).map(([key, label]) => (
+                  <label key={key}>
+                    {label}
+                    <input
+                      type="checkbox"
+                      checked={exportOptions[key]}
+                      onChange={(event) =>
+                        setExportOptions((current) => ({
+                          ...current,
+                          [key]: event.target.checked,
+                        }))
+                      }
+                    />
+                  </label>
+                ))}
+              </fieldset>
+              <p>
+                {encrypted
+                  ? "整个文件将加密，仅供 MQDesk 导入。请妥善保存备份密码，遗忘后无法恢复。"
+                  : "导出为未加密的 JSON，不含登录密码。连接和分组始终全部导出；未勾选收藏、定时任务或偏好设置时保持 MQTTX JSON 格式，否则使用 MQDesk 扩展备份格式。"}
+              </p>
+              <footer>
+                <button type="button" className="btn" onClick={dismissModal}>
+                  取消
+                </button>
+                <button
+                  type="submit"
+                  className="btn primary"
+                  disabled={encrypted && password.trim().length < 8}
+                >
+                  {pending === "export" ? "导出中…" : "导出"}
+                </button>
+              </footer>
+            </fieldset>
+          </form>
+        </Modal>
+      )}
       <div className="settings-row settings-version">
         <span>版本</span>
         <span>{version}</span>

@@ -82,6 +82,7 @@ import {
 import {
   validateWill,
   type Will,
+  type ParsedBackup,
   type ProfileSubscription as Sub,
 } from "./profileTransfer";
 import {
@@ -102,6 +103,8 @@ import {
   saveBrowserDraft,
   saveDraft,
   saveFavorite,
+  saveLocalScheduledTask,
+  saveScheduledTask,
   isDesktop,
   isMac,
   loadPreferences,
@@ -1167,6 +1170,10 @@ function App() {
   async function addImportedProfiles(
     profiles: SavedProfile[],
     importedGroups: string[] = [],
+    extras: Pick<
+      ParsedBackup,
+      "favorites" | "scheduledTasks" | "preferences" | "profileIdMap"
+    > = {},
   ) {
     const next = [...new Set([...createdGroups, ...importedGroups])];
     if (importedGroups.length)
@@ -1188,6 +1195,48 @@ function App() {
       })),
     ]);
     setFolded([]);
+    if (extras.favorites?.length) {
+      const importedFavorites: Favorite[] = [];
+      for (const favorite of extras.favorites) {
+        const mapped = favorite.profileId
+          ? extras.profileIdMap?.[favorite.profileId]
+          : "";
+        if (favorite.profileId && !mapped) continue;
+        const nextFavorite: Favorite = {
+          ...favorite,
+          id: crypto.randomUUID(),
+          profileId: mapped ?? "",
+          createdAt: favorite.createdAt > 0 ? favorite.createdAt : Date.now(),
+        };
+        await saveFavorite(nextFavorite);
+        importedFavorites.push(nextFavorite);
+      }
+      if (importedFavorites.length)
+        setFavorites((prev) => [...prev, ...importedFavorites]);
+    }
+    if (extras.scheduledTasks?.length) {
+      let imported = 0;
+      for (const task of extras.scheduledTasks) {
+        const profileId = extras.profileIdMap?.[task.profileId];
+        if (!profileId) continue;
+        const now = Date.now();
+        const nextTask: ScheduledPublish = {
+          ...task,
+          id: crypto.randomUUID(),
+          profileId,
+          createdAt: task.createdAt > 0 ? task.createdAt : now,
+          updatedAt: now,
+        };
+        if (isDesktop) await saveScheduledTask(nextTask);
+        else saveLocalScheduledTask(nextTask);
+        imported++;
+      }
+      if (imported) {
+        if (isDesktop) setRealScheduled(await loadScheduledTasks(""));
+        else setSimTasks(loadLocalScheduledTasks());
+      }
+    }
+    if (extras.preferences) await changePreferences(extras.preferences);
   }
   const menuConnection =
     navMenu && "id" in navMenu
@@ -2264,7 +2313,11 @@ function App() {
                     password: profile.password,
                     subscriptions: profile.subscriptions,
                   }))}
-                onImport={addImportedProfiles}
+                favorites={favorites}
+                scheduledTasks={isDesktop ? realScheduled : simTasks}
+                onImport={(backup) =>
+                  addImportedProfiles(backup.profiles, backup.groups, backup)
+                }
                 version={version}
                 tell={tell}
               />

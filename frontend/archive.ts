@@ -1,4 +1,4 @@
-import { desktopCall, type Message } from "./desktop";
+import { desktopCall, saveFile, type Message } from "./desktop";
 import { messageSize } from "./payload";
 
 export type ArchiveMessage = Omit<Message, "id" | "stamp"> & {
@@ -107,22 +107,12 @@ export async function exportMessages(
     if (rows.length < page.limit) break;
     page.before = rows[rows.length - 1].id;
   }
-  if (!count) return 0;
+  if (!count) return { count, canceled: false, path: "", filename: "" };
   if (!csv) chunks.push("\n]");
-  const url = URL.createObjectURL(
-    new Blob(chunks, {
-      type: csv ? "text/csv;charset=utf-8" : "application/json",
-    }),
-  );
-  const link = document.createElement("a");
-  link.href = url;
-  link.download = `mqdesk-${name.replace(/[\\/:*?"<>|]/g, "_")}-${Date.now()}.${format}`;
-  document.body.append(link);
-  try {
-    link.click();
-  } finally {
-    link.remove();
-    setTimeout(() => URL.revokeObjectURL(url), 60000);
-  }
-  return count;
+  const filename = `mqdesk-${name.replace(/[\\/:*?"<>|]/g, "_")}-${Date.now()}.${format}`;
+  const blob = new Blob(chunks, {
+    type: csv ? "text/csv;charset=utf-8" : "application/json",
+  });
+  const saved = await saveFile(filename, await blob.text(), blob.type);
+  return { count, canceled: saved.canceled, path: saved.path, filename };
 }

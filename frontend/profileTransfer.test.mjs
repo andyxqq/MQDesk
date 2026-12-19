@@ -122,3 +122,133 @@ test("cyclic collections fail import", () => {
     /父分组/,
   );
 });
+
+test("extended backup preserves selected extras and remaps profile references", async () => {
+  const [profile] = parseProfiles(
+    JSON.stringify({
+      id: "source-a",
+      name: "extras",
+      host: "localhost",
+      port: 1883,
+      clientId: "client-a",
+      password: "secret-a",
+      mqdeskQuickCommands: [
+        {
+          id: "quick-a",
+          name: "快发",
+          topic: "quick/topic",
+          payload: "{}",
+          format: "JSON",
+          qos: 1,
+          retain: false,
+          color: "blue",
+        },
+      ],
+    }),
+  );
+  profile.id = "source-a";
+  const favorites = [
+    {
+      id: "fav-a",
+      profileId: "source-a",
+      name: "收藏一",
+      topic: "favorite/topic",
+      payload: "{}",
+      qos: 1,
+      retain: true,
+      format: "JSON",
+      createdAt: 10,
+    },
+  ];
+  const scheduledTasks = [
+    {
+      id: "task-a",
+      profileId: "source-a",
+      name: "定时一",
+      topic: "scheduled/topic",
+      payload: "{}",
+      format: "JSON",
+      qos: 0,
+      retain: false,
+      intervalMs: 60_000,
+      enabled: true,
+      createdAt: 20,
+      updatedAt: 30,
+    },
+  ];
+  const preferences = { theme: "dark", closeToTray: true, historyLimit: 123 };
+  const extras = { favorites, scheduledTasks, preferences };
+  const text = serializeProfiles([profile], ["A/B"], extras);
+  const data = JSON.parse(text);
+  assert.equal(data.format, "mqdesk-backup");
+  assert.equal(data.version, 2);
+  assert.deepEqual(data.favorites, favorites);
+  assert.deepEqual(data.scheduledTasks, scheduledTasks);
+  assert.deepEqual(data.preferences, preferences);
+  assert.equal(data.records.at(-1).mqdeskQuickCommands[0].name, "快发");
+  const parsed = parseProfileBackup(text);
+  assert.notEqual(parsed.profiles[0].id, "source-a");
+  assert.equal(parsed.profileIdMap["source-a"], parsed.profiles[0].id);
+  assert.equal(parsed.favorites[0].profileId, "source-a");
+  assert.deepEqual(parsed.favorites, favorites);
+  assert.deepEqual(parsed.scheduledTasks, scheduledTasks);
+  assert.deepEqual(parsed.preferences, preferences);
+  assert.equal(parsed.profiles[0].quickCommands[0].name, "快发");
+
+  const selected = JSON.parse(
+    serializeProfiles([profile], [], {
+      quickCommands: false,
+      favorites,
+    }),
+  );
+  assert.equal(selected.records.at(-1).mqdeskQuickCommands, undefined);
+  assert(!("scheduledTasks" in selected));
+  assert(!("preferences" in selected));
+
+  const legacy = JSON.parse(serializeProfiles([profile]));
+  assert(Array.isArray(legacy));
+  assert.equal(legacy.at(-1).mqdeskQuickCommands[0].name, "快发");
+
+  const encrypted = await encryptProfiles(
+    [profile],
+    ["A/B"],
+    "backup-pass",
+    { quickCommands: false, ...extras },
+  );
+  const decrypted = await encryptedBackup(encrypted)("backup-pass");
+  assert.equal(decrypted.profiles[0].quickCommands.length, 0);
+  assert.deepEqual(decrypted.favorites, favorites);
+  assert.deepEqual(decrypted.scheduledTasks, scheduledTasks);
+  assert.deepEqual(decrypted.preferences, preferences);
+
+  const invalid = (modify) => {
+    const copy = structuredClone(data);
+    modify(copy);
+    return JSON.stringify(copy);
+  };
+  assert.throws(
+    () => parseProfileBackup(invalid((value) => (value.version = 1))),
+    /备份版本/,
+  );
+  assert.throws(
+    () =>
+      parseProfileBackup(
+        invalid((value) => (value.favorites[0].topic = "favorite/+")),
+      ),
+    /收藏 1的主题/,
+  );
+  assert.throws(
+    () =>
+      parseProfileBackup(
+        invalid((value) => (value.scheduledTasks[0].intervalMs = 10)),
+      ),
+    /定时任务 1的间隔/,
+  );
+  assert.throws(
+    () =>
+      parseProfileBackup(
+        invalid((value) => (value.preferences.theme = "blue")),
+      ),
+    /偏好设置主题/,
+  );
+});

@@ -5,6 +5,7 @@ import {
 } from "./topicVariables";
 
 import { parseCommands, type QuickCommand } from "./quickCommands";
+import type { Favorite, Preferences, ScheduledPublish } from "./desktop";
 export type ProfileSubscription = {
   topic: string;
   alias?: string;
@@ -57,6 +58,22 @@ function parseWill(value: unknown): Will | null {
   validateWill(will);
   return will;
 }
+export type BackupExtras = {
+  quickCommands?: boolean;
+  favorites?: readonly Favorite[];
+  scheduledTasks?: readonly ScheduledPublish[];
+  preferences?: Preferences;
+};
+
+export type ParsedBackup = {
+  profiles: SavedProfile[];
+  groups: string[];
+  favorites?: Favorite[];
+  scheduledTasks?: ScheduledPublish[];
+  preferences?: Preferences;
+  profileIdMap?: Record<string, string>;
+};
+
 export type SavedProfile = {
   path: string;
   caPem: string;
@@ -128,6 +145,117 @@ function integer(
   return value;
 }
 
+function payloadFormat(value: unknown, field: string): PayloadFormat {
+  if (typeof value !== "string" || !formats.includes(value as PayloadFormat))
+    invalid(field);
+  return value as PayloadFormat;
+}
+
+function validTopic(value: string, field: string) {
+  if (!value || /[+#\0]/.test(value)) invalid(field);
+  return value;
+}
+
+function parseFavorites(value: unknown): Favorite[] {
+  if (!Array.isArray(value)) invalid("收藏列表");
+  return value.map((item, index) => {
+    const label = `收藏 ${index + 1}`;
+    if (!object(item)) invalid(label);
+    const topic = validTopic(
+      requiredText(item.topic, `${label}的主题`).trim(),
+      `${label}的主题`,
+    );
+    const format = payloadFormat(item.format, `${label}的格式`);
+    return {
+      id: optionalText(item.id, `${label}的 ID`).trim() || crypto.randomUUID(),
+      profileId: optionalText(item.profileId, `${label}的连接`).trim(),
+      name: optionalText(item.name, `${label}的名称`).trim() || topic,
+      topic,
+      payload: optionalText(item.payload, `${label}的消息`),
+      qos: integer(item.qos ?? 0, `${label}的 QoS`, 0, 2),
+      retain: boolean(item.retain, `${label}的 Retain`, false),
+      format,
+      createdAt: integer(
+        item.createdAt ?? 0,
+        `${label}的创建时间`,
+        0,
+        Number.MAX_SAFE_INTEGER,
+      ),
+    };
+  });
+}
+
+function parseScheduledTasks(value: unknown): ScheduledPublish[] {
+  if (!Array.isArray(value)) invalid("定时任务列表");
+  return value.map((item, index) => {
+    const label = `定时任务 ${index + 1}`;
+    if (!object(item)) invalid(label);
+    const topic = validTopic(
+      requiredText(item.topic, `${label}的主题`).trim(),
+      `${label}的主题`,
+    );
+    const format = payloadFormat(item.format, `${label}的格式`);
+    const payload = optionalText(item.payload, `${label}的消息`);
+    if (format === "JSON") {
+      try {
+        JSON.parse(payload);
+      } catch {
+        invalid(`${label}的消息`);
+      }
+    } else if (format === "Hex" || format === "Base64") {
+      try {
+        binaryInput(format, payload);
+      } catch {
+        invalid(`${label}的消息`);
+      }
+    }
+    return {
+      id: optionalText(item.id, `${label}的 ID`).trim() || crypto.randomUUID(),
+      profileId: requiredText(item.profileId, `${label}的连接`).trim(),
+      name: optionalText(item.name, `${label}的名称`).trim() || topic,
+      topic,
+      payload,
+      format,
+      qos: integer(item.qos ?? 0, `${label}的 QoS`, 0, 2),
+      retain: boolean(item.retain, `${label}的 Retain`, false),
+      intervalMs: integer(item.intervalMs, `${label}的间隔`, 100, 86_400_000),
+      enabled: boolean(item.enabled, `${label}的启用状态`, true),
+      createdAt: integer(
+        item.createdAt ?? 0,
+        `${label}的创建时间`,
+        0,
+        Number.MAX_SAFE_INTEGER,
+      ),
+      updatedAt: integer(
+        item.updatedAt ?? 0,
+        `${label}的更新时间`,
+        0,
+        Number.MAX_SAFE_INTEGER,
+      ),
+    };
+  });
+}
+
+function parsePreferences(value: unknown): Preferences {
+  if (!object(value)) invalid("偏好设置");
+  if (
+    value.theme !== "light" &&
+    value.theme !== "dark" &&
+    value.theme !== "system"
+  )
+    invalid("偏好设置主题");
+  return {
+    theme: value.theme,
+    closeToTray: boolean(value.closeToTray, "偏好设置关闭到托盘", false),
+    historyLimit: integer(
+      value.historyLimit ?? 500,
+      "发送历史上限",
+      1,
+      100_000,
+    ),
+  };
+}
+
 function parseSubscriptions(value: unknown): ProfileSubscription[] {
   if (value === undefined) return [];
   if (!Array.isArray(value)) invalid("订阅列表");
@@ -162,14 +290,21 @@ export function parseProfiles(text: string): SavedProfile[] {
   return parseProfileBackup(text).profiles;
 }
 
-export function parseProfileBackup(text: string) {
+export function parseProfileBackup(text: string): ParsedBackup {
   let data: unknown;
   try {
     data = JSON.parse(text.replace(/^\uFEFF/, ""));
   } catch {
     throw new Error("无法读取 JSON，请选择 MQTTX 格式的连接备份文件");
   }
-  const records: unknown[] = Array.isArray(data) ? data : [data];
+  const root = object(data) && data.format === "mqdesk-backup" ? data : null;
+  if (root && root.version !== 2) throw new Error("不支持此备份版本");
+  if (root && !Array.isArray(root.records)) invalid("备份记录");
+  const records: unknown[] = root
+    ? (root.records as unknown[])
+    : Array.isArray(data)
+      ? data
+      : [data];
   const collections = new Map<unknown, Fields>();
   const groups = new Set<string>();
   function addGroup(path: string) {
@@ -199,6 +334,7 @@ export function parseProfileBackup(text: string) {
     return parts.reverse().join("/");
   }
   const profiles: SavedProfile[] = [];
+  const profileIdMap: Record<string, string> = {};
   for (const [index, value] of records.entries()) {
     try {
       if (!object(value)) invalid("连接记录");
@@ -259,9 +395,11 @@ export function parseProfileBackup(text: string) {
       const variables = validateVariables(Object.entries(raw));
       const subscriptions = parseSubscriptions(value.subscriptions);
       resolvedSubscriptions(subscriptions, variables);
+      const importedId = crypto.randomUUID();
+      if (root && value.id != null) profileIdMap[String(value.id)] = importedId;
       profiles.push({
         // Import copies so backup IDs cannot overwrite existing profiles.
-        id: crypto.randomUUID(),
+        id: importedId,
         group,
         name,
         host,
@@ -303,7 +441,16 @@ export function parseProfileBackup(text: string) {
   }
   if (!profiles.length && !groups.size)
     throw new Error("备份文件中没有连接配置或分组");
-  return { profiles, groups: [...groups] };
+  const result: ParsedBackup = { profiles, groups: [...groups] };
+  if (root) {
+    result.profileIdMap = profileIdMap;
+    if ("favorites" in root) result.favorites = parseFavorites(root.favorites);
+    if ("scheduledTasks" in root)
+      result.scheduledTasks = parseScheduledTasks(root.scheduledTasks);
+    if ("preferences" in root)
+      result.preferences = parsePreferences(root.preferences);
+  }
+  return result;
 }
 
 // Version 1 fixes PBKDF2-SHA256 parameters and AES-256-GCM with a 128-bit tag.
@@ -335,6 +482,7 @@ export async function encryptProfiles(
   profiles: readonly SavedProfile[],
   groups: readonly string[],
   password: string,
+  extras: BackupExtras = {},
 ) {
   if (password.trim().length < 8) throw new Error("备份密码至少需要 8 个字符");
   const salt = crypto.getRandomValues(new Uint8Array(16));
@@ -343,7 +491,7 @@ export async function encryptProfiles(
   const encrypted = await crypto.subtle.encrypt(
     { name: "AES-GCM", iv },
     key,
-    new TextEncoder().encode(serializeBackup(profiles, groups, true)),
+    new TextEncoder().encode(serializeBackup(profiles, groups, true, extras)),
   );
   return JSON.stringify({
     mqdeskEncrypted: 1,
@@ -386,14 +534,16 @@ export function encryptedBackup(text: string) {
 export function serializeProfiles(
   profiles: readonly SavedProfile[],
   groups: readonly string[] = [],
+  extras: BackupExtras = {},
 ): string {
-  return serializeBackup(profiles, groups, false);
+  return serializeBackup(profiles, groups, false, extras);
 }
 
 function serializeBackup(
   profiles: readonly SavedProfile[],
   groups: readonly string[],
   includePasswords: boolean,
+  extras: BackupExtras = {},
 ) {
   const collections = new Map<
     string,
@@ -426,9 +576,10 @@ function serializeBackup(
     return {
       id: profile.id,
       mqdeskGroup: profile.group || undefined,
-      mqdeskQuickCommands: profile.quickCommands.length
-        ? profile.quickCommands
-        : undefined,
+      mqdeskQuickCommands:
+        extras.quickCommands !== false && profile.quickCommands.length
+          ? profile.quickCommands
+          : undefined,
       mqdeskVariables: Object.keys(profile.variables).length
         ? profile.variables
         : undefined,
@@ -476,7 +627,76 @@ function serializeBackup(
       messages: [],
     };
   });
-  return (
-    JSON.stringify([...collections.values(), ...connections], null, 2) + "\n"
-  );
+  const records = [...collections.values(), ...connections];
+  const hasExtras =
+    extras.favorites !== undefined ||
+    extras.scheduledTasks !== undefined ||
+    extras.preferences !== undefined;
+  if (!hasExtras) return JSON.stringify(records, null, 2) + "\n";
+  const backup: Fields = {
+    format: "mqdesk-backup",
+    version: 2,
+    records,
+  };
+  if (extras.favorites !== undefined)
+    backup.favorites = extras.favorites.map(
+      ({
+        id,
+        profileId,
+        name,
+        topic,
+        payload,
+        qos,
+        retain,
+        format,
+        createdAt,
+      }) => ({
+        id,
+        profileId,
+        name,
+        topic,
+        payload,
+        qos,
+        retain,
+        format,
+        createdAt,
+      }),
+    );
+  if (extras.scheduledTasks !== undefined)
+    backup.scheduledTasks = extras.scheduledTasks.map(
+      ({
+        id,
+        profileId,
+        name,
+        topic,
+        payload,
+        format,
+        qos,
+        retain,
+        intervalMs,
+        enabled,
+        createdAt,
+        updatedAt,
+      }) => ({
+        id,
+        profileId,
+        name,
+        topic,
+        payload,
+        format,
+        qos,
+        retain,
+        intervalMs,
+        enabled,
+        createdAt,
+        updatedAt,
+      }),
+    );
+  if (extras.preferences !== undefined)
+    backup.preferences = {
+      theme: extras.preferences.theme,
+      closeToTray: extras.preferences.closeToTray,
+      historyLimit: extras.preferences.historyLimit,
+    };
+  return JSON.stringify(backup, null, 2) + "\n";
 }

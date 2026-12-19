@@ -33,6 +33,31 @@ export function desktopCall<T>(method: string, ...args: unknown[]): Promise<T> {
   return desktop!.call(`Desktop.${method}`, ...args) as Promise<T>;
 }
 
+export type SaveFileResult = { canceled: boolean; path: string };
+
+export async function saveFile(
+  name: string,
+  text: string,
+  type = "application/json",
+): Promise<SaveFileResult> {
+  if (desktop) {
+    const path = await desktopCall<string>("SaveFile", name, text);
+    return { canceled: !path, path };
+  }
+  const url = URL.createObjectURL(new Blob([text], { type }));
+  const link = document.createElement("a");
+  link.href = url;
+  link.download = name;
+  document.body.append(link);
+  try {
+    link.click();
+  } finally {
+    link.remove();
+    window.setTimeout(() => URL.revokeObjectURL(url), 30_000);
+  }
+  return { canceled: false, path: name };
+}
+
 export const isDesktop = !!desktop;
 export const isMac = desktop?.platform === "darwin";
 export const desktopWindow =
