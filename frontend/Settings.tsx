@@ -1,11 +1,15 @@
-import { useRef, useState, type ChangeEvent } from "react";
+import { useEffect, useRef, useState, type ChangeEvent } from "react";
 import { Download, Upload } from "lucide-react";
 import {
   parseProfiles,
   serializeProfiles,
   type SavedProfile,
 } from "./profileTransfer";
-import type { Preferences } from "./desktop";
+import {
+  MAX_HISTORY_LIMIT,
+  MIN_HISTORY_LIMIT,
+  type Preferences,
+} from "./desktop";
 import "./settings.css";
 
 export type { SavedProfile } from "./profileTransfer";
@@ -41,6 +45,23 @@ export function Settings({
   const picker = useRef<HTMLInputElement>(null);
   const [pending, setPending] = useState<"preferences" | "import" | null>(null);
   const [feedback, setFeedback] = useState("");
+  const [historyLimit, setHistoryLimit] = useState(
+    String(preferences.historyLimit),
+  );
+
+  useEffect(() => {
+    setHistoryLimit(String(preferences.historyLimit));
+  }, [preferences.historyLimit]);
+
+  async function commitHistoryLimit() {
+    const parsed = Math.round(Number(historyLimit));
+    const next = Number.isFinite(parsed)
+      ? Math.min(MAX_HISTORY_LIMIT, Math.max(MIN_HISTORY_LIMIT, parsed))
+      : preferences.historyLimit;
+    setHistoryLimit(String(next));
+    if (next !== preferences.historyLimit)
+      await update({ ...preferences, historyLimit: next });
+  }
 
   function report(message: string) {
     setFeedback(message);
@@ -136,6 +157,25 @@ export function Settings({
             role="switch"
             checked={tolerant}
             onChange={(event) => onToleranceChange(event.currentTarget.checked)}
+          />
+        </label>
+        <label className="settings-row" title={`保存最近 ${MIN_HISTORY_LIMIT}–${MAX_HISTORY_LIMIT} 条发送记录`}>
+          <span>发送历史上限</span>
+          <input
+            type="number"
+            min={MIN_HISTORY_LIMIT}
+            max={MAX_HISTORY_LIMIT}
+            step={1}
+            value={historyLimit}
+            aria-disabled={pending !== null}
+            onChange={(event) => setHistoryLimit(event.currentTarget.value)}
+            onBlur={() => void commitHistoryLimit()}
+            onKeyDown={(event) => {
+              if (event.key === "Enter") {
+                event.preventDefault();
+                event.currentTarget.blur();
+              }
+            }}
           />
         </label>
         <label className="settings-row">

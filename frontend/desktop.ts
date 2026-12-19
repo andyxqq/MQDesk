@@ -45,7 +45,12 @@ export function saveProfile(settings: object, password: string) {
 export type Preferences = {
   theme: "light" | "dark" | "system";
   closeToTray: boolean;
+  historyLimit: number;
 };
+
+export const DEFAULT_HISTORY_LIMIT = 500;
+export const MIN_HISTORY_LIMIT = 1;
+export const MAX_HISTORY_LIMIT = 100_000;
 
 export function loadPreferences() {
   return desktop!.call("Desktop.GetPreferences") as Promise<Preferences>;
@@ -53,6 +58,329 @@ export function loadPreferences() {
 
 export function savePreferences(preferences: Preferences) {
   return desktop!.call("Desktop.SavePreferences", preferences);
+}
+
+export type Draft = {
+  profileId: string;
+  topic: string;
+  payload: string;
+  format: "JSON" | "Text";
+  qos: number;
+  retain: boolean;
+  updatedAt: number;
+};
+
+const draftsKey = "mqdesk.drafts";
+
+function validDraft(value: unknown): value is Draft {
+  if (!value || typeof value !== "object") return false;
+  const draft = value as Draft;
+  return (
+    typeof draft.profileId === "string" &&
+    !!draft.profileId.trim() &&
+    typeof draft.topic === "string" &&
+    typeof draft.payload === "string" &&
+    ["JSON", "Text"].includes(draft.format) &&
+    [0, 1, 2].includes(draft.qos) &&
+    typeof draft.retain === "boolean"
+  );
+}
+
+function normalizeDraft(draft: Draft): Draft {
+  if (!validDraft(draft)) throw new Error("草稿内容无效");
+  return {
+    profileId: draft.profileId.trim(),
+    topic: draft.topic,
+    payload: draft.payload,
+    format: draft.format,
+    qos: draft.qos,
+    retain: draft.retain,
+    updatedAt: draft.updatedAt > 0 ? draft.updatedAt : Date.now(),
+  };
+}
+
+export function loadBrowserDrafts(): Draft[] {
+  try {
+    const stored = JSON.parse(localStorage.getItem(draftsKey) ?? "[]");
+    return Array.isArray(stored) ? stored.filter(validDraft) : [];
+  } catch {
+    return [];
+  }
+}
+
+export function saveBrowserDraft(draft: Draft) {
+  const normalized = normalizeDraft(draft);
+  const drafts = loadBrowserDrafts();
+  const index = drafts.findIndex(
+    (item) => item.profileId === normalized.profileId,
+  );
+  if (index >= 0) drafts[index] = normalized;
+  else drafts.push(normalized);
+  localStorage.setItem(draftsKey, JSON.stringify(drafts));
+}
+
+export function loadDrafts(): Promise<Draft[]> {
+  if (desktop) return desktop.call("Desktop.Drafts") as Promise<Draft[]>;
+  return Promise.resolve(loadBrowserDrafts());
+}
+
+export async function saveDraft(draft: Draft) {
+  if (desktop) {
+    await desktop.call("Desktop.SaveDraft", draft);
+    return;
+  }
+  saveBrowserDraft(draft);
+}
+
+export type HistoryEntry = {
+  id: number;
+  profileId: string;
+  topic: string;
+  payload: string;
+  format: "JSON" | "Text";
+  qos: number;
+  retain: boolean;
+  sentAt: number;
+};
+
+const historyKey = "mqdesk.history";
+
+function validHistoryEntry(value: unknown): value is HistoryEntry {
+  if (!value || typeof value !== "object") return false;
+  const entry = value as HistoryEntry;
+  return (
+    typeof entry.id === "number" &&
+    typeof entry.profileId === "string" &&
+    !!entry.profileId.trim() &&
+    typeof entry.topic === "string" &&
+    typeof entry.payload === "string" &&
+    ["JSON", "Text"].includes(entry.format) &&
+    [0, 1, 2].includes(entry.qos) &&
+    typeof entry.retain === "boolean" &&
+    typeof entry.sentAt === "number"
+  );
+}
+
+function historyLimit(limit: number) {
+  return Number.isInteger(limit) && limit >= 1 && limit <= MAX_HISTORY_LIMIT
+    ? limit
+    : DEFAULT_HISTORY_LIMIT;
+}
+
+function browserHistoryAll(): HistoryEntry[] {
+  try {
+    const stored = JSON.parse(localStorage.getItem(historyKey) ?? "[]");
+    return Array.isArray(stored) ? stored.filter(validHistoryEntry) : [];
+  } catch {
+    return [];
+  }
+}
+
+export function browserPublishHistory(
+  profileId: string,
+  limit: number,
+): HistoryEntry[] {
+  return browserHistoryAll()
+    .filter((entry) => entry.profileId === profileId)
+    .sort((a, b) => b.sentAt - a.sentAt || b.id - a.id)
+    .slice(0, historyLimit(limit));
+}
+
+export function addBrowserHistory(
+  entry: Omit<HistoryEntry, "id">,
+  limit: number,
+): HistoryEntry {
+  const all = browserHistoryAll();
+  const full: HistoryEntry = {
+    ...entry,
+    id: all.reduce((max, item) => Math.max(max, item.id), 0) + 1,
+  };
+  all.push(full);
+  const size = historyLimit(limit);
+  const target = all
+    .filter((item) => item.profileId === entry.profileId)
+    .sort((a, b) => b.sentAt - a.sentAt || b.id - a.id);
+  if (target.length > size) {
+    const keep = new Set(target.slice(0, size).map((item) => item.id));
+    const kept = all.filter(
+      (item) => item.profileId !== entry.profileId || keep.has(item.id),
+    );
+    localStorage.setItem(historyKey, JSON.stringify(kept));
+  } else {
+    localStorage.setItem(historyKey, JSON.stringify(all));
+  }
+  return full;
+}
+
+export function pruneBrowserHistory(limit: number) {
+  const size = historyLimit(limit);
+  const groups = new Map<string, HistoryEntry[]>();
+  for (const entry of browserHistoryAll()) {
+    const items = groups.get(entry.profileId) ?? [];
+    items.push(entry);
+    groups.set(entry.profileId, items);
+  }
+  const kept: HistoryEntry[] = [];
+  for (const items of groups.values()) {
+    items.sort((a, b) => b.sentAt - a.sentAt || b.id - a.id);
+    kept.push(...items.slice(0, size));
+  }
+  localStorage.setItem(historyKey, JSON.stringify(kept));
+}
+
+export function loadPublishHistory(profileId: string) {
+  return desktop!.call(
+    "Desktop.PublishHistory",
+    profileId,
+  ) as Promise<HistoryEntry[]>;
+}
+
+export type ScheduledPublish = {
+  id: string;
+  profileId: string;
+  name: string;
+  topic: string;
+  payload: string;
+  format: "JSON" | "Text";
+  qos: number;
+  retain: boolean;
+  intervalMs: number;
+  enabled: boolean;
+  createdAt: number;
+  updatedAt: number;
+};
+
+export type ScheduledTask = ScheduledPublish & {
+  nextRun: number;
+  lastRun: number;
+  lastError: string;
+};
+
+const scheduledKey = "mqdesk.scheduledTasks";
+export const MIN_SCHEDULED_INTERVAL_MS = 100;
+export const MAX_SCHEDULED_INTERVAL_MS = 86_400_000;
+
+function validScheduled(value: unknown): value is ScheduledPublish {
+  if (!value || typeof value !== "object") return false;
+  const task = value as ScheduledPublish;
+  return (
+    typeof task.id === "string" &&
+    typeof task.profileId === "string" &&
+    typeof task.name === "string" &&
+    typeof task.topic === "string" &&
+    task.topic.trim().length > 0 &&
+    !/[+#\0]/.test(task.topic) &&
+    typeof task.payload === "string" &&
+    ["JSON", "Text"].includes(task.format) &&
+    [0, 1, 2].includes(task.qos) &&
+    typeof task.retain === "boolean" &&
+    Number.isInteger(task.intervalMs) &&
+    task.intervalMs >= MIN_SCHEDULED_INTERVAL_MS &&
+    task.intervalMs <= MAX_SCHEDULED_INTERVAL_MS &&
+    typeof task.enabled === "boolean"
+  );
+}
+
+function normalizeScheduled(task: ScheduledPublish): ScheduledPublish {
+  const id = task.id.trim();
+  const profileId = task.profileId.trim();
+  const topic = task.topic.trim();
+  if (!id) throw new Error("定时任务 ID 不能为空");
+  if (!profileId) throw new Error("定时任务所属连接不能为空");
+  if (!topic || /[+#\0]/.test(topic))
+    throw new Error("发布主题不能为空或包含通配符");
+  if (!["JSON", "Text"].includes(task.format))
+    throw new Error("定时任务格式必须为 JSON 或 Text");
+  if (!Number.isInteger(task.qos) || task.qos < 0 || task.qos > 2)
+    throw new Error("QoS 必须为 0、1 或 2");
+  if (
+    !Number.isInteger(task.intervalMs) ||
+    task.intervalMs < MIN_SCHEDULED_INTERVAL_MS ||
+    task.intervalMs > MAX_SCHEDULED_INTERVAL_MS
+  )
+    throw new Error("定时任务间隔必须在 100ms 到 24h 之间");
+  const now = Date.now();
+  return {
+    id,
+    profileId,
+    name: task.name.trim() || topic,
+    topic,
+    payload: task.payload,
+    format: task.format,
+    qos: task.qos,
+    retain: task.retain,
+    intervalMs: task.intervalMs,
+    enabled: task.enabled,
+    createdAt: task.createdAt > 0 ? task.createdAt : now,
+    updatedAt: now,
+  };
+}
+
+export function loadLocalScheduledTasks(): ScheduledPublish[] {
+  try {
+    const stored = JSON.parse(localStorage.getItem(scheduledKey) ?? "[]");
+    return Array.isArray(stored) ? stored.filter(validScheduled) : [];
+  } catch {
+    return [];
+  }
+}
+
+export function saveLocalScheduledTask(task: ScheduledPublish) {
+  const normalized = normalizeScheduled(task);
+  const tasks = loadLocalScheduledTasks();
+  const index = tasks.findIndex((item) => item.id === normalized.id);
+  if (index >= 0) {
+    normalized.createdAt = tasks[index].createdAt || normalized.createdAt;
+    tasks[index] = normalized;
+  } else tasks.push(normalized);
+  localStorage.setItem(scheduledKey, JSON.stringify(tasks));
+  return normalized;
+}
+
+export function deleteLocalScheduledTask(id: string) {
+  const tasks = loadLocalScheduledTasks().filter((item) => item.id !== id);
+  localStorage.setItem(scheduledKey, JSON.stringify(tasks));
+  return tasks;
+}
+
+export function deleteBrowserProfileData(profileId: string) {
+  localStorage.setItem(
+    draftsKey,
+    JSON.stringify(
+      loadBrowserDrafts().filter((item) => item.profileId !== profileId),
+    ),
+  );
+  localStorage.setItem(
+    historyKey,
+    JSON.stringify(
+      browserHistoryAll().filter((item) => item.profileId !== profileId),
+    ),
+  );
+  localStorage.setItem(
+    scheduledKey,
+    JSON.stringify(
+      loadLocalScheduledTasks().filter((item) => item.profileId !== profileId),
+    ),
+  );
+}
+
+export function loadScheduledTasks(profileId: string) {
+  return desktop!.call(
+    "Desktop.ScheduledTasks",
+    profileId,
+  ) as Promise<ScheduledTask[]>;
+}
+
+export function saveScheduledTask(task: ScheduledPublish) {
+  return desktop!.call("Desktop.SaveScheduledTask", task);
+}
+
+export function deleteScheduledTask(id: string) {
+  return desktop!.call("Desktop.DeleteScheduledTask", id);
+}
+
+export function runScheduledTask(id: string) {
+  return desktop!.call("Desktop.RunScheduledTask", id);
 }
 
 export function deleteProfile(id: string) {
@@ -148,6 +476,7 @@ export type MQTTState = "connecting" | "online" | "retrying" | "offline";
 type MQTTEvent = { state?: MQTTState; detail?: string; message?: Message };
 
 export function connectMQTT(
+  profileId: string,
   id: string,
   config: MQTTConfig,
   filters: Record<string, number>,
@@ -164,7 +493,7 @@ export function connectMQTT(
     channel.close();
   };
   void desktop
-    .call("Desktop.Connect", id, config, filters, channel)
+    .call("Desktop.Connect", profileId, id, config, filters, channel)
     .then(
       () => {
         if (active) receive({ state: "offline" });
@@ -186,6 +515,8 @@ export function setMQTTSubscriptions(
 
 export function publishMQTT(
   id: string,
+  profileId: string,
+  format: "JSON" | "Text",
   topic: string,
   qos: number,
   retain: boolean,
@@ -194,7 +525,9 @@ export function publishMQTT(
   return desktop!.call(
     "Desktop.Publish",
     id,
+    profileId,
     topic,
+    format,
     qos,
     retain,
     text,

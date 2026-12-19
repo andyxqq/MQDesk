@@ -10,13 +10,13 @@ func TestPreferencesPersist(t *testing.T) {
 	}
 	defer store.Close()
 
-	if got, err := store.GetPreferences(); err != nil || got != (Preferences{Theme: "light"}) {
+	if got, err := store.GetPreferences(); err != nil || got != (Preferences{Theme: "light", HistoryLimit: DefaultHistoryLimit}) {
 		t.Fatalf("default preferences = %+v, %v", got, err)
 	}
-	if err := store.SavePreferences(Preferences{Theme: "dark", CloseToTray: true}); err != nil {
+	if err := store.SavePreferences(Preferences{Theme: "dark", CloseToTray: true, HistoryLimit: 200}); err != nil {
 		t.Fatal(err)
 	}
-	want := Preferences{Theme: "system", CloseToTray: true}
+	want := Preferences{Theme: "system", CloseToTray: true, HistoryLimit: 1000}
 	if err := store.SavePreferences(want); err != nil {
 		t.Fatal(err)
 	}

@@ -47,6 +47,7 @@ type Event struct {
 
 type Service struct {
 	sessions sync.Map
+	profiles sync.Map
 }
 
 type session struct {
@@ -59,7 +60,7 @@ type session struct {
 }
 
 var sequence atomic.Uint64
-var errOffline = errors.New("MQTT 连接已断开")
+var ErrOffline = errors.New("MQTT 连接已断开")
 
 func message(topic string, qos byte, retain bool, text string, sent bool) Message {
 	return Message{ID: fmt.Sprintf("mqtt-%d", sequence.Add(1)), Sent: sent, Topic: topic, QoS: qos,
@@ -103,7 +104,7 @@ func validateFilters(filters map[string]byte) error {
 }
 
 // Run owns the network connection and reconnects until the caller cancels.
-func (service *Service) Run(ctx context.Context, id string, cfg Config, filters map[string]byte, emit func(Event) error) error {
+func (service *Service) Run(ctx context.Context, profileID, id string, cfg Config, filters map[string]byte, emit func(Event) error) error {
 	addr, err := cfg.address()
 	if err != nil {
 		return err
@@ -116,6 +117,10 @@ func (service *Service) Run(ctx context.Context, id string, cfg Config, filters 
 		return errors.New("连接已启动")
 	}
 	defer service.sessions.Delete(id)
+	if profileID != "" {
+		service.profiles.Store(profileID, id)
+		defer service.profiles.CompareAndDelete(profileID, id)
+	}
 
 	for {
 		if err := emit(Event{State: "connecting"}); err != nil {
@@ -245,7 +250,7 @@ func (service *Service) SetSubscriptions(id string, filters map[string]byte) err
 	}
 	value, ok := service.sessions.Load(id)
 	if !ok {
-		return errOffline
+		return ErrOffline
 	}
 	s := value.(*session)
 	s.mu.Lock()
@@ -265,20 +270,51 @@ func (service *Service) SetSubscriptions(id string, filters map[string]byte) err
 	return nil
 }
 
+func (service *Service) PublishByProfile(profileID, topic string, qos byte, retain bool, text string) (Message, error) {
+	value, ok := service.profiles.Load(profileID)
+	if !ok {
+		return Message{}, ErrOffline
+	}
+	id, ok := value.(string)
+	if !ok || id == "" {
+		return Message{}, ErrOffline
+	}
+	return service.Publish(id, topic, qos, retain, text)
+}
+
+func (service *Service) ProfileOnline(profileID string) bool {
+	value, ok := service.profiles.Load(profileID)
+	if !ok {
+		return false
+	}
+	id, ok := value.(string)
+	if !ok || id == "" {
+		return false
+	}
+	value, ok = service.sessions.Load(id)
+	if !ok {
+		return false
+	}
+	s := value.(*session)
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.ctx.Err() == nil && s.client != nil && s.client.IsConnectionOpen()
+}
+
 func (service *Service) Publish(id, topic string, qos byte, retain bool, text string) (Message, error) {
 	if !mqttText(topic) || strings.ContainsAny(topic, "+#") || qos > 2 {
 		return Message{}, errors.New("发布主题或 QoS 无效")
 	}
 	value, ok := service.sessions.Load(id)
 	if !ok {
-		return Message{}, errOffline
+		return Message{}, ErrOffline
 	}
 	s := value.(*session)
 	s.mu.Lock()
 	client := s.client
 	s.mu.Unlock()
 	if s.ctx.Err() != nil || client == nil || !client.IsConnectionOpen() {
-		return Message{}, errOffline
+		return Message{}, ErrOffline
 	}
 	if err := wait(s.ctx, client.Publish(topic, qos, retain, []byte(text)), s.timeout); err != nil {
 		return Message{}, fmt.Errorf("发布失败: %w", err)

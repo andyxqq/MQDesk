@@ -4,6 +4,7 @@ import (
 	"context"
 	"embed"
 	"encoding/base64"
+	"errors"
 	"io/fs"
 	"log"
 	"os"
@@ -14,6 +15,7 @@ import (
 
 	"github.com/egoist/mygo"
 	"mqdesk/internal/mqtt"
+	"mqdesk/internal/scheduler"
 	"mqdesk/internal/simulator"
 	"mqdesk/internal/storage"
 )
@@ -22,8 +24,9 @@ import (
 var assets embed.FS
 
 type Desktop struct {
-	mqtt  *mqtt.Service
-	store *storage.Store
+	mqtt      *mqtt.Service
+	store     *storage.Store
+	scheduler *scheduler.Scheduler
 }
 
 func (d Desktop) MoveProfiles(groups map[string]string) error {
@@ -39,7 +42,58 @@ func (d Desktop) SaveProfile(settings storage.Settings, password string) error {
 }
 
 func (d Desktop) DeleteProfile(id string) error {
+	if d.scheduler != nil {
+		if err := d.scheduler.RemoveProfile(id); err != nil {
+			log.Printf("stop scheduled tasks for profile %q: %v", id, err)
+		}
+	}
 	return d.store.DeleteProfile(id)
+}
+
+func (d Desktop) Drafts() ([]storage.Draft, error) {
+	return d.store.Drafts()
+}
+
+func (d Desktop) SaveDraft(draft storage.Draft) error {
+	return d.store.SaveDraft(draft)
+}
+
+func (d Desktop) PublishHistory(profileID string) ([]storage.HistoryEntry, error) {
+	return d.store.PublishHistory(profileID)
+}
+
+func (d Desktop) ScheduledTasks(profileID string) ([]scheduler.Task, error) {
+	if d.scheduler == nil {
+		return nil, nil
+	}
+	return d.scheduler.List(profileID)
+}
+
+func (d Desktop) SaveScheduledTask(task storage.ScheduledPublish) error {
+	if err := d.store.SaveScheduledPublish(task); err != nil {
+		return err
+	}
+	if d.scheduler != nil {
+		d.scheduler.Reload(task)
+	}
+	return nil
+}
+
+func (d Desktop) DeleteScheduledTask(id string) error {
+	if err := d.store.DeleteScheduledPublish(id); err != nil {
+		return err
+	}
+	if d.scheduler != nil {
+		d.scheduler.Remove(id)
+	}
+	return nil
+}
+
+func (d Desktop) RunScheduledTask(id string) error {
+	if d.scheduler == nil {
+		return errors.New("定时任务未启动")
+	}
+	return d.scheduler.RunNow(id)
 }
 
 func (d Desktop) Favorites() ([]storage.Favorite, error) {
@@ -89,16 +143,33 @@ func openStore() (*storage.Store, error) {
 	return storage.Open(dir)
 }
 
-func (d Desktop) Connect(ctx context.Context, id string, cfg mqtt.Config, filters map[string]byte, channel *mygo.Channel[mqtt.Event]) error {
-	return d.mqtt.Run(ctx, id, cfg, filters, channel.Send)
+func (d Desktop) Connect(ctx context.Context, profileID, id string, cfg mqtt.Config, filters map[string]byte, channel *mygo.Channel[mqtt.Event]) error {
+	return d.mqtt.Run(ctx, profileID, id, cfg, filters, channel.Send)
 }
 
 func (d Desktop) SetSubscriptions(id string, filters map[string]byte) error {
 	return d.mqtt.SetSubscriptions(id, filters)
 }
 
-func (d Desktop) Publish(id, topic string, qos byte, retain bool, text string) (mqtt.Message, error) {
-	return d.mqtt.Publish(id, topic, qos, retain, text)
+func (d Desktop) Publish(id, profileID, topic, format string, qos byte, retain bool, text string) (mqtt.Message, error) {
+	message, err := d.mqtt.Publish(id, topic, qos, retain, text)
+	if err != nil {
+		return message, err
+	}
+	if profileID != "" {
+		if _, historyErr := d.store.AddPublishHistory(storage.HistoryEntry{
+			ProfileID: profileID,
+			Topic:     topic,
+			Payload:   text,
+			Format:    format,
+			QoS:       qos,
+			Retain:    retain,
+			SentAt:    time.Now().UnixMilli(),
+		}); historyErr != nil {
+			log.Printf("record publish history: %v", historyErr)
+		}
+	}
+	return message, nil
 }
 
 func (Desktop) Stream(ctx context.Context, topic string, rate int, channel *mygo.Channel[[]simulator.Message]) error {
@@ -172,7 +243,13 @@ func main() {
 		log.Fatal(err)
 	}
 	defer store.Close()
-	mygo.Bind(Desktop{mqtt: &mqtt.Service{}, store: store})
+	mqttService := &mqtt.Service{}
+	scheduled := scheduler.New(store, mqttService)
+	if err := scheduled.Start(); err != nil {
+		log.Fatal(err)
+	}
+	defer scheduled.Close()
+	mygo.Bind(Desktop{mqtt: mqttService, store: store, scheduler: scheduled})
 	mygo.App.WhenReady(func() {
 		url := "/"
 		switch rate := os.Getenv("MQDESK_BENCHMARK"); rate {

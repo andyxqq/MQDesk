@@ -320,4 +320,18 @@
     background: var(--hover);
     color: var(--text);
   }
+
+  .scheduled-nav-badge {
+    background: var(--hover);
+    color: var(--mute);
+  }
+
+  .scheduled-nav-badge.active {
+    background: var(--accent-surface);
+    color: var(--blue);
+  }
+
+  .publish footer button.scheduled-running {
+    color: var(--blue);
+  }
 }

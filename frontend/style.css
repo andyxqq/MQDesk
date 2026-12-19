@@ -1432,3 +1432,211 @@ main:has(> .workspace-page) {
   justify-items: center;
   gap: 12px;
 }
+
+.settings-panel .settings-row input[type="number"] {
+  width: 112px;
+  min-height: 34px;
+  padding: 6px 8px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: var(--field, #fff);
+  color: inherit;
+  text-align: right;
+}
+
+dialog.scheduled-dialog {
+  width: min(720px, 94vw);
+  padding: 20px;
+}
+.scheduled-form {
+  display: grid;
+  gap: 12px;
+  padding-bottom: 14px;
+  border-bottom: 1px solid var(--line);
+}
+.scheduled-heading {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  font-size: 12px;
+  color: var(--mute);
+}
+.scheduled-heading strong {
+  font-size: 13px;
+  color: #202735;
+}
+.scheduled-fields {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 10px 12px;
+}
+.scheduled-fields label {
+  margin: 0;
+}
+.scheduled-fields .scheduled-payload,
+.scheduled-fields .scheduled-options {
+  grid-column: 1 / -1;
+}
+.scheduled-fields textarea {
+  width: 100%;
+  box-sizing: border-box;
+  min-height: 76px;
+  padding: 8px 10px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: var(--field, #fff);
+  color: inherit;
+  font: 13px/1.45 var(--mono);
+  resize: vertical;
+}
+.scheduled-options {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: 12px;
+}
+.scheduled-options label {
+  flex: 1 1 100px;
+  min-width: 0;
+}
+.scheduled-options .scheduled-retain {
+  flex: none;
+  flex-direction: row;
+  align-items: center;
+  gap: 6px;
+  margin-bottom: 9px;
+}
+.scheduled-form-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+}
+.scheduled-form-actions .btn,
+.scheduled-task-actions .btn {
+  gap: 4px;
+}
+.scheduled-form-actions svg {
+  width: 15px;
+  height: 15px;
+}
+.scheduled-list {
+  display: grid;
+  gap: 8px;
+  max-height: 300px;
+  margin-top: 12px;
+  overflow: auto;
+}
+.scheduled-empty {
+  padding: 20px;
+  text-align: center;
+}
+.scheduled-task {
+  display: flex;
+  gap: 10px;
+  padding: 10px 12px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: #f7f8fb;
+}
+.scheduled-task.disabled {
+  opacity: 0.62;
+}
+.scheduled-task-main {
+  display: grid;
+  flex: 1;
+  gap: 5px;
+  min-width: 0;
+}
+.scheduled-task-title {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  font-size: 12px;
+  color: var(--mute);
+}
+.scheduled-task-title strong {
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 13px;
+  color: #202735;
+}
+.scheduled-task-title code {
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font: 12px var(--mono);
+}
+.scheduled-task pre {
+  max-height: 56px;
+  overflow: hidden;
+  margin: 0;
+  color: #687487;
+  font: 12px/1.4 var(--mono);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.scheduled-task-meta {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 5px;
+  font-size: 11px;
+  color: var(--mute);
+}
+.scheduled-task-meta span {
+  padding: 2px 6px;
+  border-radius: 5px;
+  background: #e9eef5;
+}
+.scheduled-task-meta .scheduled-error {
+  color: #c83131;
+  background: #fdecec;
+}
+.scheduled-task-actions {
+  display: flex;
+  flex: none;
+  flex-wrap: wrap;
+  align-content: flex-start;
+  justify-content: flex-end;
+  gap: 4px;
+  max-width: 170px;
+}
+.scheduled-task-actions .btn {
+  padding: 4px 7px;
+  font-size: 12px;
+}
+.scheduled-task-actions svg {
+  width: 14px;
+  height: 14px;
+}
+
+.scheduled-nav-badge {
+  display: inline-flex;
+  align-items: center;
+  flex: none;
+  gap: 3px;
+  padding: 3px 5px;
+  border-radius: 10px;
+  background: #e3e7ee;
+  color: #637087;
+  font-size: 11px;
+  font-weight: 600;
+  line-height: 1;
+}
+.scheduled-nav-badge svg {
+  width: 11px;
+  height: 11px;
+}
+.scheduled-nav-badge.active {
+  background: #d8e7ff;
+  color: #0865d6;
+}
+
+.publish footer button.scheduled-running {
+  color: var(--blue);
+  font-weight: 600;
+}

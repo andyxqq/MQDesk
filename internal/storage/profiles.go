@@ -59,8 +59,46 @@ func Open(dir string) (*Store, error) {
 		CREATE TABLE IF NOT EXISTS preferences (
 			id INTEGER PRIMARY KEY CHECK (id = 1),
 			theme TEXT NOT NULL,
-			close_to_tray BOOLEAN NOT NULL
+			close_to_tray BOOLEAN NOT NULL,
+			history_limit INTEGER NOT NULL DEFAULT 500
 		);
+		CREATE TABLE IF NOT EXISTS publish_drafts (
+			profile_id TEXT PRIMARY KEY NOT NULL,
+			topic TEXT NOT NULL,
+			payload TEXT NOT NULL,
+			format TEXT NOT NULL CHECK (format IN ('JSON', 'Text')),
+			qos INTEGER NOT NULL CHECK (qos BETWEEN 0 AND 2),
+			retain BOOLEAN NOT NULL,
+			updated_at INTEGER NOT NULL
+		);
+		CREATE TABLE IF NOT EXISTS publish_history (
+			id INTEGER PRIMARY KEY AUTOINCREMENT,
+			profile_id TEXT NOT NULL,
+			topic TEXT NOT NULL,
+			payload TEXT NOT NULL,
+			format TEXT NOT NULL CHECK (format IN ('JSON', 'Text')),
+			qos INTEGER NOT NULL CHECK (qos BETWEEN 0 AND 2),
+			retain BOOLEAN NOT NULL,
+			sent_at INTEGER NOT NULL
+		);
+		CREATE TABLE IF NOT EXISTS scheduled_publishes (
+			id TEXT PRIMARY KEY NOT NULL,
+			profile_id TEXT NOT NULL,
+			name TEXT NOT NULL,
+			topic TEXT NOT NULL,
+			payload TEXT NOT NULL,
+			format TEXT NOT NULL CHECK (format IN ('JSON', 'Text')),
+			qos INTEGER NOT NULL CHECK (qos BETWEEN 0 AND 2),
+			retain BOOLEAN NOT NULL,
+			interval_ms INTEGER NOT NULL,
+			enabled BOOLEAN NOT NULL,
+			created_at INTEGER NOT NULL,
+			updated_at INTEGER NOT NULL
+		);
+		CREATE INDEX IF NOT EXISTS publish_history_profile
+			ON publish_history (profile_id, sent_at DESC, id DESC);
+		CREATE INDEX IF NOT EXISTS scheduled_profile
+			ON scheduled_publishes (profile_id, created_at ASC);
 		CREATE TABLE IF NOT EXISTS favorites (
 			id TEXT PRIMARY KEY NOT NULL,
 			profile_id TEXT NOT NULL DEFAULT '',
@@ -77,7 +115,42 @@ func Open(dir string) (*Store, error) {
 		db.Close()
 		return nil, err
 	}
+	if err := ensureHistoryLimitColumn(db); err != nil {
+		db.Close()
+		return nil, err
+	}
 	return &Store{db}, nil
+}
+
+func ensureHistoryLimitColumn(db *sql.DB) error {
+	rows, err := db.Query(`PRAGMA table_info(preferences)`)
+	if err != nil {
+		return err
+	}
+	hasColumn := false
+	for rows.Next() {
+		var cid, notNull, pk int
+		var name, columnType string
+		var defaultValue sql.NullString
+		if err := rows.Scan(&cid, &name, &columnType, &notNull, &defaultValue, &pk); err != nil {
+			rows.Close()
+			return err
+		}
+		if name == "history_limit" {
+			hasColumn = true
+		}
+	}
+	if err := rows.Close(); err != nil {
+		return err
+	}
+	if err := rows.Err(); err != nil {
+		return err
+	}
+	if hasColumn {
+		return nil
+	}
+	_, err = db.Exec(`ALTER TABLE preferences ADD COLUMN history_limit INTEGER NOT NULL DEFAULT 500`)
+	return err
 }
 
 func (s *Store) Close() error { return s.db.Close() }
@@ -146,6 +219,15 @@ func (s *Store) DeleteProfile(id string) error {
 	}
 	defer tx.Rollback()
 	if _, err := tx.Exec(`DELETE FROM favorites WHERE profile_id = ?`, id); err != nil {
+		return err
+	}
+	if _, err := tx.Exec(`DELETE FROM publish_drafts WHERE profile_id = ?`, id); err != nil {
+		return err
+	}
+	if _, err := tx.Exec(`DELETE FROM publish_history WHERE profile_id = ?`, id); err != nil {
+		return err
+	}
+	if _, err := tx.Exec(`DELETE FROM scheduled_publishes WHERE profile_id = ?`, id); err != nil {
 		return err
 	}
 	if _, err := tx.Exec(`DELETE FROM profiles WHERE id = ?`, id); err != nil {

@@ -38,6 +38,7 @@ import {
   ArrowLeft,
   Star,
   Bookmark,
+  Clock,
 } from "lucide-react";
 import { Editor } from "./Editor";
 import { MessageList } from "./MessageList";
@@ -56,11 +57,22 @@ import {
   type SubscriptionMenuTarget,
 } from "./SubscriptionMenu";
 import {
+  addBrowserHistory,
+  browserPublishHistory,
   connectMQTT,
+  deleteBrowserProfileData,
   deleteFavorite,
   deleteProfile,
   importProfiles,
+  loadBrowserDrafts,
+  loadDrafts,
   loadFavorites,
+  loadLocalScheduledTasks,
+  loadPublishHistory,
+  loadScheduledTasks,
+  pruneBrowserHistory,
+  saveBrowserDraft,
+  saveDraft,
   saveFavorite,
   isDesktop,
   isMac,
@@ -74,13 +86,18 @@ import {
   setMQTTSubscriptions,
   signalReady,
   streamMessages,
+  type Draft,
   type Favorite,
+  type HistoryEntry,
   type MQTTState,
   type Message,
   type Preferences,
+  type ScheduledPublish,
+  type ScheduledTask,
 } from "./desktop";
 import "./style.css";
 import "./dark.css";
+import { ScheduledDialog } from "./Scheduled";
 import { Settings } from "./Settings";
 import { version } from "./package.json";
 const palette = ["#347cf5", "#9461df", "#ec922e", "#13a590", "#e66080"];
@@ -218,6 +235,9 @@ type SavedProfile = ReturnType<typeof profileSettings> &
   Pick<Connection, "password" | "subscriptions">;
 const historyEnd = Date.now();
 const demoGroupKey = "mqdesk.demoGroup";
+const browserDrafts = new Map(
+  loadBrowserDrafts().map((draft) => [draft.profileId, draft]),
+);
 const initial = [
   connection(
     "工厂网关",
@@ -239,11 +259,24 @@ const initial = [
   ),
   connection("本地调试", "127.0.0.1", true, seed.slice(4, 10)),
   connection("EMQX 公共测试", "broker.emqx.io"),
-].map((profile, index) => ({
-  ...profile,
-  group: localStorage.getItem(demoGroupKey) ?? "调试环境",
-  id: `demo-${index}`,
-}));
+].map((profile, index) => {
+  const id = `demo-${index}`;
+  const draft = browserDrafts.get(id);
+  return {
+    ...profile,
+    group: localStorage.getItem(demoGroupKey) ?? "调试环境",
+    id,
+    ...(draft
+      ? {
+          target: draft.topic,
+          body: draft.payload,
+          format: draft.format,
+          qos: draft.qos,
+          retain: draft.retain,
+        }
+      : {}),
+  };
+});
 const groupsKey = "mqdesk.groups";
 function storedGroups(): string[] {
   try {
@@ -262,13 +295,23 @@ const blankConnection = connection("", "");
 const hiddenDemoKey = (id: string) => `mqdesk.hidden.${id}`;
 const tolerantKey = "mqdesk.tolerantJson";
 const preferencesKey = "mqdesk.preferences";
-const defaultPreferences: Preferences = { theme: "light", closeToTray: false };
+const historyLimitKey = "mqdesk.historyLimit";
+const defaultPreferences: Preferences = {
+  theme: "light",
+  closeToTray: false,
+  historyLimit: 500,
+};
 
 function browserPreferences(): Preferences {
   const theme = localStorage.getItem(preferencesKey);
+  const storedLimit = Number(localStorage.getItem(historyLimitKey));
   return {
     ...defaultPreferences,
     theme: theme === "dark" || theme === "system" ? theme : "light",
+    historyLimit:
+      Number.isInteger(storedLimit) && storedLimit >= 1 && storedLimit <= 100000
+        ? storedLimit
+        : 500,
   };
 }
 function Icon({
@@ -324,6 +367,16 @@ function App() {
     [favorites, setFavorites] = useState<Favorite[]>([]),
     [favoriteDraft, setFavoriteDraft] = useState<FavoriteDraft | null>(null),
     [favoritesOpen, setFavoritesOpen] = useState(false),
+    [historyEntries, setHistoryEntries] = useState<HistoryEntry[]>([]),
+    [historyLoading, setHistoryLoading] = useState(false),
+    [simTasks, setSimTasks] = useState<ScheduledPublish[]>(() =>
+      loadLocalScheduledTasks(),
+    ),
+    [simStatus, setSimStatus] = useState<
+      Record<string, { nextRun: number; lastRun: number; lastError: string }>
+    >({}),
+    [realScheduled, setRealScheduled] = useState<ScheduledTask[]>([]),
+    [scheduledOpen, setScheduledOpen] = useState(false),
     [preferences, setPreferences] = useState(
       isDesktop ? defaultPreferences : browserPreferences,
     ),
@@ -342,11 +395,35 @@ function App() {
   const profileWrite = useRef(false);
   const favoriteWrite = useRef(false);
   const sessions = useRef(new Map<string, { id: string; close: () => void }>());
+  const draftTimer = useRef(0);
+  const draftPending = useRef<{ id: string; draft: Draft } | null>(null);
+  const connectionsRef = useRef(connections);
+  const preferencesRef = useRef(preferences);
+  connectionsRef.current = connections;
+  preferencesRef.current = preferences;
   const patchProfile = (id: string, data: Partial<Connection>) =>
     setConnections((prev) =>
       prev.map((item) => (item.id === id ? { ...item, ...data } : item)),
     );
-  const patch = (data: Partial<Connection>) => patchProfile(c.id, data);
+  const patch = (data: Partial<Connection>) => {
+    patchProfile(c.id, data);
+    if (
+      c.id &&
+      (["target", "body", "format", "qos", "retain"] as const).some(
+        (key) => key in data,
+      )
+    ) {
+      scheduleDraftSave({
+        profileId: c.id,
+        topic: data.target ?? c.target,
+        payload: data.body ?? c.body,
+        format: (data.format ?? c.format) === "JSON" ? "JSON" : "Text",
+        qos: data.qos ?? c.qos,
+        retain: data.retain ?? c.retain,
+        updatedAt: Date.now(),
+      });
+    }
+  };
   const filters = (subs: Sub[]) =>
     Object.fromEntries(
       subs.filter((s) => s.enabled).map((s) => [s.topic, s.qos]),
@@ -432,6 +509,7 @@ function App() {
     const id = crypto.randomUUID();
     patchProfile(profile.id, { mqttState: "connecting", online: false });
     const close = connectMQTT(
+      profile.id,
       id,
       {
         host: profile.host,
@@ -522,6 +600,30 @@ function App() {
     clearTimeout(timer.current);
     timer.current = window.setTimeout(() => notice(""), 2400);
   };
+  function scheduleDraftSave(draft: Draft) {
+    draftPending.current = { id: draft.profileId, draft };
+    window.clearTimeout(draftTimer.current);
+    draftTimer.current = window.setTimeout(() => {
+      void flushDraft();
+    }, 300);
+  }
+  async function flushDraft() {
+    window.clearTimeout(draftTimer.current);
+    draftTimer.current = 0;
+    const pending = draftPending.current;
+    if (!pending) return;
+    draftPending.current = null;
+    const profile = connectionsRef.current.find(
+      (item) => item.id === pending.id,
+    );
+    if (!profile) return;
+    try {
+      if (profile.real && isDesktop) await saveDraft(pending.draft);
+      else saveBrowserDraft(pending.draft);
+    } catch (error) {
+      tell(`保存草稿失败：${String(error)}`);
+    }
+  }
   useEffect(() => {
     let active = true;
     void loadFavorites()
@@ -660,9 +762,11 @@ function App() {
     if (!profileWrite.current) dialog("");
   };
   const switchTo = (id: string) => {
+    void flushDraft();
     select(id);
     setSubscriptionMenu(null);
     setSettingsOpen(false);
+    setScheduledOpen(false);
     filterBy("");
     search("");
     show("全部");
@@ -672,12 +776,17 @@ function App() {
     simulate(false);
   };
   function openSettings() {
+    void flushDraft();
     open(false);
     setSettingsOpen(true);
   }
   async function changePreferences(next: Preferences) {
     if (isDesktop) await savePreferences(next);
-    else localStorage.setItem(preferencesKey, next.theme);
+    else {
+      localStorage.setItem(preferencesKey, next.theme);
+      localStorage.setItem(historyLimitKey, String(next.historyLimit));
+    }
+    pruneBrowserHistory(next.historyLimit);
     setPreferences(next);
   }
   async function addImportedProfiles(profiles: SavedProfile[]) {
@@ -727,12 +836,21 @@ function App() {
     if (profileWrite.current) return;
     if (subscriptionWrites.current.has(c.id))
       return tell("正在更新订阅，请稍候");
+    if (draftPending.current?.id === c.id) {
+      draftPending.current = null;
+      window.clearTimeout(draftTimer.current);
+      draftTimer.current = 0;
+    }
     profileWrite.current = true;
     setSavingProfile(true);
     try {
       if (c.real) await deleteProfile(c.id);
-      else if (initial.some((profile) => profile.id === c.id))
-        localStorage.setItem(hiddenDemoKey(c.id), "1");
+      else {
+        deleteBrowserProfileData(c.id);
+        setSimTasks(loadLocalScheduledTasks());
+        if (initial.some((profile) => profile.id === c.id))
+          localStorage.setItem(hiddenDemoKey(c.id), "1");
+      }
       stop(c);
       const remaining = connections.filter((profile) => profile.id !== c.id);
       setConnections((current) =>
@@ -756,6 +874,35 @@ function App() {
   const incoming = useMemo(
     () => c.logs.reduce((count, m) => count + Number(!m.sent), 0),
     [c.logs],
+  );
+  const scheduledByProfile = useMemo(() => {
+    const map = new Map<string, ScheduledTask[]>();
+    const add = (task: ScheduledTask) => {
+      const list = map.get(task.profileId);
+      if (list) list.push(task);
+      else map.set(task.profileId, [task]);
+    };
+    for (const task of realScheduled) add(task);
+    for (const task of simTasks) {
+      const status = simStatus[task.id];
+      add({
+        ...task,
+        nextRun: status?.nextRun ?? 0,
+        lastRun: status?.lastRun ?? 0,
+        lastError: status?.lastError ?? "",
+      });
+    }
+    return map;
+  }, [realScheduled, simTasks, simStatus]);
+  const currentScheduled = (scheduledByProfile.get(c.id) ?? []).filter(
+    (task) => task.enabled,
+  );
+  const nextScheduledAt = currentScheduled.reduce(
+    (next, task) =>
+      task.nextRun > 0 && (!next || task.nextRun < next)
+        ? task.nextRun
+        : next,
+    0,
   );
   function toggleMessage(id: string) {
     setExpanded((previous) => {
@@ -788,26 +935,142 @@ function App() {
       ),
     );
   }
+  function simulatePublish(
+    profile: Connection,
+    input: {
+      topic: string;
+      payload: string;
+      format: "JSON" | "Text";
+      qos: number;
+      retain: boolean;
+    },
+  ) {
+    const m: Message = {
+      id: crypto.randomUUID(),
+      topic: input.topic,
+      qos: input.qos,
+      retain: input.retain,
+      text: input.payload,
+      sent: true,
+      stamp: time(),
+    };
+    const echo = profile.subscriptions.find(
+      (s) => s.enabled && matches(s.topic, input.topic),
+    );
+    appendTo(
+      profile.id,
+      echo
+        ? [
+            m,
+            {
+              ...m,
+              id: crypto.randomUUID(),
+              sent: false,
+              qos: Math.min(m.qos, echo.qos),
+            },
+          ]
+        : [m],
+    );
+    addBrowserHistory(
+      {
+        profileId: profile.id,
+        topic: input.topic,
+        payload: input.payload,
+        format: input.format,
+        qos: input.qos,
+        retain: input.retain,
+        sentAt: Date.now(),
+      },
+      preferencesRef.current.historyLimit,
+    );
+    return !!echo;
+  }
+  function runSimTaskNow(task: ScheduledPublish) {
+    const profile = connectionsRef.current.find(
+      (item) => item.id === task.profileId,
+    );
+    if (!profile || profile.real || !profile.online)
+      throw new Error("MQTT 连接已断开");
+    simulatePublish(profile, {
+      topic: task.topic,
+      payload: task.payload,
+      format: task.format,
+      qos: task.qos,
+      retain: task.retain,
+    });
+    const at = Date.now();
+    setSimStatus((prev) => ({
+      ...prev,
+      [task.id]: {
+        nextRun: task.enabled ? (prev[task.id]?.nextRun ?? 0) : 0,
+        lastRun: at,
+        lastError: "",
+      },
+    }));
+  }
+  useEffect(() => {
+    const flush = () => {
+      void flushDraft();
+    };
+    window.addEventListener("beforeunload", flush);
+    window.addEventListener("pagehide", flush);
+    return () => {
+      window.removeEventListener("beforeunload", flush);
+      window.removeEventListener("pagehide", flush);
+      void flushDraft();
+    };
+  }, []);
   useEffect(() => {
     if (!isDesktop) return;
+    let active = true;
     void loadProfiles<SavedProfile>()
-      .then((profiles) =>
+      .then(async (profiles) => {
+        let drafts: Draft[] = [];
+        try {
+          drafts = await loadDrafts();
+        } catch (error) {
+          tell(`读取草稿失败：${String(error)}`);
+        }
+        if (!active) return;
+        const draftMap = new Map(
+          drafts.map((draft) => [draft.profileId, draft]),
+        );
         setConnections((prev) => [
           ...prev,
-          ...profiles.map((profile) => ({
-            ...connection("", ""),
-            ...profile,
-            real: true,
-          })),
-        ]),
-      )
-      .catch((error) => tell(`读取连接配置失败：${String(error)}`))
-      .finally(() => setProfilesReady(true));
+          ...profiles.map((profile) => {
+            const base = {
+              ...connection("", ""),
+              ...profile,
+              real: true,
+            };
+            const draft = draftMap.get(profile.id);
+            return draft
+              ? {
+                  ...base,
+                  target: draft.topic,
+                  body: draft.payload,
+                  format: draft.format,
+                  qos: draft.qos,
+                  retain: draft.retain,
+                }
+              : base;
+          }),
+        ]);
+      })
+      .catch((error) => {
+        if (active) tell(`读取连接配置失败：${String(error)}`);
+      })
+      .finally(() => {
+        if (active) setProfilesReady(true);
+      });
+    return () => {
+      active = false;
+    };
   }, []);
   useEffect(() => {
     if (!isDesktop) return;
     void loadPreferences()
-      .then(setPreferences)
+      .then((loaded) => setPreferences({ ...defaultPreferences, ...loaded }))
       .catch((error) => tell(`读取设置失败：${String(error)}`));
   }, []);
   useEffect(() => {
@@ -829,6 +1092,23 @@ function App() {
     if (profilesReady) signalReady();
   }, [profilesReady]);
   useEffect(() => {
+    if (!isDesktop || !profilesReady) return;
+    let active = true;
+    const load = () => {
+      void loadScheduledTasks("")
+        .then((tasks) => {
+          if (active) setRealScheduled(tasks);
+        })
+        .catch(() => {});
+    };
+    load();
+    const timer = window.setInterval(load, 2000);
+    return () => {
+      active = false;
+      window.clearInterval(timer);
+    };
+  }, [profilesReady]);
+  useEffect(() => {
     if (!auto || !c.online) return;
     if (!simulationTopic) {
       simulate(false);
@@ -844,6 +1124,100 @@ function App() {
       },
     );
   }, [auto, c.online, c.id, simulationTopic]);
+  async function openHistory() {
+    void flushDraft();
+    dialog("发送历史");
+    setHistoryEntries([]);
+    setHistoryLoading(true);
+    try {
+      const items =
+        c.real && isDesktop
+          ? await loadPublishHistory(c.id)
+          : browserPublishHistory(c.id, preferences.historyLimit);
+      setHistoryEntries(items);
+    } catch (error) {
+      tell(`读取发送历史失败：${String(error)}`);
+      setHistoryEntries([]);
+    } finally {
+      setHistoryLoading(false);
+    }
+  }
+  const onlineSimKey = connections
+    .filter((item) => !item.real && item.online)
+    .map((item) => item.id)
+    .sort()
+    .join("|");
+  useEffect(() => {
+    if (!simTasks.length) return;
+    const timers: number[] = [];
+    for (const task of simTasks) {
+      if (!task.enabled) {
+        setSimStatus((prev) =>
+          prev[task.id]
+            ? { ...prev, [task.id]: { ...prev[task.id], nextRun: 0 } }
+            : prev,
+        );
+        continue;
+      }
+      const profile = connectionsRef.current.find(
+        (item) => item.id === task.profileId,
+      );
+      if (!profile || profile.real || !profile.online) {
+        setSimStatus((prev) =>
+          prev[task.id]
+            ? { ...prev, [task.id]: { ...prev[task.id], nextRun: 0 } }
+            : prev,
+        );
+        continue;
+      }
+      const startedAt = Date.now();
+      setSimStatus((prev) => ({
+        ...prev,
+        [task.id]: {
+          nextRun: startedAt + task.intervalMs,
+          lastRun: prev[task.id]?.lastRun ?? 0,
+          lastError: prev[task.id]?.lastError ?? "",
+        },
+      }));
+      const timer = window.setInterval(() => {
+        const current = connectionsRef.current.find(
+          (item) => item.id === task.profileId,
+        );
+        if (!current || current.real || !current.online) return;
+        const at = Date.now();
+        try {
+          simulatePublish(current, {
+            topic: task.topic,
+            payload: task.payload,
+            format: task.format,
+            qos: task.qos,
+            retain: task.retain,
+          });
+          setSimStatus((prev) => ({
+            ...prev,
+            [task.id]: {
+              nextRun: at + task.intervalMs,
+              lastRun: at,
+              lastError: "",
+            },
+          }));
+        } catch (error) {
+          setSimStatus((prev) => ({
+            ...prev,
+            [task.id]: {
+              nextRun: at + task.intervalMs,
+              lastRun: at,
+              lastError: String(error),
+            },
+          }));
+        }
+      }, task.intervalMs);
+      timers.push(timer);
+    }
+    return () => {
+      for (const timer of timers) window.clearInterval(timer);
+    };
+  }, [simTasks, onlineSimKey]);
   function format() {
     const { body, warning } = formatPayload(c.body, tolerant);
     if (body !== c.body) patch({ body });
@@ -860,40 +1234,30 @@ function App() {
         return tell("JSON 格式有误，请检查后发送");
       }
     }
+    void flushDraft();
     if (c.real) {
       const session = sessions.current.get(c.id);
       if (!session) return tell("请先连接");
-      void publishMQTT(session.id, c.target, c.qos, c.retain, c.body)
+      void publishMQTT(
+        session.id,
+        c.id,
+        c.format === "JSON" ? "JSON" : "Text",
+        c.target,
+        c.qos,
+        c.retain,
+        c.body,
+      )
         .then((message) => appendTo(c.id, [message]))
         .catch((error) => tell(String(error)));
       return;
     }
-    const m = {
-      id: crypto.randomUUID(),
+    const echo = simulatePublish(c, {
       topic: c.target,
+      payload: c.body,
+      format: c.format === "JSON" ? "JSON" : "Text",
       qos: c.qos,
       retain: c.retain,
-      text: c.body,
-      sent: true,
-      stamp: time(),
-    };
-    const echo = c.subscriptions.find(
-      (s) => s.enabled && matches(s.topic, c.target),
-    );
-    appendTo(
-      c.id,
-      echo
-        ? [
-            m,
-            {
-              ...m,
-              id: crypto.randomUUID(),
-              sent: false,
-              qos: Math.min(m.qos, echo.qos),
-            },
-          ]
-        : [m],
-    );
+    });
     tell(echo ? "已模拟发送并收到订阅回显" : "已模拟发送");
   }
   return (
@@ -1020,37 +1384,59 @@ function App() {
                   {!folded.includes(group) &&
                     connections
                       .filter((item) => item.group === group)
-                      .map((item) => (
-                        <button
-                          key={item.id}
-                          className={
-                            "nav " +
-                            (group ? "" : "root-connection ") +
-                            (c.id === item.id ? "chosen" : "")
-                          }
-                          style={
-                            group
-                              ? {
-                                  paddingLeft: 7 + 16 * group.split("/").length,
+                      .map((item) => {
+                        const scheduledCount = (
+                          scheduledByProfile.get(item.id) ?? []
+                        ).filter((task) => task.enabled).length;
+                        return (
+                          <button
+                            key={item.id}
+                            className={
+                              "nav " +
+                              (group ? "" : "root-connection ") +
+                              (c.id === item.id ? "chosen" : "")
+                            }
+                            style={
+                              group
+                                ? {
+                                    paddingLeft:
+                                      7 + 16 * group.split("/").length,
+                                  }
+                                : undefined
+                            }
+                            onContextMenu={(event) => {
+                              event.preventDefault();
+                              setNavMenu({
+                                id: item.id,
+                                anchor: event.currentTarget,
+                                x: event.clientX,
+                                y: event.clientY,
+                              });
+                            }}
+                            onClick={() => switchTo(item.id)}
+                          >
+                            <Server />
+                            <span>{item.name}</span>
+                            {scheduledCount > 0 && (
+                              <small
+                                className={
+                                  "scheduled-nav-badge" +
+                                  (item.online ? " active" : "")
                                 }
-                              : undefined
-                          }
-                          onContextMenu={(event) => {
-                            event.preventDefault();
-                            setNavMenu({
-                              id: item.id,
-                              anchor: event.currentTarget,
-                              x: event.clientX,
-                              y: event.clientY,
-                            });
-                          }}
-                          onClick={() => switchTo(item.id)}
-                        >
-                          <Server />
-                          <span>{item.name}</span>
-                          <i className={item.online ? "green" : ""} />
-                        </button>
-                      ))}
+                                title={
+                                  item.online
+                                    ? `${scheduledCount} 个定时任务运行中`
+                                    : `${scheduledCount} 个定时任务等待连接`
+                                }
+                              >
+                                <Clock />
+                                {scheduledCount}
+                              </small>
+                            )}
+                            <i className={item.online ? "green" : ""} />
+                          </button>
+                        );
+                      })}
                 </Fragment>
               ))}
           </section>
@@ -1555,9 +1941,35 @@ function App() {
                       格式化
                     </button>
                   )}
-                  <button onClick={() => dialog("发送历史")}>
+                  <button onClick={() => void openHistory()}>
                     <History />
                     历史
+                  </button>
+                  <button
+                    className={
+                      currentScheduled.length > 0 ? "scheduled-running" : ""
+                    }
+                    onClick={() => setScheduledOpen(true)}
+                    title={
+                      currentScheduled.length > 0
+                        ? c.online
+                          ? `${currentScheduled.length} 个定时任务运行中${
+                              nextScheduledAt
+                                ? `，下次 ${new Date(
+                                    nextScheduledAt,
+                                  ).toLocaleTimeString("zh-CN", {
+                                    hour12: false,
+                                  })}`
+                                : ""
+                            }`
+                          : `${currentScheduled.length} 个定时任务等待连接后运行`
+                        : undefined
+                    }
+                  >
+                    <Clock />
+                    定时
+                    {currentScheduled.length > 0 &&
+                      ` (${currentScheduled.length})`}
                   </button>
                   <button onClick={() => setFavoritesOpen(true)}>
                     <Bookmark />
@@ -1686,37 +2098,32 @@ function App() {
               </>
             ) : modal === "发送历史" ? (
               <div className="history">
-                {incoming === c.logs.length && "暂无发送记录"}
-                {c.logs
-                  .filter((m) => m.sent)
-                  .reverse()
-                  .map((m) => (
+                {historyLoading ? (
+                  <p className="history-state">加载中…</p>
+                ) : !historyEntries.length ? (
+                  <p className="history-state">暂无发送记录</p>
+                ) : (
+                  historyEntries.map((entry) => (
                     <button
-                      key={m.id}
+                      key={entry.id}
                       onClick={() => {
                         patch({
-                          target: m.topic,
-                          body: m.text,
-                          qos: m.qos,
-                          retain: m.retain,
-                          format: (() => {
-                            try {
-                              JSON.parse(m.text);
-                              return "JSON";
-                            } catch {
-                              return "Text";
-                            }
-                          })(),
+                          target: entry.topic,
+                          body: entry.payload,
+                          qos: entry.qos,
+                          retain: entry.retain,
+                          format: entry.format,
                         });
                         close();
                       }}
                     >
-                      <p title={m.topic}>
-                        {m.stamp}　{m.topic}
+                      <p title={entry.topic}>
+                        {time(new Date(entry.sentAt))}　{entry.topic}
                       </p>
-                      <p>{m.text}</p>
+                      <p>{entry.payload}</p>
                     </button>
-                  ))}
+                  ))
+                )}
               </div>
             ) : modal.includes("订阅") ? (
               <form
@@ -1929,7 +2336,45 @@ function App() {
             }}
           />
         )}
-        {!modal && !favoritesOpen && !favoriteDraft && note && (
+        {scheduledOpen && (
+          <ScheduledDialog
+            profileId={c.id}
+            profileName={c.name}
+            real={c.real}
+            online={c.online}
+            draft={{
+              topic: c.target,
+              payload: c.body,
+              format: c.format === "JSON" ? "JSON" : "Text",
+              qos: c.qos,
+              retain: c.retain,
+            }}
+            simTasks={simTasks
+              .filter((task) => task.profileId === c.id)
+              .map((task) => {
+                const status = simStatus[task.id];
+                return {
+                  ...task,
+                  nextRun:
+                    task.enabled && c.online && status ? status.nextRun : 0,
+                  lastRun: status?.lastRun ?? 0,
+                  lastError: status?.lastError ?? "",
+                };
+              })}
+            refreshSim={() => setSimTasks(loadLocalScheduledTasks())}
+            runSimNow={runSimTaskNow}
+            onChange={() => {
+              if (!isDesktop || !profilesReady) return;
+              void loadScheduledTasks("")
+                .then(setRealScheduled)
+                .catch(() => {});
+            }}
+            note={note}
+            tell={tell}
+            close={() => setScheduledOpen(false)}
+          />
+        )}
+        {!modal && !favoritesOpen && !favoriteDraft && !scheduledOpen && note && (
           <output>{note}</output>
         )}
       </div>
