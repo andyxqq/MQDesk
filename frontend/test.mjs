@@ -53,6 +53,28 @@ try {
   assert.equal(await page.locator("article.expanded").count(), 3);
   await entries.nth(0).click();
   assert.equal(await entries.nth(1).getAttribute("aria-expanded"), "true");
+  const sidebarBar = page.locator('.sidebar-splitter');
+  const sidebarHeight = () => page.locator('.subs').evaluate(el => el.getBoundingClientRect().height);
+  const autoHeight = await sidebarHeight();
+  await sidebarBar.hover();
+  const sidebarBox = await sidebarBar.boundingBox();
+  await page.mouse.down();
+  await page.mouse.move(sidebarBox.x + sidebarBox.width / 2, sidebarBox.y + sidebarBox.height / 2 - 150, { steps: 5 });
+  await page.mouse.up();
+  assert(Math.abs(await sidebarHeight() - autoHeight - 150) < 2);
+  await page.reload();
+  await sidebarBar.waitFor();
+  assert(Math.abs(await sidebarHeight() - autoHeight - 150) < 2);
+  const ratio = () => page.locator('.subs').evaluate(el =>
+    el.offsetHeight / (el.offsetHeight + el.previousElementSibling.previousElementSibling.offsetHeight));
+  const manualRatio = await ratio();
+  await page.setViewportSize({ width: 1320, height: 720 });
+  assert(Math.abs(await ratio() - manualRatio) < 0.005);
+  await page.setViewportSize({ width: 1320, height: 870 });
+  await sidebarBar.press('ArrowUp');
+  assert(Math.abs(await sidebarHeight() - autoHeight - 166) < 2);
+  await sidebarBar.dblclick();
+  assert.equal(await sidebarHeight(), autoHeight);
   const splitter = page.locator(".panel-splitter");
   const publishHeight = async () => (await page.locator(".publish").boundingBox()).height;
   const initialHeight = await publishHeight();

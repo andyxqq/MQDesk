@@ -295,6 +295,17 @@ const blankConnection = connection("", "");
 const hiddenDemoKey = (id: string) => `mqdesk.hidden.${id}`;
 const tolerantKey = "mqdesk.tolerantJson";
 const preferencesKey = "mqdesk.preferences";
+const sidebarRatioKey = "mqdesk.subscriptionRatio";
+const minSectionHeight = 100;
+
+function sidebarSection(ratio: number) {
+  return {
+    flex: `${ratio * 100} 1 0px`,
+    minHeight: `min(${minSectionHeight}px, 20%)`,
+    maxHeight: "none",
+  };
+}
+
 const historyLimitKey = "mqdesk.historyLimit";
 const defaultPreferences: Preferences = {
   theme: "light",
@@ -391,6 +402,22 @@ function App() {
       connections[0] ??
       blankConnection,
     timer = useRef<number>(0);
+  const [sidebarRatio, setSidebarRatio] = useState(() => {
+    const ratio = Number(localStorage.getItem(sidebarRatioKey));
+    return ratio > 0 && ratio < 1 ? ratio : null;
+  });
+  const dragOffset = useRef(0);
+  function resizeSidebar(bar: HTMLElement, delta: number) {
+    const top = bar.previousElementSibling!.getBoundingClientRect().height;
+    const bottom = bar.nextElementSibling!.getBoundingClientRect().height;
+    const total = top + bottom;
+    if (total <= 2 * minSectionHeight) return;
+    const height = Math.max(minSectionHeight, Math.min(total - minSectionHeight, bottom - delta));
+    const ratio = height / total;
+    setSidebarRatio(ratio);
+    localStorage.setItem(sidebarRatioKey, String(ratio));
+  }
+
   const subscriptionWrites = useRef(new Set<string>());
   const profileWrite = useRef(false);
   const favoriteWrite = useRef(false);
@@ -1298,7 +1325,7 @@ function App() {
               </Icon>
             </header>
           )}
-          <section>
+          <section style={connections.length && sidebarRatio ? sidebarSection(1 - sidebarRatio) : undefined}>
             <header>
               连接 <small>{connections.length}</small>
               <div className="grow" />
@@ -1442,7 +1469,35 @@ function App() {
           </section>
           {connections.length > 0 && (
             <>
-              <section className="subs">
+              <div
+                className="sidebar-splitter"
+                role="separator"
+                aria-label="调整连接和订阅高度"
+                title="拖动调整高度，双击恢复自动布局"
+                tabIndex={0}
+                onPointerDown={(event) => {
+                  if (event.button !== 0 || !event.isPrimary) return;
+                  const bar = event.currentTarget;
+                  dragOffset.current = event.clientY - bar.getBoundingClientRect().top;
+                  bar.setPointerCapture(event.pointerId);
+                }}
+                onPointerMove={(event) => {
+                  const bar = event.currentTarget;
+                  if (!bar.hasPointerCapture(event.pointerId)) return;
+                  const delta = event.clientY - bar.getBoundingClientRect().top - dragOffset.current;
+                  if (Math.abs(delta) >= 1) resizeSidebar(bar, delta);
+                }}
+                onKeyDown={(event) => {
+                  if (event.key !== "ArrowUp" && event.key !== "ArrowDown") return;
+                  event.preventDefault();
+                  resizeSidebar(event.currentTarget, event.key === "ArrowUp" ? -16 : 16);
+                }}
+                onDoubleClick={() => {
+                  setSidebarRatio(null);
+                  localStorage.removeItem(sidebarRatioKey);
+                }}
+              />
+              <section className="subs" style={sidebarRatio ? sidebarSection(sidebarRatio) : undefined}>
                 <header>
                   订阅 <small>{c.subscriptions.length}</small>
                   <div className="grow" />
