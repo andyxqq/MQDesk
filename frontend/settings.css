@@ -5,8 +5,9 @@
 
 .workspace-page > .settings-panel {
   flex: none;
-  width: min(100%, 680px);
-  padding: 20px;
+  width: min(100%, 720px);
+  margin: 0 auto;
+  padding: 28px 24px 40px;
 }
 
 .settings-section {
