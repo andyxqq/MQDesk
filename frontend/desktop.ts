@@ -343,6 +343,7 @@ export function deleteLocalScheduledTask(id: string) {
 }
 
 export function deleteBrowserProfileData(profileId: string) {
+  localStorage.removeItem(`mqdesk.quick.${profileId}`);
   localStorage.setItem(
     draftsKey,
     JSON.stringify(
@@ -387,6 +388,10 @@ export function deleteProfile(id: string) {
 
 export function importProfiles(profiles: object[]) {
   return desktop!.call("Desktop.ImportProfiles", profiles);
+}
+
+export function persistQuickCommands(id: string, commands: object[]) {
+  return desktop!.call("Desktop.SaveQuickCommands", id, commands);
 }
 
 export function persistVariables(

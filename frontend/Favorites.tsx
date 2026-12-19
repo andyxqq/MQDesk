@@ -6,6 +6,7 @@ import {
   Send,
   Server,
   Star,
+  Zap,
   Trash2,
 } from "lucide-react";
 import { previewTopic, type Variables } from "./topicVariables";
@@ -15,7 +16,7 @@ import type { Favorite } from "./desktop";
 export type FavoriteDraft = Pick<
   Favorite,
   "topic" | "payload" | "qos" | "retain" | "format"
->;
+> & { name?: string };
 
 export function SaveFavoriteDialog({
   draft,
@@ -32,7 +33,7 @@ export function SaveFavoriteDialog({
   save: (name: string, global: boolean) => Promise<boolean>;
   close: () => void;
 }) {
-  const [name, setName] = useState("");
+  const [name, setName] = useState(draft.name ?? "");
   const [global, setGlobal] = useState(false);
   const [saving, setSaving] = useState(false);
   async function submit(event: React.FormEvent) {
@@ -122,6 +123,7 @@ export function FavoritesDialog({
   note,
   apply,
   send,
+  addQuick,
   sending,
   variables,
   update,
@@ -133,6 +135,7 @@ export function FavoritesDialog({
   currentName: string;
   note: React.ReactNode;
   apply: (favorite: Favorite) => void;
+  addQuick: (favorite: Favorite) => Promise<void>;
   send: (favorite: Favorite) => Promise<void>;
   sending: string;
   variables: Variables;
@@ -329,6 +332,9 @@ export function FavoritesDialog({
                     onClick={() => void send(favorite)}
                   >
                     <Send /> {sending === favorite.id ? "发送中…" : "直接发送"}
+                  </button>
+                  <button disabled={!!busy || !currentId} onClick={() => void addQuick(favorite)}>
+                    <Zap /> 添加到快捷
                   </button>
                   <button
                     onClick={() => {

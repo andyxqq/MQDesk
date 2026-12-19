@@ -18,6 +18,9 @@ func (s *Store) ImportProfiles(profiles []Profile) error {
 		if err := validateVariables(profile.Variables); err != nil {
 			return fmt.Errorf("无法导入连接 %q: %w", profile.Name, err)
 		}
+		if err := validateQuickCommands(profile.QuickCommands); err != nil {
+			return fmt.Errorf("无法导入连接 %q: %w", profile.Name, err)
+		}
 		settings, err := json.Marshal(profile.Settings)
 		if err != nil {
 			return err

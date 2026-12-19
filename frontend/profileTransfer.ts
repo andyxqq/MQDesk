@@ -4,6 +4,7 @@ import {
   type Variables,
 } from "./topicVariables";
 
+import { parseCommands, type QuickCommand } from "./quickCommands";
 export type ProfileSubscription = {
   topic: string;
   alias?: string;
@@ -29,6 +30,7 @@ export type SavedProfile = {
   autoReconnect: boolean;
   interval: string;
   variables: Variables;
+  quickCommands: QuickCommand[];
   subscriptions: ProfileSubscription[];
 };
 
@@ -183,6 +185,7 @@ export function parseProfiles(text: string): SavedProfile[] {
         interval: String(
           Math.min(2_147_483, Math.max(1, Math.ceil(retryMs / 1000))),
         ),
+        quickCommands: parseCommands(value.mqdeskQuickCommands),
         variables,
         subscriptions,
       });
@@ -205,6 +208,9 @@ export function serializeProfiles(
     return {
       id: profile.id,
       mqdeskGroup: profile.group || undefined,
+      mqdeskQuickCommands: profile.quickCommands.length
+        ? profile.quickCommands
+        : undefined,
       mqdeskVariables: Object.keys(profile.variables).length
         ? profile.variables
         : undefined,

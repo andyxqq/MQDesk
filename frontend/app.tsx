@@ -29,6 +29,7 @@ import {
   FolderPlus,
   Trash2,
   Send,
+  Zap,
   Check,
   LoaderCircle,
   Braces,
@@ -90,6 +91,7 @@ import {
   isMac,
   loadPreferences,
   loadProfiles,
+  persistQuickCommands,
   persistVariables,
   persistSubscriptions,
   publishMQTT,
@@ -118,6 +120,13 @@ import {
   validateVariables,
   type Variables,
 } from "./topicVariables";
+import {
+  loadDemoCommands,
+  newCommand,
+  validateCommand,
+  type QuickCommand,
+} from "./quickCommands";
+import { QuickWorkspace } from "./QuickWorkspace";
 import { VariableForm } from "./VariableForm";
 import { ScheduledDialog } from "./Scheduled";
 import { Settings } from "./Settings";
@@ -205,6 +214,7 @@ function connection(
     protocol: "mqtt",
     version: "3.1.1",
     client: "mqdesk_" + Math.random().toString(36).slice(2, 8),
+    quickCommands: [] as QuickCommand[],
     variables: {} as Variables,
     subscriptions: logs.length ? subs : [],
     target: topics[3],
@@ -229,6 +239,7 @@ function statusClass(profile: Connection) {
 }
 
 function profileSettings({
+  quickCommands,
   variables,
   id,
   group,
@@ -246,6 +257,7 @@ function profileSettings({
   interval,
 }: Connection) {
   return {
+    quickCommands,
     variables,
     id,
     group,
@@ -308,6 +320,7 @@ const initial = [
   const draft = browserDrafts.get(id);
   return {
     ...profile,
+    quickCommands: loadDemoCommands(id),
     variables: demoVariables(id),
     group: localStorage.getItem(demoGroupKey) ?? "调试环境",
     id,
@@ -423,6 +436,9 @@ function App() {
     [settingsOpen, setSettingsOpen] = useState(false),
     [favorites, setFavorites] = useState<Favorite[]>([]),
     [favoriteDraft, setFavoriteDraft] = useState<FavoriteDraft | null>(null),
+    [quickOpen, setQuickOpen] = useState(
+      () => localStorage.getItem("mqdesk.quickOpen") === "1",
+    ),
     [favoritesOpen, setFavoritesOpen] = useState(false),
     [historyEntries, setHistoryEntries] = useState<HistoryEntry[]>([]),
     [historyLoading, setHistoryLoading] = useState(false),
@@ -864,8 +880,8 @@ function App() {
     const favorite: Favorite = {
       id: crypto.randomUUID(),
       profileId: global ? "" : c.id,
-      name: name.trim() || favoriteDraft.topic,
       ...favoriteDraft,
+      name: name.trim() || favoriteDraft.topic,
       createdAt: Date.now(),
     };
     if (favorites.some((item) => favoriteKey(item) === favoriteKey(favorite))) {
@@ -931,7 +947,7 @@ function App() {
       favoriteWrite.current = false;
     }
   }
-  function applyFavorite(favorite: Favorite) {
+  function applyFavorite(favorite: Favorite | QuickCommand) {
     patch({
       target: favorite.topic,
       body: favorite.payload,
@@ -939,7 +955,9 @@ function App() {
       retain: favorite.retain,
       format: favorite.format,
     });
-    tell(`已填充收藏「${favorite.name}」`);
+    tell(
+      `已填充${"profileId" in favorite ? "收藏" : "快捷指令"}「${favorite.name}」`,
+    );
   }
   const close = () => {
     if (!profileWrite.current && !subscriptionWrites.current.has(c.id))
@@ -1018,6 +1036,7 @@ function App() {
   }
   async function removeConnection() {
     if (profileWrite.current) return;
+    if (quickWrites.current.has(c.id)) return tell("正在保存快捷指令，请稍候");
     if (subscriptionWrites.current.has(c.id))
       return tell("正在更新订阅，请稍候");
     if (draftPending.current?.id === c.id) {
@@ -1239,6 +1258,7 @@ function App() {
             const base = {
               ...connection("", ""),
               ...profile,
+              quickCommands: profile.quickCommands ?? [],
               variables: profile.variables ?? {},
               real: true,
             };
@@ -1439,13 +1459,18 @@ function App() {
       clearTimeout(sendTimer.current);
     };
   }, [c.id, c.online]);
+  const availableFavorites = useMemo(
+    () =>
+      favorites.filter((item) => !item.profileId || item.profileId === c.id),
+    [favorites, c.id],
+  );
   const [sendingFavorite, setSendingFavorite] = useState("");
   async function publish(
     input: Pick<Favorite, "topic" | "payload" | "format" | "qos" | "retain">,
   ) {
     if (!c.online) throw new Error("请先连接");
     const topic = resolveTopic(input.topic, c.variables);
-    if (input.format === "JSON") {
+    if (input.format === "JSON" && input.payload !== "") {
       try {
         JSON.parse(input.payload);
       } catch {
@@ -1474,6 +1499,36 @@ function App() {
     const reason = error instanceof Error ? error.message : String(error);
     record(c, "错误", `发布失败 ${topic}：${reason}`);
     tell(`${c.name}：${reason}`);
+  }
+  function toggleQuick(open: boolean) {
+    setQuickOpen(open);
+    localStorage.setItem("mqdesk.quickOpen", open ? "1" : "0");
+  }
+  const quickWrites = useRef(new Set<string>());
+  async function saveCommands(quickCommands: QuickCommand[]) {
+    if (quickWrites.current.has(c.id) || profileWrite.current)
+      throw new Error("正在保存，请稍候");
+    quickWrites.current.add(c.id);
+    try {
+      quickCommands.forEach(validateCommand);
+      if (c.real) await persistQuickCommands(c.id, quickCommands);
+      else
+        localStorage.setItem(
+          `mqdesk.quick.${c.id}`,
+          JSON.stringify(quickCommands),
+        );
+      patch({ quickCommands });
+    } finally {
+      quickWrites.current.delete(c.id);
+    }
+  }
+  async function sendQuick(item: QuickCommand) {
+    try {
+      await publish(item);
+    } catch (error) {
+      publishFailed(item.topic, error);
+      throw error;
+    }
   }
   async function sendFavorite(favorite: Favorite) {
     if (sendingFavorite || (favorite.profileId && favorite.profileId !== c.id))
@@ -2249,6 +2304,8 @@ function App() {
               <section
                 className="panel publish"
                 onKeyDownCapture={(event) => {
+                  if (!event.currentTarget.contains(event.target as Node))
+                    return;
                   if (
                     (event.ctrlKey || event.metaKey) &&
                     event.key === "Enter" &&
@@ -2262,6 +2319,16 @@ function App() {
               >
                 <header>
                   <h2>发布消息</h2>
+                  <button
+                    className="quick-toggle"
+                    aria-expanded={quickOpen}
+                    aria-label="快捷指令"
+                    title="快捷指令"
+                    onClick={() => toggleQuick(!quickOpen)}
+                  >
+                    <Zap />
+                    快捷
+                  </button>
                   <label className="topic">
                     Topic
                     <input
@@ -2298,6 +2365,27 @@ function App() {
                   >
                     {target.error ?? `实际主题 ${target.topic}`}
                   </div>
+                )}
+                {quickOpen && (
+                  <QuickWorkspace
+                    key={`quick-${c.id}`}
+                    commands={c.quickCommands}
+                    variables={c.variables}
+                    online={c.online}
+                    favorites={availableFavorites}
+                    draft={{
+                      topic: c.target,
+                      payload: c.body,
+                      format: c.format === "JSON" ? "JSON" : "Text",
+                      qos: c.qos,
+                      retain: c.retain,
+                    }}
+                    save={saveCommands}
+                    send={sendQuick}
+                    apply={applyFavorite}
+                    favorite={setFavoriteDraft}
+                    tell={tell}
+                  />
                 )}
                 <Editor
                   key={c.id}
@@ -2353,13 +2441,7 @@ function App() {
                   <button onClick={() => setFavoritesOpen(true)}>
                     <Bookmark />
                     收藏夹
-                    <small>
-                      {
-                        favorites.filter(
-                          (item) => !item.profileId || item.profileId === c.id,
-                        ).length
-                      }
-                    </small>
+                    <small>{availableFavorites.length}</small>
                   </button>
                   <div className="grow" />
                   <button onClick={favoriteFromComposer}>
@@ -2668,6 +2750,7 @@ function App() {
                 save={async (v) => {
                   if (
                     profileWrite.current ||
+                    quickWrites.current.has(v.id) ||
                     subscriptionWrites.current.has(v.id)
                   )
                     return;
@@ -2753,6 +2836,15 @@ function App() {
             note={note}
             apply={applyFavorite}
             send={sendFavorite}
+            addQuick={async (favorite) => {
+              try {
+                await saveCommands([...c.quickCommands, newCommand(favorite)]);
+                toggleQuick(true);
+                tell(`已添加快捷指令「${favorite.name}」`);
+              } catch (error) {
+                tell(String(error));
+              }
+            }}
             sending={sendingFavorite}
             variables={c.variables}
             update={updateFavorite}

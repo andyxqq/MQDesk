@@ -746,6 +746,22 @@ em {
   text-align: center;
   color: var(--mute);
 }
+main:has(.quick-commands) {
+  --publish-min: 296px;
+}
+@media (max-width: 700px) {
+  main:has(.quick-commands) {
+    --publish-min: 330px;
+  }
+}
+.quick-toggle {
+  gap: 4px;
+  font-size: 13px;
+  white-space: nowrap;
+}
+.quick-toggle[aria-expanded="true"] {
+  color: var(--blue);
+}
 .publish header {
   gap: 18px;
 }

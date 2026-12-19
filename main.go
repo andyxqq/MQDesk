@@ -124,6 +124,10 @@ func (d Desktop) SaveVariables(id string, variables map[string]string) error {
 	return d.store.SaveVariables(id, variables)
 }
 
+func (d Desktop) SaveQuickCommands(id string, commands []storage.QuickCommand) error {
+	return d.store.SaveQuickCommands(id, commands)
+}
+
 func (d Desktop) SaveSubscriptions(id string, subscriptions []storage.Subscription) error {
 	return d.store.SaveSubscriptions(id, subscriptions)
 }

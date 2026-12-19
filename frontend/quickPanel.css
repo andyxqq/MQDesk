@@ -1,0 +1,96 @@
+section.quick-commands {
+  display: flex;
+  flex-wrap: wrap;
+  align-content: start;
+  min-width: 0;
+  gap: 6px;
+  padding: 4px 12px 8px;
+  max-height: 108px;
+  overflow: auto;
+}
+
+.quick-entry {
+  display: contents;
+}
+section.quick-commands button {
+  --ink: var(--menu-text);
+  position: relative;
+  display: flex;
+  flex: none;
+  max-width: 100%;
+  height: 28px;
+  gap: 5px;
+  padding: 0 9px;
+  white-space: nowrap;
+  color: var(--ink);
+  background: color-mix(in srgb, var(--ink) 8%, var(--menu-surface));
+  border: 1px solid color-mix(in srgb, var(--ink) 25%, var(--line));
+  border-radius: 7px;
+}
+.quick-commands button > span:first-child {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+section.quick-commands > .quick-add {
+  --ink: var(--blue);
+  border-style: dashed;
+  background: transparent;
+}
+section.quick-commands [data-color="blue"] {
+  --ink: var(--blue);
+}
+section.quick-commands [data-color="green"] {
+  --ink: light-dark(#08734c, #79dfba);
+}
+section.quick-commands [data-color="orange"] {
+  --ink: light-dark(#994708, #ffc16b);
+}
+section.quick-commands [data-color="red"],
+.quick-commands b {
+  --ink: light-dark(#b32439, #ff9f9f);
+  color: var(--ink);
+}
+section.quick-commands [data-color="purple"] {
+  --ink: light-dark(#7536af, #d4adff);
+}
+section.quick-commands [data-color="gray"] {
+  --ink: light-dark(#535f70, #bac5d6);
+}
+.quick-commands [aria-disabled="true"] {
+  cursor: not-allowed;
+}
+.quick-commands [role="status"]:empty {
+  display: none;
+}
+.quick-commands [role="status"] {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  border-radius: inherit;
+  background: var(--menu-surface);
+  font-size: 12px;
+  pointer-events: none;
+}
+.quick-commands [data-command] {
+  -webkit-user-select: none;
+  user-select: none;
+  min-width: 56px;
+}
+.quick-tip {
+  position: fixed;
+  inset: auto;
+  margin: 0;
+  max-width: min(440px, 100vw - 16px);
+  max-height: calc(100vh - 16px);
+  padding: 8px 12px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  color: var(--menu-text);
+  background: var(--menu-surface);
+  box-shadow: 0 8px 24px var(--menu-shadow);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  line-height: 1.6;
+  overflow: auto;
+}

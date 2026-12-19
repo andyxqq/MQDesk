@@ -1,0 +1,70 @@
+import type { Favorite } from "./desktop";
+import { resolveTopic } from "./topicVariables";
+
+export const quickColors = [
+  "default",
+  "blue",
+  "green",
+  "orange",
+  "red",
+  "purple",
+  "gray",
+] as const;
+export type QuickCommand = Omit<Favorite, "profileId" | "createdAt"> & {
+  color: (typeof quickColors)[number];
+};
+
+export function newCommand(source?: Partial<QuickCommand>): QuickCommand {
+  return {
+    id: crypto.randomUUID(),
+    name: source?.name ?? "",
+    color: source?.color ?? "default",
+    topic: source?.topic ?? "",
+    payload: source?.payload ?? "",
+    format: source?.format ?? "JSON",
+    qos: source?.qos ?? 0,
+    retain: source?.retain ?? false,
+  };
+}
+
+export function validateCommand(item: QuickCommand) {
+  if (typeof item.name !== "string" || !item.name.trim())
+    throw new Error("请输入按钮名称");
+  if (typeof item.topic !== "string") throw new Error("请输入主题");
+  // Validate template syntax even before device variables are configured.
+  resolveTopic(item.topic.replace(/\$\{[A-Za-z_][A-Za-z0-9_]*\}/g, "x"), {});
+  if (
+    !quickColors.includes(item.color) ||
+    ![0, 1, 2].includes(item.qos) ||
+    typeof item.retain !== "boolean" ||
+    typeof item.payload !== "string" ||
+    !["JSON", "Text"].includes(item.format)
+  )
+    throw new Error("快捷指令配置无效");
+  if (item.format === "JSON" && item.payload) {
+    try {
+      JSON.parse(item.payload);
+    } catch {
+      throw new Error("JSON 格式有误，请检查后保存");
+    }
+  }
+}
+
+export function parseCommands(raw: unknown): QuickCommand[] {
+  if (raw == null) return [];
+  if (!Array.isArray(raw)) throw new Error("快捷指令列表无效");
+  return raw.map((item) => {
+    validateCommand(item);
+    return newCommand(item);
+  });
+}
+
+export function loadDemoCommands(id: string) {
+  try {
+    return parseCommands(
+      JSON.parse(localStorage.getItem(`mqdesk.quick.${id}`) ?? "[]"),
+    );
+  } catch {
+    return [];
+  }
+}

@@ -1,0 +1,97 @@
+dialog.quick-dialog {
+  width: min(520px, 94vw);
+  overflow-wrap: anywhere;
+}
+.quick-dialog fieldset {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  min-width: 0;
+  gap: 10px;
+  font-size: 13px;
+}
+.quick-dialog label {
+  margin: 0;
+}
+.quick-dialog footer {
+  margin-top: 6px;
+}
+.quick-swatches,
+.quick-options,
+.quick-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+}
+.quick-bar {
+  justify-content: space-between;
+}
+.quick-dialog .quick-swatches input[type="radio"] {
+  appearance: none;
+  width: 24px;
+  height: 24px;
+  border-radius: 50%;
+  border: 1px solid var(--mute);
+}
+.quick-swatches input:checked {
+  outline: 2px solid var(--blue);
+  outline-offset: 2px;
+}
+.quick-dialog :focus-visible {
+  outline: 2px solid currentColor;
+  outline-offset: 2px;
+}
+.quick-options {
+  align-items: end;
+}
+.quick-options label {
+  min-width: 76px;
+}
+.quick-dialog .quick-check {
+  flex: none;
+  flex-direction: row;
+  align-items: center;
+  min-height: 38px;
+  cursor: pointer;
+}
+.quick-check input {
+  flex: none;
+}
+.quick-dialog textarea {
+  height: clamp(96px, 20vh, 180px);
+  resize: vertical;
+  padding: 10px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  font: 13px/1.5 var(--mono);
+}
+.quick-results {
+  max-height: 48vh;
+  overflow: auto;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+}
+.quick-results label,
+.quick-results p {
+  padding: 10px;
+}
+.quick-results label + label {
+  border-top: 1px solid var(--line);
+}
+.quick-results label:hover,
+.quick-results label:has(:checked) {
+  background: color-mix(in srgb, var(--blue) 9%, transparent);
+}
+.quick-results code {
+  display: block;
+  color: var(--mute);
+  margin-top: 3px;
+}
+@media (max-width: 420px) {
+  dialog.quick-dialog {
+    padding: 14px;
+  }
+  .quick-swatches {
+    gap: 7px;
+  }
+}

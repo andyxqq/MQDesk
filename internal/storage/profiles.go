@@ -26,6 +26,7 @@ type Settings struct {
 	AutoReconnect bool              `json:"autoReconnect"`
 	Interval      string            `json:"interval"`
 	Variables     map[string]string `json:"variables"`
+	QuickCommands []QuickCommand    `json:"quickCommands"`
 }
 
 type Subscription struct {
@@ -180,6 +181,9 @@ func (s *Store) Profiles() ([]Profile, error) {
 		if profile.Variables == nil {
 			profile.Variables = map[string]string{}
 		}
+		if profile.QuickCommands == nil {
+			profile.QuickCommands = []QuickCommand{}
+		}
 		if err := json.Unmarshal(subscriptions, &profile.Subscriptions); err != nil {
 			return nil, err
 		}
@@ -211,6 +215,9 @@ func (s *Store) SaveProfile(settings Settings, password string) error {
 	if err := validateVariables(settings.Variables); err != nil {
 		return err
 	}
+	if err := validateQuickCommands(settings.QuickCommands); err != nil {
+		return err
+	}
 	data, err := json.Marshal(settings)
 	if err != nil {
 		return err
@@ -222,9 +229,10 @@ func (s *Store) SaveProfile(settings Settings, password string) error {
 	s.variablesMu.Lock()
 	defer s.variablesMu.Unlock()
 	_, err = s.db.Exec(`INSERT INTO profiles (id, settings, password) VALUES (?, ?, ?)
-		ON CONFLICT (id) DO UPDATE SET settings = CASE WHEN ? THEN
-		json_set(excluded.settings, '$.variables', json_extract(profiles.settings, '$.variables'))
-		ELSE excluded.settings END, password = excluded.password`, settings.ID, string(data), protected, settings.Variables == nil)
+		ON CONFLICT (id) DO UPDATE SET settings = json_set(excluded.settings,
+			'$.variables', json_extract(CASE WHEN ? THEN profiles.settings ELSE excluded.settings END, '$.variables'),
+			'$.quickCommands', json_extract(CASE WHEN ? THEN profiles.settings ELSE excluded.settings END, '$.quickCommands')),
+		password = excluded.password`, settings.ID, string(data), protected, settings.Variables == nil, settings.QuickCommands == nil)
 	return err
 }
 
