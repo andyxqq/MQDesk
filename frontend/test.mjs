@@ -36,6 +36,9 @@ try {
     await page.locator('.subscription').first().click({button: 'right'});
     await page.locator('.subscription-menu').getByText(action).click();
   }
+  await btn('连接日志').click();
+  await page.locator('.event-row', { hasText: '取消订阅成功' }).waitFor();
+  await btn('返回消息记录').click();
   const list = page.locator(".messages");
   const atBottom = () =>
     list.evaluate((el) => el.scrollHeight - el.clientHeight - el.scrollTop < 2);
@@ -577,7 +580,7 @@ try {
     window.mygo = {
       channel: receive => ({ receive, close() {} }),
       async call(method, ...args) {
-        if (method === 'Desktop.Profiles') return [{ id: 'test', name: '延迟测试' }];
+        if (method === 'Desktop.Profiles') return [{ id: 'test', name: '延迟测试', password: 'test-secret' }];
         if (method === 'Desktop.Connect') {
           window.emitMQTT = args.at(-1).receive;
           return new Promise(() => {});
@@ -593,7 +596,13 @@ try {
   await btn('延迟测试').click();
   await btn('连接').click();
   await page.locator('.name i.connecting').waitFor();
-  await page.evaluate(() => window.emitMQTT({ state: 'online' }));
+  await page.evaluate(() => {
+    window.emitMQTT({ state: 'connecting' });
+    window.emitMQTT({ state: 'retrying', detail: '认证失败 test-secret' });
+    window.emitMQTT({ state: 'connecting' });
+    window.emitMQTT({ state: 'online', elapsedMs: 31, sessionPresent: true, subscriptionCount: 2 });
+    window.emitMQTT({ publishError: '定时发布失败 sensor/up' });
+  });
   const publish = page.locator('.publish .primary');
   await publish.click();
   await publish.getByText('发送中').waitFor();
@@ -609,6 +618,35 @@ try {
   await publish.getByText('发送', { exact: true }).waitFor();
   await page.evaluate(() => window.emitMQTT({ state: 'offline', detail: '连接失败' }));
   await page.locator('.name i.failed').waitFor();
+  await btn('连接日志').click();
+  const events = page.locator('.event-list');
+  const text = await events.innerText();
+  assert.match(text, /第 1 次自动重连/);
+  assert.match(text, /31 ms · 已恢复会话 · 有效订阅 2 个/);
+  assert.match(text, /定时发布失败 sensor\/up/);
+  assert.match(text, /延迟失败/);
+  assert.match(text, /认证失败 \*\*\*/);
+  assert(!text.includes('test-secret'));
+  await page.getByLabel('日志级别').selectOption('警告');
+  assert.equal(await events.locator('.event-row').count(), 1);
+  await page.getByLabel('日志级别').selectOption('错误');
+  await page.getByLabel('搜索日志').fill('认证');
+  await page.evaluate(() => { navigator.clipboard.writeText = async text => { window.logCopy = text; }; });
+  await btn('复制筛选结果').click();
+  const copied = await page.evaluate(() => window.logCopy);
+  assert.match(copied, /错误  认证失败 \*\*\*/);
+  assert(!copied.includes('延迟失败'));
+  await btn('复制单条日志').click();
+  assert.equal(await page.evaluate(() => window.logCopy), copied);
+  await btn('工厂网关').click();
+  await events.getByText('暂无连接日志').waitFor();
+  await btn('延迟测试').click();
+  await btn('复制全部日志').click();
+  assert.match(await page.evaluate(() => window.logCopy), /延迟失败/);
+  await btn('清空连接日志').click();
+  await events.getByText('暂无连接日志').waitFor();
+  await btn('返回消息记录').click();
+  assert.equal(await page.locator('.messages article').count(), 1);
 
   assert.deepEqual(errors, []);
   console.log("Prototype smoke tests passed");

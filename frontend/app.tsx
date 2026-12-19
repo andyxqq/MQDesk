@@ -10,6 +10,7 @@ import {
 } from "react";
 import { createRoot } from "react-dom/client";
 import {
+  ListFilter,
   Plus,
   PanelLeft,
   Power,
@@ -44,6 +45,13 @@ import {
   Clock,
 } from "lucide-react";
 import { Editor } from "./Editor";
+import {
+  appendEvents,
+  subscriptionChanges,
+  type Level,
+  type LogEntry,
+} from "./connectionEvents";
+import { ConnectionLog } from "./ConnectionLog";
 import { MessageList } from "./MessageList";
 import { formatPayload } from "./formatPayload";
 import { TitleBar } from "./TitleBar";
@@ -183,6 +191,7 @@ function connection(
     host,
     online,
     logs,
+    events: [] as LogEntry[],
     port: "1883",
     protocol: "mqtt",
     version: "3.1.1",
@@ -377,6 +386,7 @@ function App() {
     [expanded, setExpanded] = useState(
       () => new Set<string>([seed[seed.length - 1].id]),
     ),
+    [showEvents, setShowEvents] = useState(false),
     [paused, pause] = useState(false),
     [modal, dialog] = useState(""),
     [editing, edit] = useState(-1),
@@ -540,8 +550,29 @@ function App() {
       setSavingProfile(false);
     }
   }
+  function record(profile: Connection, level: Level, ...lines: string[]) {
+    if (!lines.length) return;
+    const stamp = time();
+    setConnections((prev) =>
+      prev.map((item) =>
+        item.id === profile.id
+          ? {
+              ...item,
+              events: appendEvents(
+                item.events,
+                stamp,
+                level,
+                lines,
+                profile.password,
+              ),
+            }
+          : item,
+      ),
+    );
+  }
   function start(profile: Connection) {
     if (!supported(profile)) {
+      record(profile, "错误", "连接失败：桌面端当前仅支持 MQTT 3.1.1 / TCP");
       return tell("桌面端当前仅支持 MQTT 3.1.1 / TCP，无法连接此配置");
     }
     if (sessions.current.has(profile.id)) return;
@@ -551,6 +582,7 @@ function App() {
       online: false,
       connectionFailed: false,
     });
+    let retries = 0;
     const close = connectMQTT(
       profile.id,
       id,
@@ -567,8 +599,42 @@ function App() {
         retrySeconds: Number(profile.interval),
       },
       filters(profile.subscriptions),
-      ({ state, detail, message }) => {
+      ({
+        state,
+        detail,
+        message,
+        elapsedMs,
+        sessionPresent,
+        subscriptionCount,
+        publishError,
+      }) => {
         if (sessions.current.get(profile.id)?.id !== id) return;
+        if (publishError) record(profile, "错误", publishError);
+        if (state === "connecting") {
+          const action = retries ? `第 ${retries} 次自动重连` : "正在连接";
+          record(
+            profile,
+            "信息",
+            `${action} ${profile.host}:${profile.port} · MQTT ${profile.version} / TCP`,
+          );
+        } else if (state === "online") {
+          const result = retries ? "自动重连成功" : "连接成功";
+          retries = 0;
+          record(
+            profile,
+            "信息",
+            `${result} · ${elapsedMs ?? 0} ms · ${sessionPresent ? "已恢复会话" : "新会话"} · 有效订阅 ${subscriptionCount ?? 0} 个`,
+          );
+        }
+        if (detail) record(profile, "错误", detail);
+        if (state === "retrying") {
+          retries++;
+          record(
+            profile,
+            "警告",
+            `${profile.interval} 秒后进行第 ${retries} 次自动重连`,
+          );
+        }
         if (message) appendTo(profile.id, [message]);
         if (state) {
           if (state === "offline") sessions.current.delete(profile.id);
@@ -583,7 +649,8 @@ function App() {
     );
     sessions.current.set(profile.id, { id, close });
   }
-  function stop(profile: Connection) {
+  function stop(profile: Connection, reason = "手动断开连接") {
+    if (sessions.current.has(profile.id)) record(profile, "信息", reason);
     const session = sessions.current.get(profile.id);
     sessions.current.delete(profile.id);
     session?.close();
@@ -607,14 +674,22 @@ function App() {
           try {
             await setMQTTSubscriptions(session.id, filters(c.subscriptions));
           } catch {
-            stop(c);
+            stop(c, "恢复订阅失败，已断开连接");
           }
         }
+        record(c, "错误", `保存订阅失败：${String(error)}`);
         return tell(`保存订阅失败：${String(error)}`);
       } finally {
         subscriptionWrites.current.delete(c.id);
       }
     }
+    record(
+      c,
+      "信息",
+      ...subscriptionChanges(c.subscriptions, subscriptions, c.online).slice(
+        -1000,
+      ),
+    );
     if (subscriptions.length < c.subscriptions.length)
       startTransition(() => patch({ subscriptions }));
     else patch({ subscriptions });
@@ -629,10 +704,22 @@ function App() {
     if (!Number.isFinite(nextRetry)) return;
     const id = window.setTimeout(
       () => {
+        const stamp = time();
         setConnections((prev) =>
           prev.map((item) =>
             item.retryAt && item.retryAt <= nextRetry
-              ? { ...item, online: true, retryAt: 0 }
+              ? {
+                  ...item,
+                  online: true,
+                  retryAt: 0,
+                  events: appendEvents(
+                    item.events,
+                    stamp,
+                    "信息",
+                    ["模拟自动重连成功"],
+                    item.password,
+                  ),
+                }
               : item,
           ),
         );
@@ -1246,6 +1333,7 @@ function App() {
             },
           }));
         } catch (error) {
+          record(current, "错误", `定时发布失败 ${task.topic}：${String(error)}`);
           setSimStatus((prev) => ({
             ...prev,
             [task.id]: {
@@ -1283,20 +1371,24 @@ function App() {
     const sequence = ++sendSequence.current;
     clearTimeout(sendTimer.current);
     setSendState("idle");
-    if (!c.online) return tell("请先连接");
+    function failed(reason: string) {
+      record(c, "错误", `发布失败 ${c.target}：${reason}`);
+      tell(reason);
+    }
+    if (!c.online) return failed("请先连接");
     if (!c.target.trim() || /[+#\0]/.test(c.target))
-      return tell("发布主题不能为空或包含通配符");
+      return failed("发布主题不能为空或包含通配符");
     if (c.format === "JSON") {
       try {
         JSON.parse(c.body);
       } catch {
-        return tell("JSON 格式有误，请检查后发送");
+        return failed("JSON 格式有误，请检查后发送");
       }
     }
     void flushDraft();
     if (c.real) {
       const session = sessions.current.get(c.id);
-      if (!session) return tell("请先连接");
+      if (!session) return failed("请先连接");
       sendTimer.current = window.setTimeout(() => setSendState("pending"), 200);
       try {
         const message = await publishMQTT(
@@ -1314,7 +1406,7 @@ function App() {
           clearTimeout(sendTimer.current);
           setSendState("idle");
         }
-        return tell(`${c.name}：${String(error)}`);
+        return failed(`${c.name}：${String(error)}`);
       }
     } else {
       const echo = simulatePublish(c, {
@@ -1584,6 +1676,7 @@ function App() {
                         className="grow"
                         title={s.topic}
                         onClick={() => {
+                          setShowEvents(false);
                           filterBy(filter === s.topic ? "" : s.topic);
                           open(false);
                         }}
@@ -1641,6 +1734,13 @@ function App() {
                       className="link"
                       disabled={!c.online}
                       onClick={() => {
+                        record(
+                          c,
+                          "警告",
+                          c.autoReconnect
+                            ? `模拟网络中断，${c.interval} 秒后重连`
+                            : "模拟网络中断，自动重连已关闭",
+                        );
                         patch({
                           online: false,
                           retryAt: c.autoReconnect
@@ -1868,10 +1968,27 @@ function App() {
                     if (c.real) {
                       if (subscriptionWrites.current.has(c.id))
                         return tell("正在更新订阅，请稍候");
-                      if (sessions.current.has(c.id)) stop(c);
+                      if (sessions.current.has(c.id))
+                        stop(
+                          c,
+                          c.online
+                            ? "手动断开连接"
+                            : c.mqttState === "retrying"
+                              ? "取消重连"
+                              : "取消连接",
+                        );
                       else start(c);
                       return;
                     }
+                    record(
+                      c,
+                      "信息",
+                      c.online
+                        ? "手动断开模拟连接"
+                        : c.retryAt
+                          ? "取消重连"
+                          : "模拟连接成功",
+                    );
                     patch({ online: !c.online && !c.retryAt, retryAt: 0 });
                     simulate(false);
                   }}
@@ -1886,73 +2003,91 @@ function App() {
                         : "连接"}
                 </button>
               </header>
-              <section className="panel log">
-                <header>
-                  <h2>消息记录</h2>
-                  <div className="tabs">
-                    {["全部", "接收", "发送"].map((t) => (
-                      <button
-                        aria-pressed={direction === t}
-                        className={direction === t ? "picked" : ""}
-                        key={t}
-                        onClick={() => show(t)}
-                      >
-                        {t}
-                      </button>
-                    ))}
-                  </div>
-                  <div className="grow" />
-                  <label className="search">
-                    <Search />
-                    <input
-                      type="search"
-                      placeholder="搜索主题或消息"
-                      value={query}
-                      onChange={(e) => search(e.target.value)}
-                    />
-                  </label>
-                  <Icon
-                    title={paused ? "恢复跟随" : "暂停滚动"}
-                    active={paused}
-                    onClick={() => {
-                      pause(!paused);
-                    }}
-                  >
-                    {paused ? <Play /> : <Pause />}
-                  </Icon>
-                  <Icon title="清空记录" onClick={() => dialog("清空记录")}>
-                    <Trash2 />
-                  </Icon>
-                </header>
-                {filter && (
-                  <button className="chip" onClick={() => filterBy("")}>
-                    {filter}
-                    <X />
-                  </button>
-                )}
-                <div className="gridrow headings">
-                  <span>时间</span>
-                  <span>方向</span>
-                  <span>主题 / 消息内容</span>
-                  <span>QoS</span>
-                  <span>大小</span>
-                  <span />
-                </div>
-                <MessageList
-                  messages={visible}
-                  hasLogs={c.logs.length > 0}
-                  paused={paused}
-                  tolerant={tolerant}
-                  expanded={expanded}
-                  toggleMessage={toggleMessage}
-                  colorFor={(topic) =>
-                    c.subscriptions.find((s) => matches(s.topic, topic))
-                      ?.color || "#8c98ac"
-                  }
-                  favorite={favoriteFromMessage}
-                  tell={tell}
+              {showEvents ? (
+                <ConnectionLog
+                  key={c.id}
+                  entries={c.events}
+                  back={() => setShowEvents(false)}
+                  copy={copyAddress}
+                  clear={() => patch({ events: [] })}
                 />
-              </section>
+              ) : (
+                <section className="panel log">
+                  <header>
+                    <h2>消息记录</h2>
+                    <div className="tabs">
+                      {["全部", "接收", "发送"].map((t) => (
+                        <button
+                          aria-pressed={direction === t}
+                          className={direction === t ? "picked" : ""}
+                          key={t}
+                          onClick={() => show(t)}
+                        >
+                          {t}
+                        </button>
+                      ))}
+                    </div>
+                    <div className="grow" />
+                    <label className="search">
+                      <Search />
+                      <input
+                        type="search"
+                        placeholder="搜索主题或消息"
+                        value={query}
+                        onChange={(e) => search(e.target.value)}
+                      />
+                    </label>
+                    <Icon
+                      title={paused ? "恢复跟随" : "暂停滚动"}
+                      active={paused}
+                      onClick={() => {
+                        pause(!paused);
+                      }}
+                    >
+                      {paused ? <Play /> : <Pause />}
+                    </Icon>
+                    <button
+                      className="open-events"
+                      title="连接日志"
+                      onClick={() => setShowEvents(true)}
+                    >
+                      <ListFilter />
+                      <span>连接日志</span>
+                    </button>
+                    <Icon title="清空记录" onClick={() => dialog("清空记录")}>
+                      <Trash2 />
+                    </Icon>
+                  </header>
+                  {filter && (
+                    <button className="chip" onClick={() => filterBy("")}>
+                      {filter}
+                      <X />
+                    </button>
+                  )}
+                  <div className="gridrow headings">
+                    <span>时间</span>
+                    <span>方向</span>
+                    <span>主题 / 消息内容</span>
+                    <span>QoS</span>
+                    <span>大小</span>
+                    <span />
+                  </div>
+                  <MessageList
+                    messages={visible}
+                    hasLogs={c.logs.length > 0}
+                    paused={paused}
+                    tolerant={tolerant}
+                    expanded={expanded}
+                    toggleMessage={toggleMessage}
+                    colorFor={(topic) =>
+                      c.subscriptions.find((s) => matches(s.topic, topic))
+                        ?.color || "#8c98ac"
+                    }
+                    favorite={favoriteFromMessage}
+                    tell={tell}
+                  />
+                </section>
+              )}
               <div
                 className="panel-splitter"
                 role="separator"
@@ -2433,7 +2568,7 @@ function App() {
                       timeout,
                     } = v;
                     const reconnect = c.real && sessions.current.has(c.id);
-                    if (reconnect) stop(c);
+                    if (reconnect) stop(c, "连接设置已修改，断开原连接");
                     patch({
                       group,
                       name,

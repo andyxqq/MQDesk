@@ -1,0 +1,86 @@
+package mqtt
+
+import (
+	"context"
+	"net"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/eclipse/paho.mqtt.golang/packets"
+)
+
+func TestConnectionEvents(t *testing.T) {
+	broker, err := net.ListenTCP("tcp4", &net.TCPAddr{IP: net.IPv4(127, 0, 0, 1)})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer broker.Close()
+	deadline := time.Now().Add(5 * time.Second)
+	broker.SetDeadline(deadline)
+	ctx, cancel := context.WithDeadline(context.Background(), deadline)
+	defer cancel()
+	cfg := Config{Host: "127.0.0.1", Port: broker.Addr().(*net.TCPAddr).Port, ClientID: "event-test", Timeout: 3}
+	var service Service
+	events := make(chan Event, 8)
+	done := make(chan error, 1)
+	go func() {
+		done <- service.Run(ctx, "profile", "session", cfg, map[string]byte{"device/+": 1}, func(event Event) error {
+			events <- event
+			return nil
+		})
+	}()
+	next := func() Event {
+		t.Helper()
+		select {
+		case e := <-events:
+			return e
+		case <-ctx.Done():
+			t.Fatal(ctx.Err())
+			return Event{}
+		}
+	}
+	if e := next(); e.State != "connecting" {
+		t.Fatal(e)
+	}
+	conn, err := broker.Accept()
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer conn.Close()
+	conn.SetDeadline(deadline)
+	if _, err := packets.ReadPacket(conn); err != nil {
+		t.Fatal(err)
+	}
+	ack := packets.NewControlPacket(packets.Connack).(*packets.ConnackPacket)
+	ack.SessionPresent = true
+	if err := ack.Write(conn); err != nil {
+		t.Fatal(err)
+	}
+	request, err := packets.ReadPacket(conn)
+	if err != nil {
+		t.Fatal(err)
+	}
+	suback := packets.NewControlPacket(packets.Suback).(*packets.SubackPacket)
+	suback.MessageID = request.(*packets.SubscribePacket).MessageID
+	suback.ReturnCodes = []byte{1}
+	if err := suback.Write(conn); err != nil {
+		t.Fatal(err)
+	}
+	if e := next(); e.State != "online" || !e.SessionPresent || e.SubscriptionCount != 1 {
+		t.Fatal(e)
+	}
+	if _, err := service.PublishByProfile("profile", "device/#", 1, false, "private payload"); err == nil {
+		t.Fatal("invalid publish succeeded")
+	}
+	if e := next(); !strings.Contains(e.PublishError, "device/#") || strings.Contains(e.PublishError, "private payload") {
+		t.Fatal(e)
+	}
+	conn.Close()
+	if e := next(); e.State != "offline" || e.Detail == "" {
+		t.Fatal(e)
+	}
+	if err := <-done; err != nil {
+		t.Fatal(err)
+	}
+}

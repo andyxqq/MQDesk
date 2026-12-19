@@ -40,9 +40,13 @@ type Message struct {
 }
 
 type Event struct {
-	State   string   `json:"state,omitempty"`
-	Detail  string   `json:"detail,omitempty"`
-	Message *Message `json:"message,omitempty"`
+	State             string   `json:"state,omitempty"`
+	Detail            string   `json:"detail,omitempty"`
+	Message           *Message `json:"message,omitempty"`
+	ElapsedMS         int64    `json:"elapsedMs,omitempty"`
+	SessionPresent    bool     `json:"sessionPresent,omitempty"`
+	SubscriptionCount int      `json:"subscriptionCount,omitempty"`
+	PublishError      string   `json:"publishError,omitempty"`
 }
 
 type Service struct {
@@ -51,12 +55,13 @@ type Service struct {
 }
 
 type session struct {
-	mu      sync.Mutex
-	ctx     context.Context
-	client  paho.Client
-	desired map[string]byte
-	applied map[string]byte
-	timeout time.Duration
+	mu            sync.Mutex
+	ctx           context.Context
+	client        paho.Client
+	desired       map[string]byte
+	applied       map[string]byte
+	timeout       time.Duration
+	publishErrors chan string
 }
 
 var sequence atomic.Uint64
@@ -112,7 +117,8 @@ func (service *Service) Run(ctx context.Context, profileID, id string, cfg Confi
 	if err := validateFilters(filters); err != nil {
 		return err
 	}
-	s := &session{ctx: ctx, desired: filters, applied: make(map[string]byte), timeout: time.Duration(cfg.Timeout) * time.Second}
+	s := &session{ctx: ctx, desired: filters, applied: make(map[string]byte), timeout: time.Duration(cfg.Timeout) * time.Second,
+		publishErrors: make(chan string, 32)}
 	if _, loaded := service.sessions.LoadOrStore(id, s); loaded {
 		return errors.New("连接已启动")
 	}
@@ -173,15 +179,18 @@ func (s *session) runClient(cfg Config, addr string, emit func(Event) error) err
 		s.client = nil
 		s.mu.Unlock()
 	}()
+	started := time.Now()
 	connect := client.Connect().(*paho.ConnectToken)
 	if err := wait(ctx, connect, s.timeout); err != nil {
 		return fmt.Errorf("连接失败: %w", err)
 	}
+	elapsed := time.Since(started).Milliseconds()
 	s.mu.Lock()
 	if !connect.SessionPresent() {
 		clear(s.applied)
 	}
 	err := s.apply(ctx, client, s.desired)
+	count := len(s.desired)
 	if err == nil {
 		s.client = client
 	}
@@ -189,7 +198,7 @@ func (s *session) runClient(cfg Config, addr string, emit func(Event) error) err
 	if err != nil {
 		return err
 	}
-	if err := emit(Event{State: "online"}); err != nil {
+	if err := emit(Event{State: "online", ElapsedMS: elapsed, SessionPresent: connect.SessionPresent(), SubscriptionCount: count}); err != nil {
 		return err
 	}
 	for {
@@ -198,6 +207,10 @@ func (s *session) runClient(cfg Config, addr string, emit func(Event) error) err
 			return ctx.Err()
 		case err := <-lost:
 			return fmt.Errorf("连接中断: %w", err)
+		case detail := <-s.publishErrors:
+			if err := emit(Event{PublishError: detail}); err != nil {
+				return err
+			}
 		case msg := <-incoming:
 			if err := emit(Event{Message: &msg}); err != nil {
 				return err
@@ -279,7 +292,17 @@ func (service *Service) PublishByProfile(profileID, topic string, qos byte, reta
 	if !ok || id == "" {
 		return Message{}, ErrOffline
 	}
-	return service.Publish(id, topic, qos, retain, text)
+	msg, err := service.Publish(id, topic, qos, retain, text)
+	if err != nil && !errors.Is(err, ErrOffline) {
+		if current, ok := service.sessions.Load(id); ok {
+			s := current.(*session)
+			select {
+			case s.publishErrors <- fmt.Sprintf("定时发布失败 %s：%v", topic, err):
+			default: // A slow UI must not stall scheduled publishing.
+			}
+		}
+	}
+	return msg, err
 }
 
 func (service *Service) ProfileOnline(profileID string) bool {

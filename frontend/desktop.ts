@@ -473,7 +473,15 @@ export type MQTTConfig = {
   retrySeconds: number;
 };
 export type MQTTState = "connecting" | "online" | "retrying" | "offline";
-type MQTTEvent = { state?: MQTTState; detail?: string; message?: Message };
+type MQTTEvent = {
+  state?: MQTTState;
+  detail?: string;
+  message?: Message;
+  elapsedMs?: number;
+  sessionPresent?: boolean;
+  subscriptionCount?: number;
+  publishError?: string;
+};
 
 export function connectMQTT(
   profileId: string,

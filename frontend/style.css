@@ -587,6 +587,46 @@ em {
   background: #f7f8fb;
   border-block: 1px solid #edf0f5;
 }
+.open-events {
+  padding: 6px;
+  gap: 4px;
+  font-size: 13px;
+}
+@media (max-width: 1120px) {
+  .open-events span { display: none; }
+}
+.connection-log header {
+  flex-wrap: wrap;
+}
+.connection-log select {
+  font-size: 13px;
+}
+.event-list {
+  overflow: auto;
+  scrollbar-width: thin;
+  font-size: 13px;
+}
+.event-row {
+  display: grid;
+  grid-template-columns: auto auto minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 10px;
+  padding: 6px 14px;
+  border-top: 1px solid var(--line);
+  overflow-wrap: anywhere;
+  user-select: text;
+}
+.event-row time {
+  font: 12px var(--mono);
+  color: var(--mute);
+}
+.event-row strong {
+  color: var(--blue);
+}
+.event-row [data-level="警告"] { color: #915500; }
+.event-row [data-level="错误"] { color: #ba303b; }
+[data-theme="dark"] .event-row [data-level="警告"] { color: #ffc16b; }
+[data-theme="dark"] .event-row [data-level="错误"] { color: #ff949e; }
 .messages {
   overflow: auto;
   overflow-anchor: none;
