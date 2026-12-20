@@ -1,5 +1,12 @@
 import i18n from "i18next";
-import { initReactI18next } from "react-i18next";
+import { enMessages } from "./i18nMessages";
+
+export function textKey(source: string) {
+  return (
+    "z_" +
+    Array.from(source, (char) => char.codePointAt(0)!.toString(36)).join("_")
+  );
+}
 
 export const languages = {
   "zh-CN": "简体中文",
@@ -61,6 +68,7 @@ export const resources = {
   },
   "en-US": {
     translation: {
+      ...enMessages,
       settings: "Settings",
       language: "Language",
       chinese: "Simplified Chinese",
@@ -111,14 +119,25 @@ export const resources = {
   },
 };
 
-const stored = localStorage.getItem("mqdesk.language");
+const stored =
+  typeof localStorage === "undefined"
+    ? null
+    : localStorage.getItem("mqdesk.language");
 const language: Language = stored === "en-US" ? "en-US" : "zh-CN";
 
-void i18n.use(initReactI18next).init({
+void i18n.init({
   resources,
   lng: language,
   fallbackLng: "zh-CN",
+  initAsync: false,
   interpolation: { escapeValue: false },
 });
+
+export function tr(source: string, options: Record<string, unknown> = {}) {
+  return i18n.t(textKey(source), {
+    defaultValue: source,
+    ...options,
+  }) as string;
+}
 
 export default i18n;

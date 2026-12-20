@@ -1,0 +1,970 @@
+// English translations generated from the Chinese UI source strings.
+// Keys match textKey(source) from i18n.ts.
+export const enMessages: Record<string, string> = {
+  // 0 表示关闭心跳
+  "z_1c_w_qy0_ny2_g37_tm5_iwz_s1f": "0 disables keep-alive",
+  // 0 表示断开连接时结束会话
+  "z_1c_w_qy0_ny2_k31_irk_sf2_jol_k52_p1v_kf3_fmi_rml": "0 ends the session when disconnecting",
+  // Base64 格式无效，请检查字符和补位
+  "z_1u_2p_37_2t_1i_1g_w_kl8_irz_k4g_k08_1edo_rnb_kow_kit_i1j_obq_gp8_qxx_fnx": "Invalid Base64 format. Check characters and padding.",
+  // CA 证书
+  "z_1v_1t_w_rlt_fhi": "CA certificate",
+  // CA 证书（PEM，可选）
+  "z_1v_1t_w_rlt_fhi_1edk_28_1x_25_1edo_gkv_sg9_1edl": "CA certificate (PEM, optional)",
+  // EMQX 公共测试
+  "z_1x_25_29_2g_w_g30_g35_ll7_rmd": "EMQX public test",
+  // HEX 需要成对的十六进制数字
+  "z_20_1x_2g_w_tts_r5t_jdc_i61_nes_gg1_g31_sez_g8m_k1c_i1j": "HEX requires an even number of hexadecimal digits",
+  // JSON 格式有误，已格式化 {{count}} 个 JSON 片段
+  "z_22_2b_27_26_w_kl8_irz_kcp_rn3_1edo_ik2_kl8_irz_geu_w_3f_3f_2r_33_39_32_38_3h_3h_w_ffu_w_22_2b_27_26_w_mkn_l9x": "Invalid JSON. Formatted {{count}} JSON fragment(s).",
+  // JSON 格式有误，未找到有效的 JSON 内容
+  "z_22_2b_27_26_w_kl8_irz_kcp_rn3_1edo_kdm_jge_g8g_kcp_k08_nes_w_22_2b_27_26_w_g3p_i49": "Invalid JSON. No valid JSON content found.",
+  // JSON 格式有误，请检查后保存
+  "z_22_2b_27_26_w_kl8_irz_kcp_rn3_1edo_rnb_kow_kit_glq_frx_i1k": "Invalid JSON. Check it before saving.",
+  // JSON 格式有误，请检查后发送
+  "z_22_2b_27_26_w_kl8_irz_kcp_rn3_1edo_rnb_kow_kit_glq_gk1_sg1": "Invalid JSON. Check it before sending.",
+  // JSON 格式有误，请检查括号和引号
+  "z_22_2b_27_26_w_kl8_irz_kcp_rn3_1edo_rnb_kow_kit_jjg_gl3_gp8_is5_gl3": "Invalid JSON. Check brackets and quotes.",
+  // JSON 格式有误，请检查消息内容
+  "z_22_2b_27_26_w_kl8_irz_kcp_rn3_1edo_rnb_kow_kit_lmw_j1r_g3p_i49": "Invalid JSON. Check the message content.",
+  // Keep Alive
+  "z_23_2t_2t_34_w_1t_30_2x_3a_2t": "Keep Alive",
+  // Keep Alive（秒）
+  "z_23_2t_2t_34_w_1t_30_2x_3a_2t_1edk_o2a_1edl": "Keep Alive (s)",
+  // MQTT 5 属性
+  "z_25_29_2c_2c_w_1h_w_i8u_izr": "MQTT 5 properties",
+  // MQTT 版本
+  "z_25_29_2c_2c_w_mko_kdo": "MQTT version",
+  // MQTT 连接已断开
+  "z_25_29_2c_2c_w_sf2_jol_ik2_k31_irk": "MQTT connection disconnected",
+  // Payload（可空）
+  "z_28_2p_3d_30_33_2p_2s_1edk_gkv_o6y_1edl": "Payload (optional)",
+  // QoS {{qos}}
+  "z_29_33_2b_w_3f_3f_35_33_37_3h_3h": "QoS {{qos}}",
+  // QoS 必须为 0、1 或 2
+  "z_29_33_2b_w_ix1_u4b_fga_w_1c_9hd_1d_w_jdi_w_1e": "QoS must be 0, 1, or 2",
+  // TLS 状态
+  "z_2c_24_2b_w_mnq_iyp": "TLS status",
+  // WebSocket 路径
+  "z_2f_2t_2q_2b_33_2r_2z_2t_38_w_s1b_iv8": "WebSocket path",
+  // {{action}}失败：{{error}}
+  "z_3f_3f_2p_2r_38_2x_33_32_3h_3h_hm9_rvp_1ee2_3f_3f_2t_36_36_33_36_3h_3h": "{{action}} failed: {{error}}",
+  // {{count}} 个定时任务
+  "z_3f_3f_2r_33_39_32_38_3h_3h_w_ffu_i3e_k52_fln_gbl": "{{count}} scheduled tasks",
+  // {{count}} 个定时任务等待连接
+  "z_3f_3f_2r_33_39_32_38_3h_3h_w_ffu_i3e_k52_fln_gbl_ocp_iv9_sf2_jol": "{{count}} scheduled tasks waiting to connect",
+  // {{count}} 个定时任务等待连接后运行
+  "z_3f_3f_2r_33_39_32_38_3h_3h_w_ffu_i3e_k52_fln_gbl_ocp_iv9_sf2_jol_glq_seo_qx8": "{{count}} scheduled tasks waiting to run after connection",
+  // {{count}} 个定时任务运行中
+  "z_3f_3f_2r_33_39_32_38_3h_3h_w_ffu_i3e_k52_fln_gbl_seo_qx8_ffx": "{{count}} scheduled tasks running",
+  // {{count}} 个定时任务运行中，下次 {{time}}
+  "z_3f_3f_2r_33_39_32_38_3h_3h_w_ffu_i3e_k52_fln_gbl_seo_qx8_ffx_1edo_fez_l5t_w_3f_3f_38_2x_31_2t_3h_3h": "{{count}} scheduled tasks running, next at {{time}}",
+  // {{count}} 个快捷指令
+  "z_3f_3f_2r_33_39_32_38_3h_3h_w_ffu_iy3_jnb_jk7_fl0": "{{count}} quick commands",
+  // {{count}} 个收藏
+  "z_3f_3f_2r_33_39_32_38_3h_3h_w_ffu_jzq_qfj": "{{count}} favorites",
+  // {{field}}格式无效
+  "z_3f_3f_2u_2x_2t_30_2s_3h_3h_kl8_irz_k4g_k08": "Invalid {{field}} format",
+  // {{interval}} 秒后进行第 {{retries}} 次自动重连
+  "z_3f_3f_2x_32_38_2t_36_3a_2p_30_3h_3h_w_o2a_glq_sez_qx8_obw_w_3f_3f_36_2t_38_36_2x_2t_37_3h_3h_w_l5t_pnu_gbs_sst_sf2": "Automatic reconnect attempt {{retries}} in {{interval}} seconds",
+  // {{label}}的 ID
+  "z_3f_3f_30_2p_2q_2t_30_3h_3h_nes_w_21_1w": "{{label}} ID",
+  // {{label}}的 QoS
+  "z_3f_3f_30_2p_2q_2t_30_3h_3h_nes_w_29_33_2b": "{{label}} QoS",
+  // {{label}}的 Retain
+  "z_3f_3f_30_2p_2q_2t_30_3h_3h_nes_w_2a_2t_38_2p_2x_32": "{{label}} Retain",
+  // {{label}}的主题
+  "z_3f_3f_30_2p_2q_2t_30_3h_3h_nes_fgb_u54": "{{label}} topic",
+  // {{label}}的创建时间
+  "z_3f_3f_30_2p_2q_2t_30_3h_3h_nes_g7v_ire_k52_tmc": "{{label}} creation time",
+  // {{label}}的名称
+  "z_3f_3f_30_2p_2q_2t_30_3h_3h_nes_glp_o34": "{{label}} name",
+  // {{label}}的启用状态
+  "z_3f_3f_30_2p_2q_2t_30_3h_3h_nes_gmn_n54_mnq_iyp": "{{label}} enabled state",
+  // {{label}}的更新时间
+  "z_3f_3f_30_2p_2q_2t_30_3h_3h_nes_kc4_k34_k52_tmc": "{{label}} updated time",
+  // {{label}}的格式
+  "z_3f_3f_30_2p_2q_2t_30_3h_3h_nes_kl8_irz": "{{label}} format",
+  // {{label}}的消息
+  "z_3f_3f_30_2p_2q_2t_30_3h_3h_nes_lmw_j1r": "{{label}} message",
+  // {{label}}的连接
+  "z_3f_3f_30_2p_2q_2t_30_3h_3h_nes_sf2_jol": "{{label}} connection",
+  // {{label}}的间隔
+  "z_3f_3f_30_2p_2q_2t_30_3h_3h_nes_tmc_tqs": "{{label}} interval",
+  // {{minutes}} 分钟
+  "z_3f_3f_31_2x_32_39_38_2t_37_3h_3h_w_g7a_tcv": "{{minutes}} min",
+  // {{ms}} 毫秒
+  "z_3f_3f_31_37_3h_3h_w_lbf_o2a": "{{ms}} ms",
+  // {{name}} 副本
+  "z_3f_3f_32_2p_31_2t_3h_3h_w_ga7_kdo": "{{name}} copy",
+  // {{name}}：{{detail}}
+  "z_3f_3f_32_2p_31_2t_3h_3h_1ee2_3f_3f_2s_2t_38_2p_2x_30_3h_3h": "{{name}}: {{detail}}",
+  // {{result}}「{{name}}」
+  "z_3f_3f_36_2t_37_39_30_38_3h_3h_9ho_3f_3f_32_2p_31_2t_3h_3h_9hp": "{{result}} \"{{name}}\"",
+  // {{seconds}} 秒
+  "z_3f_3f_37_2t_2r_33_32_2s_37_3h_3h_w_o2a": "{{seconds}} s",
+  // ✓ 已发送
+  "z_7pv_w_ik2_gk1_sg1": "✓ Sent",
+  // 、
+  "z_9hd": ", ",
+  // 。
+  "z_9he": ".",
+  // 。变量仅对当前连接生效，随连接备份导出，请勿填写密码。
+  "z_9he_gk8_ssv_fk5_i61_itv_g99_sf2_jol_n4v_k08_1edo_tqn_sf2_jol_hl3_flp_i64_g6y_1edo_rnb_ge7_hgr_g49_i4m_npd_9he": ". Variables apply only to the current connection and are exported with its backup. Do not store passwords.",
+  // 上一页
+  "z_fey_feo_u45": "Previous",
+  // 上次 {{time}}
+  "z_fey_l5t_w_3f_3f_38_2x_31_2t_3h_3h": "Last {{time}}",
+  // 下一页
+  "z_fez_feo_u45": "Next",
+  // 下次 {{time}}
+  "z_fez_l5t_w_3f_3f_38_2x_31_2t_3h_3h": "Next {{time}}",
+  // 不保留
+  "z_ff1_frx_n6h": "Do not retain",
+  // 不支持此加密备份版本
+  "z_ff1_jzj_jk1_l7o_gbk_i4m_hl3_flp_mko_kdo": "Unsupported encrypted backup version",
+  // 不支持此备份版本
+  "z_ff1_jzj_jk1_l7o_hl3_flp_mko_kdo": "Unsupported backup version",
+  // 不支持的定时任务格式
+  "z_ff1_jzj_jk1_nes_i3e_k52_fln_gbl_kl8_irz": "Unsupported scheduled task format",
+  // 主机
+  "z_fgb_ke2": "Host",
+  // 主机地址
+  "z_fgb_ke2_h80_h8g": "Host address",
+  // 主题
+  "z_fgb_u54": "Topic",
+  // 主题 / 消息内容
+  "z_fgb_u54_w_1b_w_lmw_j1r_g3p_i49": "Topic / Message content",
+  // 主题不能为空、包含空字符或超过 65535 字节
+  "z_fgb_u54_ff1_ph9_fga_o6y_9hd_ged_gmj_o6y_i1j_obq_jdi_ryd_sef_w_1i_1h_1h_1f_1h_w_i1j_ps2": "Topic must not be empty, contain null characters, or exceed 65535 bytes",
+  // 主题：{{topic}}
+  "z_fgb_u54_1ee2_3f_3f_38_33_34_2x_2r_3h_3h": "Topic: {{topic}}",
+  // 仅保存
+  "z_fk5_frx_i1k": "Save only",
+  // 仅在本地模拟连接，不会访问此地址。刷新后恢复样例。
+  "z_fk5_h7s_kdo_h80_kyp_jj3_sf2_jol_1edo_ff1_fmi_rlr_tm6_l7o_h80_h8g_9he_g8n_k34_glq_j1e_hl9_kl3_fpn_9he": "Simulates the connection locally only and does not contact this address. The sample is restored after reload.",
+  // 仅显示「{{name}}」的收藏
+  "z_fk5_k72_ny2_9ho_3f_3f_32_2p_31_2t_3h_3h_9hp_nes_jzq_qfj": "Show only favorites for \"{{name}}\"",
+  // 从发布区添加
+  "z_fke_gk1_ikj_gfu_lq3_gbk": "Add from publish area",
+  // 从收藏夹添加
+  "z_fke_jzq_qfj_hmh_lq3_gbk": "Add from favorites",
+  // 从收藏添加快捷指令
+  "z_fke_jzq_qfj_lq3_gbk_iy3_jnb_jk7_fl0": "Add quick command from favorites",
+  // 任务名称
+  "z_fln_gbl_glp_o34": "Task name",
+  // 会话清理状态
+  "z_fmi_rml_lqd_mx2_mnq_iyp": "Session clean state",
+  // 会话过期时间
+  "z_fmi_rml_sef_kdb_k52_tmc": "Session expiry",
+  // 会话过期时间（秒）
+  "z_fmi_rml_sef_kdb_k52_tmc_1edk_o2a_1edl": "Session expiry (s)",
+  // 保存
+  "z_frx_i1k": "Save",
+  // 保存中…
+  "z_frx_i1k_ffx_6cm": "Saving…",
+  // 保存修改
+  "z_frx_i1k_fse_jzt": "Save changes",
+  // 保存分组失败：{{error}}
+  "z_frx_i1k_g7a_p1g_hm9_rvp_1ee2_3f_3f_2t_36_36_33_36_3h_3h": "Failed to save group: {{error}}",
+  // 保存变量
+  "z_frx_i1k_gk8_ssv": "Save variables",
+  // 保存定时任务失败：{{error}}
+  "z_frx_i1k_i3e_k52_fln_gbl_hm9_rvp_1ee2_3f_3f_2t_36_36_33_36_3h_3h": "Failed to save scheduled task: {{error}}",
+  // 保存并应用
+  "z_frx_i1k_inq_iok_n54": "Save and apply",
+  // 保存排序失败：{{error}}
+  "z_frx_i1k_jo2_iof_hm9_rvp_1ee2_3f_3f_2t_36_36_33_36_3h_3h": "Failed to save order: {{error}}",
+  // 保存收藏
+  "z_frx_i1k_jzq_qfj": "Save favorite",
+  // 保存收藏失败：{{error}}
+  "z_frx_i1k_jzq_qfj_hm9_rvp_1ee2_3f_3f_2t_36_36_33_36_3h_3h": "Failed to save favorite: {{error}}",
+  // 保存最近 {{min}}–{{max}} 条发送记录
+  "z_frx_i1k_kcg_sep_w_3f_3f_31_2x_32_3h_3h_6c3_3f_3f_31_2p_3c_3h_3h_w_kf5_gk1_sg1_rlc_itx": "Keep the latest {{min}}–{{max}} sent messages",
+  // 保存草稿失败：{{error}}
+  "z_frx_i1k_pxl_o5b_hm9_rvp_1ee2_3f_3f_2t_36_36_33_36_3h_3h": "Failed to save draft: {{error}}",
+  // 保存订阅
+  "z_frx_i1k_rky_tmt": "Save subscriptions",
+  // 保存订阅排序失败：{{error}}
+  "z_frx_i1k_rky_tmt_jo2_iof_hm9_rvp_1ee2_3f_3f_2t_36_36_33_36_3h_3h": "Failed to save subscription order: {{error}}",
+  // 保存订阅配置
+  "z_frx_i1k_rky_tmt_sp9_p66": "Saved subscription configuration",
+  // 保存设置
+  "z_frx_i1k_rlq_p66": "Save settings",
+  // 保存连接失败：{{error}}
+  "z_frx_i1k_sf2_jol_hm9_rvp_1ee2_3f_3f_2t_36_36_33_36_3h_3h": "Failed to save connection: {{error}}",
+  // 保留
+  "z_frx_n6h": "Retain",
+  // 保留天数（0 为不限）
+  "z_frx_n6h_hm1_k1c_1edk_1c_w_fga_ff1_tow_1edl": "Retention days (0 for unlimited)",
+  // 保留条数
+  "z_frx_n6h_kf5_k1c": "Retention count",
+  // 保留消息
+  "z_frx_n6h_lmw_j1r": "Retain message",
+  // 信息
+  "z_fs1_j1r": "Info",
+  // 偏好设置
+  "z_fv3_hod_rlq_p66": "Preferences",
+  // 偏好设置主题
+  "z_fv3_hod_rlq_p66_fgb_u54": "Appearance",
+  // 偏好设置关闭到托盘
+  "z_fv3_hod_rlq_p66_g37_tm5_g8g_jfc_nh4": "Close to tray",
+  // 停止推送
+  "z_fvg_l7m_joo_sg1": "Stop pushing",
+  // 停用
+  "z_fvg_n54": "Disabled",
+  // 全局
+  "z_g2w_i80": "Global",
+  // 全局归档设置
+  "z_g2w_i80_itu_kmb_rlq_p66": "Global archive settings",
+  // 全局收藏
+  "z_g2w_i80_jzq_qfj": "Global favorites",
+  // 全局收藏可在任意连接中回填
+  "z_g2w_i80_jzq_qfj_gkv_h7s_fln_j67_sf2_jol_ffx_h5q_hgr": "Global favorites can be filled in any connection",
+  // 全选当前结果
+  "z_g2w_sg9_itv_g99_p1v_kgs": "Select all results",
+  // 全部
+  "z_g2w_smg": "All",
+  // 全部主题
+  "z_g2w_smg_fgb_u54": "All topics",
+  // 关闭
+  "z_g37_tm5": "Close",
+  // 分组
+  "z_g7a_p1g": "Group",
+  // 分组名称
+  "z_g7a_p1g_glp_o34": "Group name",
+  // 分组操作 {{group}}
+  "z_g7a_p1g_jwt_foc_w_3f_3f_2v_36_33_39_34_3h_3h": "Group actions {{group}}",
+  // 创建
+  "z_g7v_ire": "Create",
+  // 删除
+  "z_g80_tpg": "Delete",
+  // 删除「{{name}}」及其所有子分组？所有连接将移到上一级。
+  "z_g80_tpg_9ho_3f_3f_32_2p_31_2t_3h_3h_9hp_gju_g3a_jeo_kcp_i1c_g7a_p1g_1ee7_jeo_kcp_sf2_jol_i6e_o3f_g8g_fey_feo_p0n_9he": "Delete \"{{name}}\" and all its subgroups? All connections will move to the parent level.",
+  // 删除「{{name}}」及其订阅配置？此操作无法撤销。
+  "z_g80_tpg_9ho_3f_3f_32_2p_31_2t_3h_3h_9hp_gju_g3a_rky_tmt_sp9_p66_1ee7_l7o_jwt_foc_k4g_lhx_jvo_tfk_9he": "Delete \"{{name}}\" and its subscription settings? This cannot be undone.",
+  // 删除中…
+  "z_g80_tpg_ffx_6cm": "Deleting…",
+  // 删除分组
+  "z_g80_tpg_g7a_p1g": "Delete group",
+  // 删除变量 {{name}}
+  "z_g80_tpg_gk8_ssv_w_3f_3f_32_2p_31_2t_3h_3h": "Delete variable {{name}}",
+  // 删除定时任务失败：{{error}}
+  "z_g80_tpg_i3e_k52_fln_gbl_hm9_rvp_1ee2_3f_3f_2t_36_36_33_36_3h_3h": "Failed to delete scheduled task: {{error}}",
+  // 删除快捷指令
+  "z_g80_tpg_iy3_jnb_jk7_fl0": "Delete quick command",
+  // 删除收藏失败：{{error}}
+  "z_g80_tpg_jzq_qfj_hm9_rvp_1ee2_3f_3f_2t_36_36_33_36_3h_3h": "Failed to delete favorite: {{error}}",
+  // 删除连接
+  "z_g80_tpg_sf2_jol": "Delete connection",
+  // 删除连接失败：{{error}}
+  "z_g80_tpg_sf2_jol_hm9_rvp_1ee2_3f_3f_2t_36_36_33_36_3h_3h": "Failed to delete connection: {{error}}",
+  // 刷新
+  "z_g8n_k34": "Refresh",
+  // 加密备份格式错误
+  "z_gbk_i4m_hl3_flp_kl8_irz_tg9_rn3": "Invalid encrypted backup format",
+  // 加载中…
+  "z_gbk_scd_ffx_6cm": "Loading…",
+  // 协议
+  "z_ggf_rla": "Protocol",
+  // 历史
+  "z_ghy_gky": "History",
+  // 历史消息
+  "z_ghy_gky_lmw_j1r": "Message history",
+  // 历史消息与导出
+  "z_ghy_gky_lmw_j1r_ff2_i64_g6y": "Message history & export",
+  // 发布主题
+  "z_gk1_ikj_fgb_u54": "Publish topic",
+  // 发布主题不能为空或包含通配符
+  "z_gk1_ikj_fgb_u54_ff1_ph9_fga_o6y_jdi_ged_gmj_sgq_sp9_obq": "Publish topic must not be empty or contain wildcards",
+  // 发布主题不能包含通配符
+  "z_gk1_ikj_fgb_u54_ff1_ph9_ged_gmj_sgq_sp9_obq": "Publish topic must not contain wildcards",
+  // 发布失败 {{topic}}：{{error}}
+  "z_gk1_ikj_hm9_rvp_w_3f_3f_38_33_34_2x_2r_3h_3h_1ee2_3f_3f_2t_36_36_33_36_3h_3h": "Publish failed {{topic}}: {{error}}",
+  // 发送
+  "z_gk1_sg1": "Send",
+  // 发送中
+  "z_gk1_sg1_ffx": "Sending",
+  // 发送中…
+  "z_gk1_sg1_ffx_6cm": "Sending…",
+  // 发送历史
+  "z_gk1_sg1_ghy_gky": "Send history",
+  // 发送历史上限
+  "z_gk1_sg1_ghy_gky_fey_tow": "Send history limit",
+  // 取消
+  "z_gk6_lmw": "Cancel",
+  // 取消编辑
+  "z_gk6_lmw_p3q_scx": "Cancel editing",
+  // 取消订阅
+  "z_gk6_lmw_rky_tmt": "Unsubscribe",
+  // 取消订阅成功
+  "z_gk6_lmw_rky_tmt_jdc_gbj": "Unsubscribed",
+  // 取消连接
+  "z_gk6_lmw_sf2_jol": "Cancel connection",
+  // 取消重连
+  "z_gk6_lmw_sst_sf2": "Cancel reconnect",
+  // 变量值
+  "z_gk8_ssv_fuk": "Variable value",
+  // 变量名
+  "z_gk8_ssv_glp": "Variable name",
+  // 变量名以字母或下划线开头，可包含数字。
+  "z_gk8_ssv_glp_fl1_i1j_lal_jdi_fez_g7m_p1b_irk_hmc_1edo_gkv_ged_gmj_k1c_i1j_9he": "Variable names must start with a letter or underscore and may contain digits.",
+  // 变量名无效：{{name}}
+  "z_gk8_ssv_glp_k4g_k08_1ee2_3f_3f_32_2p_31_2t_3h_3h": "Invalid variable name: {{name}}",
+  // 变量名重复：{{name}}
+  "z_gk8_ssv_glp_sst_hl9_1ee2_3f_3f_32_2p_31_2t_3h_3h": "Duplicate variable name: {{name}}",
+  // 变量格式错误，请使用 ${sn}
+  "z_gk8_ssv_kl8_irz_tg9_rn3_1edo_rnb_fpb_n54_w_10_3f_37_32_3h": "Invalid variable format; use ${sn}",
+  // 可选
+  "z_gkv_sg9": "Optional",
+  // 可选，仅限单条订阅
+  "z_gkv_sg9_1edo_fk5_tow_ggl_kf5_rky_tmt": "Optional, only for a single subscription",
+  // 名称
+  "z_glp_o34": "Name",
+  // 名称不能为空、包含 /、使用根目录或与同级分组重名
+  "z_glp_o34_ff1_ph9_fga_o6y_9hd_ged_gmj_w_1b_9hd_fpb_n54_kl5_nhq_itx_jdi_ff2_glo_p0n_g7a_p1g_sst_glp": "Name must not be empty, contain /, use the root name, or duplicate a sibling group",
+  // 否
+  "z_gme": "No",
+  // 启用
+  "z_gmn_n54": "Enable",
+  // 启用消息归档
+  "z_gmn_n54_lmw_j1r_itu_kmb": "Enable message archive",
+  // 启用订阅
+  "z_gmn_n54_rky_tmt": "Enable subscription",
+  // 在发布和订阅主题中使用
+  "z_h7s_gk1_ikj_gp8_rky_tmt_fgb_u54_ffx_fpb_n54": "Use in publish and subscription topics",
+  // 在编辑器和展开的消息中格式化完整的 JSON 片段，保留其余文本。发送仍严格校验。
+  "z_h7s_p3q_scx_h2g_gp8_i8l_irk_nes_lmw_j1r_ffx_kl8_irz_geu_i30_k1g_nes_w_22_2b_27_26_w_mkn_l9x_1edo_frx_n6h_g3a_fo9_k1z_kdo_9he_gk1_sg1_fkd_ffp_kl8_kkh_uj0_9he": "Format complete JSON fragments in the editor and expanded messages while keeping other text. Sending still validates strictly.",
+  // 填入发布区
+  "z_hgr_g2t_gk1_ikj_gfu": "Fill publish area",
+  // 处理中…
+  "z_hl0_mx2_ffx_6cm": "Processing…",
+  // 备份密码
+  "z_hl3_flp_i4m_npd": "Backup password",
+  // 备份密码至少需要 8 个字符
+  "z_hl3_flp_i4m_npd_po3_i6p_tts_r5t_w_1k_w_ffu_i1j_obq": "Backup password must be at least 8 characters",
+  // 备份密码错误或文件已损坏
+  "z_hl3_flp_i4m_npd_tg9_rn3_jdi_k1z_fli_ik2_jmn_h8v": "Wrong backup password or corrupted file",
+  // 备份文件中没有连接配置或分组
+  "z_hl3_flp_k1z_fli_ffx_lgh_kcp_sf2_jol_sp9_p66_jdi_g7a_p1g": "No connection settings or groups in the backup file",
+  // 备份记录
+  "z_hl3_flp_rlc_itx": "Backup records",
+  // 复制 Topic
+  "z_hl9_g8m_w_2c_33_34_2x_2r": "Copy Topic",
+  // 复制Host
+  "z_hl9_g8m_20_33_37_38": "Copy Host",
+  // 复制为新按钮
+  "z_hl9_g8m_fga_k34_jk9_tda": "Duplicate as new button",
+  // 复制全部
+  "z_hl9_g8m_g2w_smg": "Copy all",
+  // 复制内容
+  "z_hl9_g8m_g3p_i49": "Copy content",
+  // 复制失败，请检查剪贴板权限
+  "z_hl9_g8m_hm9_rvp_1edo_rnb_kow_kit_ga2_rw4_kfz_keb_tow": "Copy failed. Check clipboard permission.",
+  // 复制配置
+  "z_hl9_g8m_sp9_p66": "Duplicate configuration",
+  // 复制配置失败：{{error}}
+  "z_hl9_g8m_sp9_p66_hm9_rvp_1ee2_3f_3f_2t_36_36_33_36_3h_3h": "Failed to duplicate configuration: {{error}}",
+  // 复制链接
+  "z_hl9_g8m_tfi_jol": "Copy link",
+  // 定时
+  "z_i3e_k52": "Scheduled",
+  // 定时任务
+  "z_i3e_k52_fln_gbl": "Scheduled tasks",
+  // 定时任务 ID 不能为空
+  "z_i3e_k52_fln_gbl_w_21_1w_w_ff1_ph9_fga_o6y": "Scheduled task ID cannot be empty",
+  // 定时任务 {{index}}
+  "z_i3e_k52_fln_gbl_w_3f_3f_2x_32_2s_2t_3c_3h_3h": "Scheduled task {{index}}",
+  // 定时任务「{{name}}」：{{message}}
+  "z_i3e_k52_fln_gbl_9ho_3f_3f_32_2p_31_2t_3h_3h_9hp_1ee2_3f_3f_31_2t_37_37_2p_2v_2t_3h_3h": "Scheduled task \"{{name}}\": {{message}}",
+  // 定时任务列表
+  "z_i3e_k52_fln_gbl_g7r_qy0": "Scheduled task list",
+  // 定时任务已创建
+  "z_i3e_k52_fln_gbl_ik2_g7v_ire": "Scheduled task created",
+  // 定时任务已删除
+  "z_i3e_k52_fln_gbl_ik2_g80_tpg": "Scheduled task deleted",
+  // 定时任务已更新
+  "z_i3e_k52_fln_gbl_ik2_kc4_k34": "Scheduled task updated",
+  // 定时任务所属连接不能为空
+  "z_i3e_k52_fln_gbl_jeo_i8u_sf2_jol_ff1_ph9_fga_o6y": "Scheduled task connection cannot be empty",
+  // 定时任务间隔必须在 100ms 到 24h 之间
+  "z_i3e_k52_fln_gbl_tmc_tqs_ix1_u4b_h7s_w_1d_1c_1c_31_37_w_g8g_w_1e_1g_2w_w_fgr_tmc": "Scheduled task interval must be between 100ms and 24h",
+  // 定时发布
+  "z_i3e_k52_gk1_ikj": "Publish schedule",
+  // 定时发布失败 {{topic}}：{{error}}
+  "z_i3e_k52_gk1_ikj_hm9_rvp_w_3f_3f_38_33_34_2x_2r_3h_3h_1ee2_3f_3f_2t_36_36_33_36_3h_3h": "Scheduled publish failed {{topic}}: {{error}}",
+  // 实际主题 {{topic}}
+  "z_i3i_tol_fgb_u54_w_3f_3f_38_33_34_2x_2r_3h_3h": "Actual topic {{topic}}",
+  // 实际主题：{{topic}}
+  "z_i3i_tol_fgb_u54_1ee2_3f_3f_38_33_34_2x_2r_3h_3h": "Actual topic: {{topic}}",
+  // 客户端 ID
+  "z_i3m_jef_oa7_w_21_1w": "Client ID",
+  // 密码
+  "z_i4m_npd": "Password",
+  // 导出
+  "z_i64_g6y": "Export",
+  // 导出中…
+  "z_i64_g6y_ffx_6cm": "Exporting…",
+  // 导出为未加密的 JSON，不含登录密码。连接和分组始终全部导出；未勾选收藏、定时任务或偏好设置时保持 MQTTX JSON 格式，否则使用 MQDesk 扩展备份格式。
+  "z_i64_g6y_fga_kdm_gbk_i4m_nes_w_22_2b_27_26_1edo_ff1_gmj_nej_itx_i4m_npd_9he_sf2_jol_gp8_g7a_p1g_hqj_p1k_g2w_smg_i64_g6y_1ee3_kdm_ge6_sg9_jzq_qfj_9hd_i3e_k52_fln_gbl_jdi_fv3_hod_rlq_p66_k52_frx_jk1_w_25_29_2c_2c_2g_w_22_2b_27_26_w_kl8_irz_1edo_gme_g7t_fpb_n54_w_25_29_1w_2t_37_2z_w_jft_i8l_hl3_flp_kl8_irz_9he": "Export as unencrypted JSON without login passwords. Connections and groups are always exported. The MQTTX JSON format is kept unless favorites, scheduled tasks, or preferences are selected; otherwise the MQDesk extended backup format is used.",
+  // 导出全部
+  "z_i64_g6y_g2w_smg": "Export all",
+  // 导出格式
+  "z_i64_g6y_kl8_irz": "Export format",
+  // 导出筛选结果
+  "z_i64_g6y_od7_sg9_p1v_kgs": "Export filtered results",
+  // 将更新 {{count}} 个订阅
+  "z_i6e_kc4_k34_w_3f_3f_2r_33_39_32_38_3h_3h_w_ffu_rky_tmt": "Will update {{count}} subscriptions",
+  // 展开导航
+  "z_i8l_irk_i64_ppm": "Expand navigation",
+  // 工厂网关
+  "z_ijp_ghu_p5d_g37": "Factory gateway",
+  // 已保存为全局收藏
+  "z_ik2_frx_i1k_fga_g2w_i80_jzq_qfj": "Saved as global favorite",
+  // 已保存到 {{path}}
+  "z_ik2_frx_i1k_g8g_w_3f_3f_34_2p_38_2w_3h_3h": "Saved to {{path}}",
+  // 已保存收藏
+  "z_ik2_frx_i1k_jzq_qfj": "Favorite saved",
+  // 已停用
+  "z_ik2_fvg_n54": "Disabled",
+  // 已删除收藏
+  "z_ik2_g80_tpg_jzq_qfj": "Favorite deleted",
+  // 已删除连接
+  "z_ik2_g80_tpg_sf2_jol": "Connection deleted",
+  // 已发送
+  "z_ik2_gk1_sg1": "Sent",
+  // 已取消导出
+  "z_ik2_gk6_lmw_i64_g6y": "Export cancelled",
+  // 已启用
+  "z_ik2_gmn_n54": "Enabled",
+  // 已填充{{type}}「{{name}}」
+  "z_ik2_hgr_g1x_3f_3f_38_3d_34_2t_3h_3h_9ho_3f_3f_32_2p_31_2t_3h_3h_9hp": "Filled {{type}} \"{{name}}\"",
+  // 已复制
+  "z_ik2_hl9_g8m": "Copied",
+  // 已复制到剪贴板
+  "z_ik2_hl9_g8m_g8g_ga2_rw4_kfz": "Copied to clipboard",
+  // 已复制配置
+  "z_ik2_hl9_g8m_sp9_p66": "Configuration duplicated",
+  // 已导入 {{profiles}} 个连接、{{groups}} 个分组
+  "z_ik2_i64_g2t_w_3f_3f_34_36_33_2u_2x_30_2t_37_3h_3h_w_ffu_sf2_jol_9hd_3f_3f_2v_36_33_39_34_37_3h_3h_w_ffu_g7a_p1g": "Imported {{profiles}} connections and {{groups}} groups",
+  // 已导出 {{count}} 条消息
+  "z_ik2_i64_g6y_w_3f_3f_2r_33_39_32_38_3h_3h_w_kf5_lmw_j1r": "Exported {{count}} messages",
+  // 已导出 {{count}} 条消息到 {{path}}
+  "z_ik2_i64_g6y_w_3f_3f_2r_33_39_32_38_3h_3h_w_kf5_lmw_j1r_g8g_w_3f_3f_34_2p_38_2w_3h_3h": "Exported {{count}} messages to {{path}}",
+  // 已恢复会话
+  "z_ik2_j1e_hl9_fmi_rml": "Session resumed",
+  // 已模拟发送
+  "z_ik2_kyp_jj3_gk1_sg1": "Simulated send complete",
+  // 已模拟发送并收到订阅回显
+  "z_ik2_kyp_jj3_gk1_sg1_inq_jzq_g8g_rky_tmt_h5q_k72": "Simulated send complete with subscription echo",
+  // 已添加快捷指令「{{name}}」
+  "z_ik2_lq3_gbk_iy3_jnb_jk7_fl0_9ho_3f_3f_32_2p_31_2t_3h_3h_9hp": "Added quick command \"{{name}}\"",
+  // 已禁用
+  "z_ik2_o01_n54": "Disabled",
+  // 已立即发送
+  "z_ik2_o97_ghf_gk1_sg1": "Sent immediately",
+  // 已请求下载连接备份。
+  "z_ik2_rnb_ldu_fez_scd_sf2_jol_hl3_flp_9he": "Connection backup download requested.",
+  // 已连接
+  "z_ik2_sf2_jol": "Connected",
+  // 已选 {{count}} 项
+  "z_ik2_sg9_w_3f_3f_2r_33_39_32_38_3h_3h_w_u49": "{{count}} selected",
+  // 应用中…
+  "z_iok_n54_ffx_6cm": "Applying…",
+  // 开发环境
+  "z_irk_gk1_mun_hhf": "Development",
+  // 开始时间
+  "z_irk_hqj_k52_tmc": "Start time",
+  // 归档已清空
+  "z_itu_kmb_ik2_lqd_o6y": "Archive cleared",
+  // 归档设置已保存
+  "z_itu_kmb_rlq_p66_ik2_frx_i1k": "Archive settings saved",
+  // 当前支持 MQTT 3.1.1 和 5.0。
+  "z_itv_g99_jzj_jk1_w_25_29_2c_2c_w_1f_1a_1d_1a_1d_w_gp8_w_1h_1a_1c_9he": "MQTT 3.1.1 and 5.0 are supported.",
+  // 当前连接
+  "z_itv_g99_sf2_jol": "Current connection",
+  // 当前连接与全局收藏
+  "z_itv_g99_sf2_jol_ff2_g2w_i80_jzq_qfj": "Current connection and global favorites",
+  // 当前连接暂无收藏。在发布区或消息详情点击「收藏」保存。
+  "z_itv_g99_sf2_jol_k8y_k4g_jzq_qfj_9he_h7s_gk1_ikj_gfu_jdi_lmw_j1r_rmu_j45_m9l_g6z_9ho_jzq_qfj_9hp_frx_i1k_9he": "No favorites for this connection yet. Click \"Favorite\" in the publish area or message details to save one.",
+  // 快捷
+  "z_iy3_jnb": "Quick",
+  // 快捷发送面板
+  "z_iy3_jnb_gk1_sg1_twi_kfz": "Quick send panel",
+  // 快捷指令
+  "z_iy3_jnb_jk7_fl0": "Quick commands",
+  // 快捷指令列表无效
+  "z_iy3_jnb_jk7_fl0_g7r_qy0_k4g_k08": "Invalid quick command list",
+  // 快捷指令配置无效
+  "z_iy3_jnb_jk7_fl0_sp9_p66_k4g_k08": "Invalid quick command settings",
+  // 快捷按钮操作
+  "z_iy3_jnb_jk9_tda_jwt_foc": "Quick button actions",
+  // 恢复订阅失败，已断开连接
+  "z_j1e_hl9_rky_tmt_hm9_rvp_1edo_ik2_k31_irk_sf2_jol": "Failed to restore subscriptions; disconnected",
+  // 恢复跟随
+  "z_j1e_hl9_s0v_tqn": "Restore follow",
+  // 所有连接可用
+  "z_jeo_kcp_sf2_jol_gkv_n54": "Available to all connections",
+  // 手动断开模拟连接
+  "z_jez_gbs_k31_irk_kyp_jj3_sf2_jol": "Manually disconnect simulated connection",
+  // 手动断开连接
+  "z_jez_gbs_k31_irk_sf2_jol": "Manually disconnect",
+  // 手动添加
+  "z_jez_gbs_lq3_gbk": "Add manually",
+  // 打开导航
+  "z_jf7_irk_i64_ppm": "Open navigation",
+  // 批量添加时请留空别名，保存后可逐条编辑
+  "z_jg9_ssv_lq3_gbk_k52_rnb_n6h_o6y_g8b_glp_1edo_frx_i1k_glq_gkv_sgg_kf5_p3q_scx": "Leave aliases empty for batch add; edit them individually after saving",
+  // 拖动调整高度，双击恢复自动布局
+  "z_jiu_gbs_rnn_k1g_ul4_ip2_1edo_gjw_g6z_j1e_hl9_pnu_gbs_ikj_i80": "Drag to resize, double-click to restore automatic layout",
+  // 排序失败：{{error}}
+  "z_jo2_iof_hm9_rvp_1ee2_3f_3f_2t_36_36_33_36_3h_3h": "Failed to reorder: {{error}}",
+  // 接收
+  "z_jol_jzq": "Received",
+  // 搜索主题或消息
+  "z_jrw_opu_fgb_u54_jdi_lmw_j1r": "Search topic or message",
+  // 搜索名称或主题
+  "z_jrw_opu_glp_o34_jdi_fgb_u54": "Search name or topic",
+  // 搜索收藏
+  "z_jrw_opu_jzq_qfj": "Search favorites",
+  // 操作失败：{{error}}
+  "z_jwt_foc_hm9_rvp_1ee2_3f_3f_2t_36_36_33_36_3h_3h": "Operation failed: {{error}}",
+  // 收藏
+  "z_jzq_qfj": "Favorite",
+  // 收藏 {{index}}
+  "z_jzq_qfj_w_3f_3f_2x_32_2s_2t_3c_3h_3h": "Favorite {{index}}",
+  // 收藏内容无效
+  "z_jzq_qfj_g3p_i49_k4g_k08": "Invalid favorite content",
+  // 收藏列表
+  "z_jzq_qfj_g7r_qy0": "Favorites list",
+  // 收藏名称
+  "z_jzq_qfj_glp_o34": "Favorite name",
+  // 收藏夹
+  "z_jzq_qfj_hmh": "Favorites",
+  // 收藏已更新
+  "z_jzq_qfj_ik2_kc4_k34": "Favorite updated",
+  // 收藏范围
+  "z_jzq_qfj_pvn_h6c": "Favorite scope",
+  // 收起侧栏
+  "z_jzq_rxz_fqf_kjz": "Collapse sidebar",
+  // 收起导航
+  "z_jzq_rxz_i64_ppm": "Collapse navigation",
+  // 整个文件将加密，仅供 MQDesk 导入。请妥善保存备份密码，遗忘后无法恢复。
+  "z_k1g_ffu_k1z_fli_i6e_gbk_i4m_1edo_fk5_fq3_w_25_29_1w_2t_37_2z_w_i64_g2t_9he_rnb_hph_gw4_frx_i1k_hl3_flp_i4m_npd_1edo_sif_ixk_glq_k4g_lhx_j1e_hl9_9he": "The entire file will be encrypted for import by MQDesk only. Keep the backup password safe; it cannot be recovered.",
+  // 文本
+  "z_k1z_kdo": "Text",
+  // 断开
+  "z_k31_irk": "Disconnect",
+  // 新会话
+  "z_k34_fmi_rml": "New session",
+  // 新建
+  "z_k34_ire": "New",
+  // 新建分组
+  "z_k34_ire_g7a_p1g": "New group",
+  // 新建子分组
+  "z_k34_ire_i1c_g7a_p1g": "New subgroup",
+  // 新建快捷指令
+  "z_k34_ire_iy3_jnb_jk7_fl0": "New quick command",
+  // 新建连接
+  "z_k34_ire_sf2_jol": "New connection",
+  // 方向
+  "z_k3d_glt": "Direction",
+  // 无法保存设置
+  "z_k4g_lhx_frx_i1k_rlq_p66": "Failed to save settings",
+  // 无法保存设置：{{message}}
+  "z_k4g_lhx_frx_i1k_rlq_p66_1ee2_3f_3f_31_2t_37_37_2p_2v_2t_3h_3h": "Failed to save settings: {{message}}",
+  // 无法导入
+  "z_k4g_lhx_i64_g2t": "Import failed",
+  // 无法导入：{{message}}
+  "z_k4g_lhx_i64_g2t_1ee2_3f_3f_31_2t_37_37_2p_2v_2t_3h_3h": "Import failed: {{message}}",
+  // 无法导出
+  "z_k4g_lhx_i64_g6y": "Export failed",
+  // 无法导出：{{message}}
+  "z_k4g_lhx_i64_g6y_1ee2_3f_3f_31_2t_37_37_2p_2v_2t_3h_3h": "Export failed: {{message}}",
+  // 无法读取 JSON，请选择 MQTTX 格式的连接备份文件
+  "z_k4g_lhx_rnf_gk6_w_22_2b_27_26_1edo_rnb_sg9_jjd_w_25_29_2c_2c_2g_w_kl8_irz_nes_sf2_jol_hl3_flp_k1z_fli": "Unable to read JSON. Select a connection backup file in MQTTX format.",
+  // 是
+  "z_k6n": "Yes",
+  // 显示别名
+  "z_k72_ny2_g8b_glp": "Show alias",
+  // 显示格式
+  "z_k72_ny2_kl8_irz": "Display format",
+  // 暂停滚动
+  "z_k8y_fvg_lwa_gbs": "Pause scrolling",
+  // 暂无全局收藏。保存收藏时可选择全局。
+  "z_k8y_k4g_g2w_i80_jzq_qfj_9he_frx_i1k_jzq_qfj_k52_gkv_sg9_jjd_g2w_i80_9he": "No global favorites yet. Choose Global when saving a favorite.",
+  // 暂无匹配消息
+  "z_k8y_k4g_gft_sp9_lmw_j1r": "No matching messages",
+  // 暂无发送记录
+  "z_k8y_k4g_gk1_sg1_rlc_itx": "No sent messages yet",
+  // 暂无定时任务
+  "z_k8y_k4g_i3e_k52_fln_gbl": "No scheduled tasks",
+  // 暂无收藏
+  "z_k8y_k4g_jzq_qfj": "No favorites",
+  // 暂无收藏。在发布区或消息详情点击「收藏」保存。
+  "z_k8y_k4g_jzq_qfj_9he_h7s_gk1_ikj_gfu_jdi_lmw_j1r_rmu_j45_m9l_g6z_9ho_jzq_qfj_9hp_frx_i1k_9he": "No favorites yet. Click \"Favorite\" in the publish area or message details to save one.",
+  // 暂无消息，发送一条指令试试
+  "z_k8y_k4g_lmw_j1r_1edo_gk1_sg1_feo_kf5_jk7_fl0_rmd_rmd": "No messages yet. Try sending a command.",
+  // 更新定时任务失败：{{error}}
+  "z_kc4_k34_i3e_k52_fln_gbl_hm9_rvp_1ee2_3f_3f_2t_36_36_33_36_3h_3h": "Failed to update scheduled task: {{error}}",
+  // 更新收藏失败：{{error}}
+  "z_kc4_k34_jzq_qfj_hm9_rvp_1ee2_3f_3f_2t_36_36_33_36_3h_3h": "Failed to update favorite: {{error}}",
+  // 有效订阅 {{count}} 个
+  "z_kcp_k08_rky_tmt_w_3f_3f_2r_33_39_32_38_3h_3h_w_ffu": "{{count}} active subscriptions",
+  // 未填写
+  "z_kdm_hgr_g49": "Not set",
+  // 未连接
+  "z_kdm_sf2_jol": "Disconnected",
+  // 未连接，无法发送
+  "z_kdm_sf2_jol_1edo_k4g_lhx_gk1_sg1": "Not connected; cannot send",
+  // 未选择连接
+  "z_kdm_sg9_jjd_sf2_jol": "No connection selected",
+  // 本地模拟
+  "z_kdo_h80_kyp_jj3": "Local simulation",
+  // 本地调试
+  "z_kdo_h80_rnn_rmd": "Local debug",
+  // 条数按连接计算。缩短保留期限或减少条数会删除超出限制的历史消息。
+  "z_kf5_k1c_jk9_sf2_jol_rkx_oev_9he_p49_not_frx_n6h_kdb_tow_jdi_g5r_i6p_kf5_k1c_fmi_g80_tpg_ryd_g6y_tow_g8m_nes_ghy_gky_lmw_j1r_9he": "Counts are per connection. Shortening retention or reducing the count deletes messages beyond the limit.",
+  // 标记颜色
+  "z_kjr_rlc_u58_prm": "Marker color",
+  // 根目录
+  "z_kl5_nhq_itx": "Root",
+  // 格式
+  "z_kl8_irz": "Format",
+  // 格式化
+  "z_kl8_irz_geu": "Format",
+  // 格式化 JSON
+  "z_kl8_irz_geu_w_22_2b_27_26": "Format JSON",
+  // 格式无效
+  "z_kl8_irz_k4g_k08": "Invalid format",
+  // 格式有误
+  "z_kl8_irz_kcp_rn3": "Invalid format",
+  // 桌面端仅支持 MQTT 3.1.1 和 5.0。此配置仅保存，不会连接。
+  "z_klo_twi_oa7_fk5_jzj_jk1_w_25_29_2c_2c_w_1f_1a_1d_1a_1d_w_gp8_w_1h_1a_1c_9he_l7o_sp9_p66_fk5_frx_i1k_1edo_ff1_fmi_sf2_jol_9he": "The desktop app supports only MQTT 3.1.1 and 5.0. This configuration will be saved without connecting.",
+  // 桌面端仅支持 MQTT 3.1.1 和 5.0，无法连接此配置
+  "z_klo_twi_oa7_fk5_jzj_jk1_w_25_29_2c_2c_w_1f_1a_1d_1a_1d_w_gp8_w_1h_1a_1c_1edo_k4g_lhx_sf2_jol_l7o_sp9_p66": "The desktop app supports only MQTT 3.1.1 and 5.0; cannot connect with this configuration",
+  // 模拟掉线
+  "z_kyp_jj3_jnt_p1b": "Simulate disconnect",
+  // 模拟推送
+  "z_kyp_jj3_joo_sg1": "Simulate push",
+  // 模拟推送已中断
+  "z_kyp_jj3_joo_sg1_ik2_ffx_k31": "Simulated push stopped",
+  // 模拟网络中断，{{interval}} 秒后重连
+  "z_kyp_jj3_p5d_p24_ffx_k31_1edo_3f_3f_2x_32_38_2t_36_3a_2p_30_3h_3h_w_o2a_glq_sst_sf2": "Simulated network interruption; reconnecting in {{interval}} seconds",
+  // 模拟网络中断，自动重连已关闭
+  "z_kyp_jj3_p5d_p24_ffx_k31_1edo_pnu_gbs_sst_sf2_ik2_g37_tm5": "Simulated network interruption; automatic reconnect is off",
+  // 模拟自动重连成功
+  "z_kyp_jj3_pnu_gbs_sst_sf2_jdc_gbj": "Simulated automatic reconnect succeeded",
+  // 模拟连接
+  "z_kyp_jj3_sf2_jol": "Simulated connection",
+  // 模拟连接成功
+  "z_kyp_jj3_sf2_jol_jdc_gbj": "Simulated connection succeeded",
+  // 橙色
+  "z_l09_prm": "Orange",
+  // 正在保存快捷指令，请稍候
+  "z_l7n_h7s_frx_i1k_iy3_jnb_jk7_fl0_1edo_rnb_o3x_ftl": "Saving quick commands, please wait",
+  // 正在保存，请稍候
+  "z_l7n_h7s_frx_i1k_1edo_rnb_o3x_ftl": "Saving, please wait",
+  // 正在删除…
+  "z_l7n_h7s_g80_tpg_6cm": "Deleting…",
+  // 正在更新订阅，请稍候
+  "z_l7n_h7s_kc4_k34_rky_tmt_1edo_rnb_o3x_ftl": "Updating subscriptions, please wait",
+  // 正在读取消息…
+  "z_l7n_h7s_rnf_gk6_lmw_j1r_6cm": "Loading messages…",
+  // 正在读取设置…
+  "z_l7n_h7s_rnf_gk6_rlq_p66_6cm": "Loading settings…",
+  // 正在连接
+  "z_l7n_h7s_sf2_jol": "Connecting",
+  // 每行一个 Topic，批量添加时共用下方设置
+  "z_lan_qx8_feo_ffu_w_2c_33_34_2x_2r_1edo_jg9_ssv_lq3_gbk_k52_g35_n54_fez_k3d_rlq_p66": "One topic per line; batch add uses the settings below",
+  // 没有匹配的收藏
+  "z_lgh_kcp_gft_sp9_nes_jzq_qfj": "No matching favorites",
+  // 没有匹配的消息
+  "z_lgh_kcp_gft_sp9_nes_lmw_j1r": "No matching messages",
+  // 没有可导出的消息
+  "z_lgh_kcp_gkv_i64_g6y_nes_lmw_j1r": "No messages to export",
+  // 浅色
+  "z_ll1_prm": "Light",
+  // 消息内容
+  "z_lmw_j1r_g3p_i49": "Message content",
+  // 消息内容（{{format}}）：{{payload}}
+  "z_lmw_j1r_g3p_i49_1edk_3f_3f_2u_33_36_31_2p_38_3h_3h_1edl_1ee2_3f_3f_34_2p_3d_30_33_2p_2s_3h_3h": "Message content ({{format}}): {{payload}}",
+  // 消息历史 · {{name}}
+  "z_lmw_j1r_ghy_gky_w_53_w_3f_3f_32_2p_31_2t_3h_3h": "Message history · {{name}}",
+  // 消息操作
+  "z_lmw_j1r_jwt_foc": "Message actions",
+  // 消息格式
+  "z_lmw_j1r_kl8_irz": "Message format",
+  // 深色
+  "z_lpt_prm": "Dark",
+  // 添加
+  "z_lq3_gbk": "Add",
+  // 添加到快捷
+  "z_lq3_gbk_g8g_iy3_jnb": "Add to quick commands",
+  // 添加到收藏
+  "z_lq3_gbk_g8g_jzq_qfj": "Add to favorites",
+  // 添加变量
+  "z_lq3_gbk_gk8_ssv": "Add variable",
+  // 添加定时任务
+  "z_lq3_gbk_i3e_k52_fln_gbl": "Add scheduled task",
+  // 添加快捷按钮
+  "z_lq3_gbk_iy3_jnb_jk9_tda": "Add quick button",
+  // 添加第一条订阅
+  "z_lq3_gbk_obw_feo_kf5_rky_tmt": "Add first subscription",
+  // 添加订阅
+  "z_lq3_gbk_rky_tmt": "Add subscription",
+  // 清空归档
+  "z_lqd_o6y_itu_kmb": "Clear archive",
+  // 清空当前连接的实时消息并重置收发统计？已保存的历史消息不受影响。
+  "z_lqd_o6y_itv_g99_sf2_jol_nes_i3i_k52_lmw_j1r_inq_sst_p66_jzq_gk1_p27_rkx_1ee7_ik2_frx_i1k_nes_ghy_gky_lmw_j1r_ff1_gk7_iup_gr1_9he": "Clear real-time messages for the current connection and reset send/receive counts? Saved history is not affected.",
+  // 清空记录
+  "z_lqd_o6y_rlc_itx": "Clear records",
+  // 演示连接仅显示当前实时消息。
+  "z_lxw_ny2_sf2_jol_fk5_k72_ny2_itv_g99_i3i_k52_lmw_j1r_9he": "Demo connections only show current real-time messages.",
+  // 灰色
+  "z_m7k_prm": "Gray",
+  // 父分组
+  "z_mk6_g7a_p1g": "Parent group",
+  // 版本
+  "z_mko_kdo": "Version",
+  // 用户名
+  "z_n54_jef_glp": "Username",
+  // 电压波动
+  "z_n5h_gi3_lia_gbs": "Voltage fluctuation",
+  // 留空使用系统信任库，始终校验服务器证书和主机名
+  "z_n6h_o6y_fpb_n54_oor_p27_fs1_fln_ioj_1edo_hqj_p1k_kkh_uj0_kct_gbl_h2g_rlt_fhi_gp8_fgb_ke2_glp": "Leave empty to use the system trust store; always verifies the server certificate and hostname",
+  // 直接发送
+  "z_nhw_jol_gk1_sg1": "Send directly",
+  // 真实 MQTT
+  "z_nj3_i3i_w_25_29_2c_2c": "Real MQTT",
+  // 确定删除「{{name}}」？收藏夹中的内容会保留。
+  "z_nse_i3e_g80_tpg_9ho_3f_3f_32_2p_31_2t_3h_3h_9hp_1ee7_jzq_qfj_hmh_ffx_nes_g3p_i49_fmi_frx_n6h_9he": "Delete \"{{name}}\"? Favorites will be kept.",
+  // 确定永久删除「{{name}}」的全部归档消息？此操作不受筛选条件限制，不影响实时消息。
+  "z_nse_i3e_ldk_fgl_g80_tpg_9ho_3f_3f_32_2p_31_2t_3h_3h_9hp_nes_g2w_smg_itu_kmb_lmw_j1r_1ee7_l7o_jwt_foc_ff1_gk7_od7_sg9_kf5_fli_tow_g8m_1edo_ff1_iup_gr1_i3i_k52_lmw_j1r_9he": "Permanently delete all archived messages for \"{{name}}\"? This ignores filters and does not affect real-time messages.",
+  // 确认删除
+  "z_nse_rl0_g80_tpg": "Confirm delete",
+  // 确认清空
+  "z_nse_rl0_lqd_o6y": "Confirm clear",
+  // 禁用订阅
+  "z_o01_n54_rky_tmt": "Disable subscription",
+  // 移到根目录
+  "z_o3f_g8g_kl5_nhq_itx": "Move to root",
+  // 移动连接失败：{{error}}
+  "z_o3f_gbs_sf2_jol_hm9_rvp_1ee2_3f_3f_2t_36_36_33_36_3h_3h": "Failed to move connection: {{error}}",
+  // 移回当前连接
+  "z_o3f_h5q_itv_g99_sf2_jol": "Move back to current connection",
+  // 移回当前连接「{{name}}」
+  "z_o3f_h5q_itv_g99_sf2_jol_9ho_3f_3f_32_2p_31_2t_3h_3h_9hp": "Move back to current connection \"{{name}}\"",
+  // 移除订阅配置
+  "z_o3f_tpg_rky_tmt_sp9_p66": "Removed subscription configuration",
+  // 立即发送
+  "z_o97_ghf_gk1_sg1": "Send now",
+  // 立即发送失败：{{error}}
+  "z_o97_ghf_gk1_sg1_hm9_rvp_1ee2_3f_3f_2t_36_36_33_36_3h_3h": "Failed to send now: {{error}}",
+  // 端口
+  "z_oa7_gkj": "Port",
+  // 第 {{index}} 条记录：{{error}}
+  "z_obw_w_3f_3f_2x_32_2s_2t_3c_3h_3h_w_kf5_rlc_itx_1ee2_3f_3f_2t_36_36_33_36_3h_3h": "Record {{index}}: {{error}}",
+  // 第 {{page}} 页
+  "z_obw_w_3f_3f_34_2p_2v_2t_3h_3h_w_u45": "Page {{page}}",
+  // 第 {{retries}} 次自动重连
+  "z_obw_w_3f_3f_36_2t_38_36_2x_2t_37_3h_3h_w_l5t_pnu_gbs_sst_sf2": "Automatic reconnect attempt {{retries}}",
+  // 等待重连
+  "z_ocp_iv9_sst_sf2": "Waiting to reconnect",
+  // 简体中文
+  "z_oe8_fo3_ffx_k1z": "Simplified Chinese",
+  // 紫色
+  "z_oq3_prm": "Purple",
+  // 红色
+  "z_p0i_prm": "Red",
+  // 结束时间
+  "z_p1v_kf3_k52_tmc": "End time",
+  // 结束时间不能早于开始时间
+  "z_p1v_kf3_k52_tmc_ff1_ph9_k4p_fim_irk_hqj_k52_tmc": "End time cannot be earlier than start time",
+  // 绿色
+  "z_p33_prm": "Green",
+  // 编辑
+  "z_p3q_scx": "Edit",
+  // 编辑快捷指令
+  "z_p3q_scx_iy3_jnb_jk7_fl0": "Edit quick command",
+  // 编辑订阅
+  "z_p3q_scx_rky_tmt": "Edit subscription",
+  // 缺少变量：{{name}}
+  "z_p4q_i6p_gk8_ssv_1ee2_3f_3f_32_2p_31_2t_3h_3h": "Missing variable: {{name}}",
+  // 自动重连
+  "z_pnu_gbs_sst_sf2": "Automatic reconnect",
+  // 自动重连成功
+  "z_pnu_gbs_sst_sf2_jdc_gbj": "Automatic reconnect succeeded",
+  // 自动重连状态
+  "z_pnu_gbs_sst_sf2_mnq_iyp": "Automatic reconnect status",
+  // 草稿内容无效
+  "z_pxl_o5b_g3p_i49_k4g_k08": "Invalid draft content",
+  // 蓝色
+  "z_q8t_prm": "Blue",
+  // 警告
+  "z_rja_gne": "Warning",
+  // 订阅 QoS
+  "z_rky_tmt_w_29_33_2b": "Subscription QoS",
+  // 订阅 {{index}}
+  "z_rky_tmt_w_3f_3f_2x_32_2s_2t_3c_3h_3h": "Subscription {{index}}",
+  // 订阅 {{index}} 的主题
+  "z_rky_tmt_w_3f_3f_2x_32_2s_2t_3c_3h_3h_w_nes_fgb_u54": "Subscription {{index}} topic",
+  // 订阅主题
+  "z_rky_tmt_fgb_u54": "Subscription topic",
+  // 订阅主题冲突：{{topic}}
+  "z_rky_tmt_fgb_u54_g4y_o75_1ee2_3f_3f_38_33_34_2x_2r_3h_3h": "Subscription topic conflict: {{topic}}",
+  // 订阅停用状态
+  "z_rky_tmt_fvg_n54_mnq_iyp": "Subscription disabled state",
+  // 订阅列表
+  "z_rky_tmt_g7r_qy0": "Subscription list",
+  // 订阅别名
+  "z_rky_tmt_g8b_glp": "Subscription alias",
+  // 订阅成功
+  "z_rky_tmt_jdc_gbj": "Subscribed",
+  // 订阅操作 {{topic}}
+  "z_rky_tmt_jwt_foc_w_3f_3f_38_33_34_2x_2r_3h_3h": "Subscription actions {{topic}}",
+  // 订阅通配符位置无效：{{topic}}
+  "z_rky_tmt_sgq_sp9_obq_fnx_p66_k4g_k08_1ee2_3f_3f_38_33_34_2x_2r_3h_3h": "Invalid subscription wildcard position: {{topic}}",
+  // 记录类型
+  "z_rlc_itx_ol7_haj": "Record type",
+  // 设为全局
+  "z_rlq_fga_g2w_i80": "Set as global",
+  // 设为全局收藏
+  "z_rlq_fga_g2w_i80_jzq_qfj": "Set as global favorite",
+  // 设置备份密码（至少 8 个字符）
+  "z_rlq_p66_hl3_flp_i4m_npd_1edk_po3_i6p_w_1k_w_ffu_i1j_obq_1edl": "Set backup password (at least 8 characters)",
+  // 该收藏已存在
+  "z_rmt_jzq_qfj_ik2_i1k_h7s": "This favorite already exists",
+  // 语言
+  "z_rn1_r9c": "Language",
+  // 请为 {{name}} 填写非空值，不支持嵌套变量
+  "z_rnb_fga_w_3f_3f_32_2p_31_2t_3h_3h_w_hgr_g49_twe_o6y_fuk_1edo_ff1_jzj_jk1_ifg_hnb_gk8_ssv": "Enter a non-empty value for {{name}}; nested variables are not supported",
+  // 请仅粘贴 PEM 格式的 CA 证书，勿包含私钥
+  "z_rnb_fk5_om0_rw4_w_28_1x_25_w_kl8_irz_nes_w_1v_1t_w_rlt_fhi_1edo_ge7_ged_gmj_o1t_td1": "Paste only a PEM-format CA certificate; do not include private keys",
+  // 请先连接
+  "z_rnb_g20_sf2_jol": "Connect first",
+  // 请在 MQDesk 桌面端连接 Broker
+  "z_rnb_h7s_w_25_29_1w_2t_37_2z_w_klo_twi_oa7_sf2_jol_w_1u_36_33_2z_2t_36": "Connect to the broker in the MQDesk desktop app",
+  // 请检查主题是否重复或通配符位置是否正确
+  "z_rnb_kow_kit_fgb_u54_k6n_gme_sst_hl9_jdi_sgq_sp9_obq_fnx_p66_k6n_gme_l7n_nse": "Check for duplicate topics or invalid wildcard positions",
+  // 请输入主题
+  "z_rnb_scz_g2t_fgb_u54": "Enter a topic",
+  // 请输入按钮名称
+  "z_rnb_scz_g2t_jk9_tda_glp_o34": "Enter a button name",
+  // 请输入订阅主题
+  "z_rnb_scz_g2t_rky_tmt_fgb_u54": "Enter a subscription topic",
+  // 请选中文本手动复制
+  "z_rnb_sg9_ffx_k1z_kdo_jez_gbs_hl9_g8m": "Select the text and copy it manually",
+  // 请配置变量
+  "z_rnb_sp9_p66_gk8_ssv": "Configure variables",
+  // 读取发送历史失败：{{error}}
+  "z_rnf_gk6_gk1_sg1_ghy_gky_hm9_rvp_1ee2_3f_3f_2t_36_36_33_36_3h_3h": "Failed to load send history: {{error}}",
+  // 读取定时任务失败：{{error}}
+  "z_rnf_gk6_i3e_k52_fln_gbl_hm9_rvp_1ee2_3f_3f_2t_36_36_33_36_3h_3h": "Failed to load scheduled tasks: {{error}}",
+  // 读取归档设置失败：{{error}}
+  "z_rnf_gk6_itu_kmb_rlq_p66_hm9_rvp_1ee2_3f_3f_2t_36_36_33_36_3h_3h": "Failed to load archive settings: {{error}}",
+  // 读取收藏失败：{{error}}
+  "z_rnf_gk6_jzq_qfj_hm9_rvp_1ee2_3f_3f_2t_36_36_33_36_3h_3h": "Failed to load favorites: {{error}}",
+  // 读取消息失败：{{error}}
+  "z_rnf_gk6_lmw_j1r_hm9_rvp_1ee2_3f_3f_2t_36_36_33_36_3h_3h": "Failed to load messages: {{error}}",
+  // 读取草稿失败：{{error}}
+  "z_rnf_gk6_pxl_o5b_hm9_rvp_1ee2_3f_3f_2t_36_36_33_36_3h_3h": "Failed to load draft: {{error}}",
+  // 读取设置失败，请重新打开消息历史
+  "z_rnf_gk6_rlq_p66_hm9_rvp_1edo_rnb_sst_k34_jf7_irk_lmw_j1r_ghy_gky": "Failed to load settings. Reopen message history.",
+  // 读取设置失败：{{error}}
+  "z_rnf_gk6_rlq_p66_hm9_rvp_1ee2_3f_3f_2t_36_36_33_36_3h_3h": "Failed to load settings: {{error}}",
+  // 读取连接配置失败：{{error}}
+  "z_rnf_gk6_sf2_jol_sp9_p66_hm9_rvp_1ee2_3f_3f_2t_36_36_33_36_3h_3h": "Failed to load connection settings: {{error}}",
+  // 调整消息记录和发布消息高度
+  "z_rnn_k1g_lmw_j1r_rlc_itx_gp8_gk1_ikj_lmw_j1r_ul4_ip2": "Resize message history and publish area",
+  // 调整连接和订阅高度
+  "z_rnn_k1g_sf2_jol_gp8_rky_tmt_ul4_ip2": "Resize connections and subscriptions",
+  // 调试环境
+  "z_rnn_rmd_mun_hhf": "Debug",
+  // 跟随系统
+  "z_s0v_tqn_oor_p27": "System",
+  // 返回工作台
+  "z_ses_h5q_ijp_foc_gkw": "Back to workspace",
+  // 连接
+  "z_sf2_jol": "Connect",
+  // 连接中
+  "z_sf2_jol_ffx": "Connecting",
+  // 连接协议
+  "z_sf2_jol_ggf_rla": "Connection protocol",
+  // 连接变量
+  "z_sf2_jol_gk8_ssv": "Connection variables",
+  // 连接名称
+  "z_sf2_jol_glp_o34": "Connection name",
+  // 连接失败
+  "z_sf2_jol_hm9_rvp": "Connection failed",
+  // 连接失败：桌面端仅支持 MQTT 3.1.1 和 5.0
+  "z_sf2_jol_hm9_rvp_1ee2_klo_twi_oa7_fk5_jzj_jk1_w_25_29_2c_2c_w_1f_1a_1d_1a_1d_w_gp8_w_1h_1a_1c": "Connection failed: the desktop app supports only MQTT 3.1.1 and 5.0",
+  // 连接异常中断时由 Broker 发布，正常断开不会触发。
+  "z_sf2_jol_irm_im0_ffx_k31_k52_n5d_w_1u_36_33_2z_2t_36_w_gk1_ikj_1edo_l7n_im0_k31_irk_ff1_fmi_r8m_gk1_9he": "Published by the broker on unexpected disconnect; not triggered by a normal disconnect.",
+  // 连接成功
+  "z_sf2_jol_jdc_gbj": "Connected successfully",
+  // 连接操作 {{name}}
+  "z_sf2_jol_jwt_foc_w_3f_3f_32_2p_31_2t_3h_3h": "Connection actions {{name}}",
+  // 连接记录
+  "z_sf2_jol_rlc_itx": "Connection records",
+  // 连接设置
+  "z_sf2_jol_rlq_p66": "Connection settings",
+  // 连接设置已修改，断开原连接
+  "z_sf2_jol_rlq_p66_ik2_fse_jzt_1edo_k31_irk_gin_sf2_jol": "Connection settings changed; disconnected the previous connection",
+  // 连接超时
+  "z_sf2_jol_ryd_k52": "Connection timeout",
+  // 连接超时（秒）
+  "z_sf2_jol_ryd_k52_1edk_o2a_1edl": "Connection timeout (s)",
+  // 通过「{{name}}」直接发送
+  "z_sgq_sef_9ho_3f_3f_32_2p_31_2t_3h_3h_9hp_nhw_jol_gk1_sg1": "Send directly via \"{{name}}\"",
+  // 遗嘱 JSON
+  "z_sif_h0x_w_22_2b_27_26": "Will JSON",
+  // 遗嘱 QoS
+  "z_sif_h0x_w_29_33_2b": "Will QoS",
+  // 遗嘱 Retain
+  "z_sif_h0x_w_2a_2t_38_2p_2x_32": "Will Retain",
+  // 遗嘱主题
+  "z_sif_h0x_fgb_u54": "Will topic",
+  // 遗嘱内容
+  "z_sif_h0x_g3p_i49": "Will payload",
+  // 遗嘱内容不能超过 65535 字节
+  "z_sif_h0x_g3p_i49_ff1_ph9_ryd_sef_w_1i_1h_1h_1f_1h_w_i1j_ps2": "Will payload must not exceed 65535 bytes",
+  // 遗嘱格式
+  "z_sif_h0x_kl8_irz": "Will format",
+  // 遗嘱消息
+  "z_sif_h0x_lmw_j1r": "Will message",
+  // 重命名
+  "z_sst_got_glp": "Rename",
+  // 重命名分组
+  "z_sst_got_glp_g7a_p1g": "Rename group",
+  // 重复的分组 ID
+  "z_sst_hl9_nes_g7a_p1g_w_21_1w": "Duplicate group ID",
+  // 重置
+  "z_sst_p66": "Reset",
+  // 重连周期
+  "z_sst_sf2_go8_kdb": "Reconnect interval",
+  // 重连周期（秒）
+  "z_sst_sf2_go8_kdb_1edk_o2a_1edl": "Reconnect interval (s)",
+  // 错误
+  "z_tg9_rn3": "Error",
+  // 间隔必须在 0.1 秒到 24 小时之间
+  "z_tmc_tqs_ix1_u4b_h7s_w_1c_1a_1d_w_o2a_g8g_w_1e_1g_w_i6n_k52_fgr_tmc": "Interval must be between 0.1 seconds and 24 hours",
+  // 间隔（秒）
+  "z_tmc_tqs_1edk_o2a_1edl": "Interval (s)",
+  // 附加内容
+  "z_tok_gbk_g3p_i49": "Additional content",
+  // 颜色
+  "z_u58_prm": "Color",
+  // 默认
+  "z_vdk_rl0": "Default",
+  // （空 Payload）
+  "z_1edk_o6y_w_28_2p_3d_30_33_2p_2s_1edl": "(empty payload)",
+  // （空消息）
+  "z_1edk_o6y_lmw_j1r_1edl": "(empty message)",
+  // ＋ 添加
+  "z_1edn_w_lq3_gbk": "+ Add",
+  // ，其中 {{count}} 个使用当前桌面端不支持的协议或 MQTT 版本
+  "z_1edo_g3a_ffx_w_3f_3f_2r_33_39_32_38_3h_3h_w_ffu_fpb_n54_itv_g99_klo_twi_oa7_ff1_jzj_jk1_nes_ggf_rla_jdi_w_25_29_2c_2c_w_mko_kdo": ", of which {{count}} use a protocol or MQTT version unsupported by the desktop app",
+  // ，并恢复{{items}}
+  "z_1edo_inq_j1e_hl9_3f_3f_2x_38_2t_31_37_3h_3h": ", and restore {{items}}",
+};

@@ -346,7 +346,7 @@ try {
     assert(await settings.evaluate(el => el.scrollWidth <= el.clientWidth));
   }
   await page.setViewportSize({ width: 1320, height: 870 });
-  const theme = settings.locator('select');
+  const theme = settings.locator('select').first();
   const tray = await settings.getByRole('switch', { name: '关闭窗口时最小化到托盘' }).boundingBox();
   const tolerant = settings.getByRole('switch', { name: 'JSON 容错格式化' });
   assert(await tolerant.isChecked());

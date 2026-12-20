@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState, type ChangeEvent } from "react";
 import { Download, Upload } from "lucide-react";
-import i18n, { languages } from "./i18n";
+import i18n, { languages, tr } from "./i18n";
 import { useTranslation } from "react-i18next";
 import { Modal, dismissModal } from "./Modal";
 import {
@@ -125,7 +125,9 @@ export function Settings({
       await onPreferencesChange(next);
     } catch (error) {
       report(
-        `无法保存设置${error instanceof Error ? `：${error.message}` : ""}`,
+        error instanceof Error
+          ? tr("无法保存设置：{{message}}", { message: error.message })
+          : tr("无法保存设置"),
       );
     } finally {
       setPending(null);
@@ -162,20 +164,42 @@ export function Settings({
       ).length;
       const extras: string[] = [];
       if (backup.favorites?.length)
-        extras.push(`${backup.favorites.length} 个收藏`);
+        extras.push(
+          tr("{{count}} 个收藏", { count: backup.favorites.length }),
+        );
       if (backup.scheduledTasks?.length)
-        extras.push(`${backup.scheduledTasks.length} 个定时任务`);
-      if (backup.preferences) extras.push("偏好设置");
+        extras.push(
+          tr("{{count}} 个定时任务", {
+            count: backup.scheduledTasks.length,
+          }),
+        );
+      if (backup.preferences) extras.push(tr("偏好设置"));
       const quickCount = imported.reduce(
         (count, profile) => count + profile.quickCommands.length,
         0,
       );
-      if (quickCount) extras.push(`${quickCount} 个快捷指令`);
-      report(
-        `已导入 ${imported.length} 个连接、${importedGroups.length} 个分组${extras.length ? `，并恢复${extras.join("、")}` : ""}${unsupported ? `，其中 ${unsupported} 个使用当前桌面端不支持的协议或 MQTT 版本` : ""}。`,
-      );
+      if (quickCount)
+        extras.push(tr("{{count}} 个快捷指令", { count: quickCount }));
+      let summary = tr("已导入 {{profiles}} 个连接、{{groups}} 个分组", {
+        profiles: imported.length,
+        groups: importedGroups.length,
+      });
+      if (extras.length)
+        summary += tr("，并恢复{{items}}", {
+          items: extras.join(tr("、")),
+        });
+      if (unsupported)
+        summary += tr(
+          "，其中 {{count}} 个使用当前桌面端不支持的协议或 MQTT 版本",
+          { count: unsupported },
+        );
+      report(summary + tr("。"));
     } catch (error) {
-      report(`无法导入${error instanceof Error ? `：${error.message}` : ""}`);
+      report(
+        error instanceof Error
+          ? tr("无法导入：{{message}}", { message: error.message })
+          : tr("无法导入"),
+      );
     } finally {
       setPending(null);
     }
@@ -198,14 +222,22 @@ export function Settings({
         : "mqdesk-connections.json";
       const saved = await saveFile(filename, text, "application/json");
       if (saved.canceled)
-        return report(t("auto.c8feb7b4cf", { defaultValue: "已取消导出" }));
+        return report(tr("已取消导出"));
       setExportOpen(false);
       setEncrypted(false);
       setPassword("");
       setExportOptions({ ...defaultExportOptions });
-      report(isDesktop ? `已保存到 ${saved.path}` : "已请求下载连接备份。");
+      report(
+        isDesktop
+          ? tr("已保存到 {{path}}", { path: saved.path })
+          : tr("已请求下载连接备份。"),
+      );
     } catch (error) {
-      report(`无法导出${error instanceof Error ? `：${error.message}` : ""}`);
+      report(
+        error instanceof Error
+          ? tr("无法导出：{{message}}", { message: error.message })
+          : tr("无法导出"),
+      );
     } finally {
       setPending(null);
     }
@@ -229,7 +261,7 @@ export function Settings({
           >
             {Object.entries(themes).map(([value, label]) => (
               <option key={value} value={value}>
-                {label}
+                {tr(label)}
               </option>
             ))}
           </select>
@@ -238,7 +270,7 @@ export function Settings({
           <span>{t("language")}</span>
           <select
             value={preferences.language}
-            aria-label="语言"
+            aria-label={tr("语言")}
             onChange={(event) => {
               const language = event.currentTarget
                 .value as Preferences["language"];
@@ -248,14 +280,16 @@ export function Settings({
           >
             {Object.entries(languages).map(([value, label]) => (
               <option key={value} value={value}>
-                {label}
+                {tr(label)}
               </option>
             ))}
           </select>
         </label>
         <label
           className="settings-row"
-          title="在编辑器和展开的消息中格式化完整的 JSON 片段，保留其余文本。发送仍严格校验。"
+          title={tr(
+            "在编辑器和展开的消息中格式化完整的 JSON 片段，保留其余文本。发送仍严格校验。",
+          )}
         >
           <span>{t("tolerantJson")}</span>
           <input
@@ -267,7 +301,10 @@ export function Settings({
         </label>
         <label
           className="settings-row"
-          title={`保存最近 ${MIN_HISTORY_LIMIT}–${MAX_HISTORY_LIMIT} 条发送记录`}
+          title={tr("保存最近 {{min}}–{{max}} 条发送记录", {
+            min: MIN_HISTORY_LIMIT,
+            max: MAX_HISTORY_LIMIT,
+          })}
         >
           <span>{t("historyLimit")}</span>
           <input
@@ -322,7 +359,7 @@ export function Settings({
         {unlock ? (
           <div className="settings-actions">
             <button className="btn" disabled={!!pending} onClick={resetBackup}>
-              {t("auto.4d0b4688c7", { defaultValue: "取消" })}
+              {tr("取消")}
             </button>
             <button
               className="btn primary"
@@ -406,8 +443,8 @@ export function Settings({
               {encrypted && (
                 <input
                   type="password"
-                  aria-label="备份密码"
-                  placeholder="设置备份密码（至少 8 个字符）"
+                  aria-label={tr("备份密码")}
+                  placeholder={tr("设置备份密码（至少 8 个字符）")}
                   autoComplete="new-password"
                   autoFocus
                   value={password}
@@ -416,10 +453,10 @@ export function Settings({
               )}
               <fieldset className="backup-extras">
                 <legend>
-                  {t("auto.c38f0432e0", { defaultValue: "附加内容" })}
+                  {tr("附加内容")}
                 </legend>
                 <label>
-                  {t("auto.778fc8f994", { defaultValue: "全部" })}
+                  {tr("全部")}
                   <input
                     type="checkbox"
                     checked={exportOptionKeys.every(
@@ -450,7 +487,7 @@ export function Settings({
                   ] as const
                 ).map(([key, label]) => (
                   <label key={key}>
-                    {label}
+                    {tr(label)}
                     <input
                       type="checkbox"
                       checked={exportOptions[key]}
@@ -466,19 +503,23 @@ export function Settings({
               </fieldset>
               <p>
                 {encrypted
-                  ? "整个文件将加密，仅供 MQDesk 导入。请妥善保存备份密码，遗忘后无法恢复。"
-                  : "导出为未加密的 JSON，不含登录密码。连接和分组始终全部导出；未勾选收藏、定时任务或偏好设置时保持 MQTTX JSON 格式，否则使用 MQDesk 扩展备份格式。"}
+                  ? tr(
+                      "整个文件将加密，仅供 MQDesk 导入。请妥善保存备份密码，遗忘后无法恢复。",
+                    )
+                  : tr(
+                      "导出为未加密的 JSON，不含登录密码。连接和分组始终全部导出；未勾选收藏、定时任务或偏好设置时保持 MQTTX JSON 格式，否则使用 MQDesk 扩展备份格式。",
+                    )}
               </p>
               <footer>
                 <button type="button" className="btn" onClick={dismissModal}>
-                  {t("auto.4d0b4688c7", { defaultValue: "取消" })}
+                  {tr("取消")}
                 </button>
                 <button
                   type="submit"
                   className="btn primary"
                   disabled={encrypted && password.trim().length < 8}
                 >
-                  {pending === "export" ? "导出中…" : "导出"}
+                  {pending === "export" ? tr("导出中…") : tr("导出")}
                 </button>
               </footer>
             </fieldset>
@@ -486,7 +527,7 @@ export function Settings({
         </Modal>
       )}
       <div className="settings-row settings-version">
-        <span>{t("auto.989d1affa0", { defaultValue: "版本" })}</span>
+        <span>{tr("版本")}</span>
         <span>{version}</span>
       </div>
     </div>

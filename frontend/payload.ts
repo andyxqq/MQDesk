@@ -1,4 +1,5 @@
 import type { Message } from "./desktop";
+import { tr } from "./i18n";
 
 export const formats = ["JSON", "Text", "Hex", "Base64"] as const;
 export type PayloadFormat = (typeof formats)[number];
@@ -14,7 +15,7 @@ export function binaryInput(format: PayloadFormat, text: string) {
   const input = text.replace(/\s/g, "");
   if (format === "Hex") {
     if (input.length % 2 || /[^\da-f]/i.test(input))
-      throw new Error("HEX 需要成对的十六进制数字");
+      throw new Error(tr("HEX 需要成对的十六进制数字"));
     return input.replace(/../g, (pair) =>
       String.fromCharCode(parseInt(pair, 16)),
     );
@@ -25,14 +26,14 @@ export function binaryInput(format: PayloadFormat, text: string) {
   } catch {
     /* Report the same error for invalid characters and padding. */
   }
-  throw new Error("Base64 格式无效，请检查字符和补位");
+  throw new Error(tr("Base64 格式无效，请检查字符和补位"));
 }
 
 export function inputSize(format: PayloadFormat, text: string) {
   try {
     return `${binaryInput(format, text)?.length ?? encoder.encode(text).length} B`;
   } catch {
-    return "格式有误";
+    return tr("格式有误");
   }
 }
 

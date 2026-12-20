@@ -46,7 +46,7 @@ import {
   Bookmark,
   Clock,
 } from "lucide-react";
-import { useTranslation } from "react-i18next";
+import { initReactI18next, useTranslation } from "react-i18next";
 import { Editor } from "./Editor";
 import {
   appendEvents,
@@ -150,6 +150,10 @@ import { VariableForm } from "./VariableForm";
 import { ScheduledDialog } from "./Scheduled";
 import { Settings } from "./Settings";
 import { version } from "./package.json";
+import i18n, { textKey, tr } from "./i18n";
+
+i18n.use(initReactI18next);
+initReactI18next.init?.(i18n);
 const palette = ["#347cf5", "#9461df", "#ec922e", "#13a590", "#e66080"];
 const time = (d = new Date()) =>
   d.toTimeString().slice(0, 8) +
@@ -193,7 +197,7 @@ function sample(i: number) {
           pressure: 101.3,
         },
         { device: "PLC-01", status: "online", rssi: -61 },
-        { level: "warn", code: 102, message: "电压波动" },
+        { level: "warn", code: 102, message: tr("电压波动") },
         { cmd: "read", target: "sensor_01" },
       ][kind],
     ),
@@ -316,7 +320,21 @@ const demoKey = (id: string) => `${demoGroupKey}.${id}`;
 const demoGroup = (id: string) =>
   localStorage.getItem(demoKey(id)) ??
   localStorage.getItem(demoGroupKey) ??
-  "调试环境";
+  tr("调试环境");
+const demoNameSources: Record<string, string> = {
+  "demo-0": "工厂网关",
+  "demo-1": "本地调试",
+  "demo-2": "EMQX 公共测试",
+};
+const demoGroupSource = "调试环境";
+function matchesSource(value: string, source: string) {
+  if (value === source) return true;
+  const key = textKey(source);
+  return ["zh-CN", "en-US"].some((lng) => {
+    const translated = i18n.getResource(lng, "translation", key);
+    return typeof translated === "string" && translated === value;
+  });
+}
 const browserDrafts = new Map(
   loadBrowserDrafts().map((draft) => [draft.profileId, draft]),
 );
@@ -333,7 +351,7 @@ function demoVariables(id: string): Variables {
 }
 const initial = [
   connection(
-    "工厂网关",
+    tr("工厂网关"),
     "192.168.1.100",
     true,
     replayRate
@@ -350,8 +368,8 @@ const initial = [
         }))
       : seed,
   ),
-  connection("本地调试", "127.0.0.1", true, seed.slice(4, 10)),
-  connection("EMQX 公共测试", "broker.emqx.io"),
+  connection(tr("本地调试"), "127.0.0.1", true, seed.slice(4, 10)),
+  connection(tr("EMQX 公共测试"), "broker.emqx.io"),
 ].map((profile, index) => {
   const id = `demo-${index}`;
   const draft = browserDrafts.get(id);
@@ -430,10 +448,12 @@ const defaultPreferences: Preferences = {
 
 function browserPreferences(): Preferences {
   const theme = localStorage.getItem(preferencesKey);
+  const storedLanguage = localStorage.getItem("mqdesk.language");
   const storedLimit = Number(localStorage.getItem(historyLimitKey));
   return {
     ...defaultPreferences,
     theme: theme === "dark" || theme === "system" ? theme : "light",
+    language: storedLanguage === "en-US" ? "en-US" : "zh-CN",
     historyLimit:
       Number.isInteger(storedLimit) && storedLimit >= 1 && storedLimit <= 100000
         ? storedLimit
@@ -601,12 +621,12 @@ function App() {
     names: string[],
     update: (names: string[]) => void,
   ) {
-    if (profileWrite.current) return tell("正在保存，请稍候");
+    if (profileWrite.current) return tell(tr("正在保存，请稍候"));
     try {
       localStorage.setItem(key, JSON.stringify(names));
       update(names);
     } catch (error) {
-      tell(`保存排序失败：${String(error)}`);
+      tell(tr("保存排序失败：{{error}}", { error: String(error) }));
     }
   }
   const paths = new Set<string>();
@@ -641,7 +661,7 @@ function App() {
     target?: string,
     after = false,
   ) {
-    if (profileWrite.current) return tell("正在保存，请稍候");
+    if (profileWrite.current) return tell(tr("正在保存，请稍候"));
     const item = connections.find((row) => row.id === id);
     if (!item || target === id) return;
     const order = orderedConnections
@@ -665,7 +685,7 @@ function App() {
       patchProfile(id, { group });
       setFolded((prev) => prev.filter((path) => path !== group));
     } catch (error) {
-      tell(`移动连接失败：${String(error)}`);
+      tell(tr("移动连接失败：{{error}}", { error: String(error) }));
       localStorage.setItem(connectionOrderKey, JSON.stringify(connectionOrder));
     } finally {
       profileWrite.current = false;
@@ -694,7 +714,7 @@ function App() {
       !deleting &&
       (!name || name.includes("/") || name === "根目录" || paths.has(dest))
     )
-      return tell("名称不能为空、包含 /、使用根目录或与同级分组重名");
+      return tell(tr("名称不能为空、包含 /、使用根目录或与同级分组重名"));
     const affected = (path: string) =>
       !creating && (path === source || path.startsWith(source + "/"));
     const move = (path: string) =>
@@ -739,7 +759,7 @@ function App() {
       );
       dialog("");
     } catch (error) {
-      tell(`保存分组失败：${String(error)}`);
+      tell(tr("保存分组失败：{{error}}", { error: String(error) }));
       localStorage.setItem(groupsKey, JSON.stringify(createdGroups));
       for (const row of oldDemos)
         localStorage.setItem(demoKey(row.id), row.group);
@@ -770,8 +790,8 @@ function App() {
   }
   function start(profile: Connection) {
     if (!supported(profile)) {
-      record(profile, "错误", "连接失败：桌面端仅支持 MQTT 3.1.1 和 5.0");
-      return tell("桌面端仅支持 MQTT 3.1.1 和 5.0，无法连接此配置");
+      record(profile, "错误", tr("连接失败：桌面端仅支持 MQTT 3.1.1 和 5.0"));
+      return tell(tr("桌面端仅支持 MQTT 3.1.1 和 5.0，无法连接此配置"));
     }
     if (sessions.current.has(profile.id)) return;
     const id = crypto.randomUUID();
@@ -822,19 +842,21 @@ function App() {
         if (sessions.current.get(profile.id)?.id !== id) return;
         if (publishError) record(profile, "错误", publishError);
         if (state === "connecting") {
-          const action = retries ? `第 ${retries} 次自动重连` : "正在连接";
+          const action = retries
+            ? tr("第 {{retries}} 次自动重连", { retries })
+            : tr("正在连接");
           record(
             profile,
             "信息",
             `${action} ${profile.host}:${profile.port} · MQTT ${profile.version} / ${profile.protocol.toUpperCase()}`,
           );
         } else if (state === "online") {
-          const result = retries ? "自动重连成功" : "连接成功";
+          const result = retries ? tr("自动重连成功") : tr("连接成功");
           retries = 0;
           record(
             profile,
             "信息",
-            `${result}${profile.version === "5.0" ? " · CONNACK 0x00" : ""} · ${elapsedMs ?? 0} ms · ${sessionPresent ? "已恢复会话" : "新会话"} · 有效订阅 ${subscriptionCount ?? 0} 个`,
+            `${result}${profile.version === "5.0" ? " · CONNACK 0x00" : ""} · ${elapsedMs ?? 0} ms · ${sessionPresent ? tr("已恢复会话") : tr("新会话")} · ${tr("有效订阅 {{count}} 个", { count: subscriptionCount ?? 0 })}`,
           );
         }
         if (detail) record(profile, "错误", detail);
@@ -843,7 +865,10 @@ function App() {
           record(
             profile,
             "警告",
-            `${profile.interval} 秒后进行第 ${retries} 次自动重连`,
+            tr("{{interval}} 秒后进行第 {{retries}} 次自动重连", {
+              interval: profile.interval,
+              retries,
+            }),
           );
         }
         if (message) appendTo(profile.id, [message]);
@@ -855,12 +880,13 @@ function App() {
             online: state === "online",
           });
         }
-        if (detail) tell(`${profile.name}：${detail}`);
+        if (detail)
+          tell(tr("{{name}}：{{detail}}", { name: profile.name, detail }));
       },
     );
     sessions.current.set(profile.id, { id, close });
   }
-  function stop(profile: Connection, reason = "手动断开连接") {
+  function stop(profile: Connection, reason = tr("手动断开连接")) {
     if (sessions.current.has(profile.id)) record(profile, "信息", reason);
     const session = sessions.current.get(profile.id);
     sessions.current.delete(profile.id);
@@ -869,7 +895,7 @@ function App() {
   }
   async function reorderSubscriptions(subscriptions: Sub[]) {
     if (subscriptionWrites.current.has(c.id))
-      return tell("正在更新订阅，请稍候");
+      return tell(tr("正在更新订阅，请稍候"));
     subscriptionWrites.current.add(c.id);
     try {
       if (c.real) await persistSubscriptions(c.id, subscriptions);
@@ -880,7 +906,7 @@ function App() {
         );
       patch({ subscriptions });
     } catch (error) {
-      tell(`保存订阅排序失败：${String(error)}`);
+      tell(tr("保存订阅排序失败：{{error}}", { error: String(error) }));
     } finally {
       subscriptionWrites.current.delete(c.id);
     }
@@ -897,8 +923,8 @@ function App() {
     }
     const session = sessions.current.get(c.id);
     if (subscriptionWrites.current.has(c.id))
-      return tell("正在更新订阅，请稍候");
-    const action = variables ? "保存变量" : "保存订阅";
+      return tell(tr("正在更新订阅，请稍候"));
+    const action = variables ? tr("保存变量") : tr("保存订阅");
     subscriptionWrites.current.add(c.id);
     let applied = false;
     try {
@@ -920,10 +946,13 @@ function App() {
         try {
           await setMQTTSubscriptions(session.id, filters(actualSubs));
         } catch {
-          stop(c, "恢复订阅失败，已断开连接");
+          stop(c, tr("恢复订阅失败，已断开连接"));
         }
       }
-      const reason = `${action}失败：${String(error)}`;
+      const reason = tr("{{action}}失败：{{error}}", {
+        action,
+        error: String(error),
+      });
       record(c, "错误", reason);
       return tell(reason);
     } finally {
@@ -961,7 +990,7 @@ function App() {
                     item.events,
                     stamp,
                     "信息",
-                    ["模拟自动重连成功"],
+                    [tr("模拟自动重连成功")],
                     item.password,
                   ),
                 }
@@ -999,7 +1028,7 @@ function App() {
       if (profile.real && isDesktop) await saveDraft(pending.draft);
       else saveBrowserDraft(pending.draft);
     } catch (error) {
-      tell(`保存草稿失败：${String(error)}`);
+      tell(tr("保存草稿失败：{{error}}", { error: String(error) }));
     }
   }
   useEffect(() => {
@@ -1009,7 +1038,8 @@ function App() {
         if (active) setFavorites(items);
       })
       .catch((error) => {
-        if (active) tell(`读取收藏失败：${String(error)}`);
+        if (active)
+          tell(tr("读取收藏失败：{{error}}", { error: String(error) }));
       });
     return () => {
       active = false;
@@ -1031,7 +1061,7 @@ function App() {
     ]);
   function favoriteFromComposer() {
     if (!c.target.trim() || /[+#\0]/.test(c.target))
-      return tell("发布主题不能为空或包含通配符");
+      return tell(tr("发布主题不能为空或包含通配符"));
     setFavoriteDraft({
       topic: c.target,
       payload: c.body,
@@ -1064,17 +1094,17 @@ function App() {
       createdAt: Date.now(),
     };
     if (favorites.some((item) => favoriteKey(item) === favoriteKey(favorite))) {
-      tell("该收藏已存在");
+      tell(tr("该收藏已存在"));
       return false;
     }
     favoriteWrite.current = true;
     try {
       await saveFavorite(favorite);
       setFavorites((prev) => [...prev, favorite]);
-      tell(global ? "已保存为全局收藏" : "已保存收藏");
+      tell(global ? tr("已保存为全局收藏") : tr("已保存收藏"));
       return true;
     } catch (error) {
-      tell(`保存收藏失败：${String(error)}`);
+      tell(tr("保存收藏失败：{{error}}", { error: String(error) }));
       return false;
     } finally {
       favoriteWrite.current = false;
@@ -1093,7 +1123,7 @@ function App() {
           favoriteKey(item) === favoriteKey(normalized),
       )
     ) {
-      tell("该收藏已存在");
+      tell(tr("该收藏已存在"));
       return false;
     }
     favoriteWrite.current = true;
@@ -1102,10 +1132,10 @@ function App() {
       setFavorites((prev) =>
         prev.map((item) => (item.id === normalized.id ? normalized : item)),
       );
-      tell("收藏已更新");
+      tell(tr("收藏已更新"));
       return true;
     } catch (error) {
-      tell(`更新收藏失败：${String(error)}`);
+      tell(tr("更新收藏失败：{{error}}", { error: String(error) }));
       return false;
     } finally {
       favoriteWrite.current = false;
@@ -1117,10 +1147,10 @@ function App() {
     try {
       await deleteFavorite(id);
       setFavorites((prev) => prev.filter((item) => item.id !== id));
-      tell("已删除收藏");
+      tell(tr("已删除收藏"));
       return true;
     } catch (error) {
-      tell(`删除收藏失败：${String(error)}`);
+      tell(tr("删除收藏失败：{{error}}", { error: String(error) }));
       return false;
     } finally {
       favoriteWrite.current = false;
@@ -1135,7 +1165,10 @@ function App() {
       format: favorite.format,
     });
     tell(
-      `已填充${"profileId" in favorite ? "收藏" : "快捷指令"}「${favorite.name}」`,
+      tr("已填充{{type}}「{{name}}」", {
+        type: "profileId" in favorite ? tr("收藏") : tr("快捷指令"),
+        name: favorite.name,
+      }),
     );
   }
   const close = () => {
@@ -1162,6 +1195,9 @@ function App() {
     setSettingsOpen(true);
   }
   async function changePreferences(next: Preferences) {
+    localStorage.setItem("mqdesk.language", next.language);
+    if (next.language !== i18n.language)
+      void i18n.changeLanguage(next.language);
     if (isDesktop) await savePreferences(next);
     else {
       localStorage.setItem(preferencesKey, next.theme);
@@ -1248,9 +1284,9 @@ function App() {
   async function copyAddress(value: string) {
     try {
       await navigator.clipboard.writeText(value);
-      tell("已复制到剪贴板");
+      tell(tr("已复制到剪贴板"));
     } catch {
-      tell("复制失败，请检查剪贴板权限");
+      tell(tr("复制失败，请检查剪贴板权限"));
     }
   }
   async function cloneConnection(source: Connection) {
@@ -1261,22 +1297,22 @@ function App() {
           ...profileSettings(source),
           id,
           client,
-          name: `${source.name} 副本`,
+          name: tr("{{name}} 副本", { name: source.name }),
           password: source.password,
           subscriptions: source.subscriptions.map((s) => ({ ...s })),
         },
       ]);
       switchTo(id);
-      tell("已复制配置");
+      tell(tr("已复制配置"));
     } catch (error) {
-      tell(`复制配置失败：${String(error)}`);
+      tell(tr("复制配置失败：{{error}}", { error: String(error) }));
     }
   }
   async function removeConnection() {
     if (profileWrite.current) return;
-    if (quickWrites.current.has(c.id)) return tell("正在保存快捷指令，请稍候");
+    if (quickWrites.current.has(c.id)) return tell(tr("正在保存快捷指令，请稍候"));
     if (subscriptionWrites.current.has(c.id))
-      return tell("正在更新订阅，请稍候");
+      return tell(tr("正在更新订阅，请稍候"));
     if (draftPending.current?.id === c.id) {
       draftPending.current = null;
       window.clearTimeout(draftTimer.current);
@@ -1299,9 +1335,9 @@ function App() {
       );
       switchTo(remaining[0]?.id ?? "");
       dialog("");
-      tell("已删除连接");
+      tell(tr("已删除连接"));
     } catch (error) {
-      tell(`删除连接失败：${String(error)}`);
+      tell(tr("删除连接失败：{{error}}", { error: String(error) }));
     } finally {
       profileWrite.current = false;
       setSavingProfile(false);
@@ -1452,7 +1488,7 @@ function App() {
       (item) => item.id === task.profileId,
     );
     if (!profile || profile.real || !profile.online)
-      throw new Error("MQTT 连接已断开");
+      throw new Error(tr("MQTT 连接已断开"));
     simulatePublish(profile, {
       topic: resolveTopic(task.topic, profile.variables),
       payload: task.payload,
@@ -1491,7 +1527,7 @@ function App() {
         try {
           drafts = await loadDrafts();
         } catch (error) {
-          tell(`读取草稿失败：${String(error)}`);
+          tell(tr("读取草稿失败：{{error}}", { error: String(error) }));
         }
         if (!active) return;
         const draftMap = new Map(
@@ -1522,7 +1558,8 @@ function App() {
         ]);
       })
       .catch((error) => {
-        if (active) tell(`读取连接配置失败：${String(error)}`);
+        if (active)
+          tell(tr("读取连接配置失败：{{error}}", { error: String(error) }));
       })
       .finally(() => {
         if (active) setProfilesReady(true);
@@ -1532,10 +1569,41 @@ function App() {
     };
   }, []);
   useEffect(() => {
+    const localizeDemoLabels = () => {
+      setConnections((prev) =>
+        prev.map((item) => {
+          const source = demoNameSources[item.id];
+          const name =
+            source && matchesSource(item.name, source)
+              ? tr(source)
+              : item.name;
+          const group = matchesSource(item.group, demoGroupSource)
+            ? tr(demoGroupSource)
+            : item.group;
+          if (name === item.name && group === item.group) return item;
+          if (source && group !== item.group)
+            localStorage.setItem(demoKey(item.id), group);
+          return { ...item, name, group };
+        }),
+      );
+    };
+    i18n.on("languageChanged", localizeDemoLabels);
+    return () => {
+      i18n.off("languageChanged", localizeDemoLabels);
+    };
+  }, []);
+  useEffect(() => {
     if (!isDesktop) return;
     void loadPreferences()
-      .then((loaded) => setPreferences({ ...defaultPreferences, ...loaded }))
-      .catch((error) => tell(`读取设置失败：${String(error)}`));
+      .then((loaded) => {
+        const merged = { ...defaultPreferences, ...loaded };
+        setPreferences(merged);
+        if (merged.language !== i18n.language)
+          void i18n.changeLanguage(merged.language);
+      })
+      .catch((error) =>
+        tell(tr("读取设置失败：{{error}}", { error: String(error) })),
+      );
   }, []);
   useEffect(() => {
     const dark = window.matchMedia("(prefers-color-scheme: dark)");
@@ -1584,7 +1652,7 @@ function App() {
       (items) => appendTo(c.id, items),
       () => {
         simulate(false);
-        tell("模拟推送已中断");
+        tell(tr("模拟推送已中断"));
       },
     );
   }, [auto, c.online, c.id, simulationTopic]);
@@ -1600,7 +1668,7 @@ function App() {
           : browserPublishHistory(c.id, preferences.historyLimit);
       setHistoryEntries(items);
     } catch (error) {
-      tell(`读取发送历史失败：${String(error)}`);
+      tell(tr("读取发送历史失败：{{error}}", { error: String(error) }));
       setHistoryEntries([]);
     } finally {
       setHistoryLoading(false);
@@ -1669,7 +1737,10 @@ function App() {
           record(
             current,
             "错误",
-            `定时发布失败 ${task.topic}：${String(error)}`,
+            tr("定时发布失败 {{topic}}：{{error}}", {
+              topic: task.topic,
+              error: String(error),
+            }),
           );
           setSimStatus((prev) => ({
             ...prev,
@@ -1713,21 +1784,21 @@ function App() {
   async function publish(
     input: Pick<Favorite, "topic" | "payload" | "format" | "qos" | "retain">,
   ) {
-    if (!c.online) throw new Error("请先连接");
+    if (!c.online) throw new Error(tr("请先连接"));
     const topic = resolveTopic(input.topic, c.variables);
     if (input.format === "JSON" && input.payload !== "") {
       try {
         JSON.parse(input.payload);
       } catch {
-        throw new Error("JSON 格式有误，请检查后发送");
+        throw new Error(tr("JSON 格式有误，请检查后发送"));
       }
     }
     if (!c.real) {
       const echo = simulatePublish(c, { ...input, topic });
-      return echo ? "已模拟发送并收到订阅回显" : "已模拟发送";
+      return echo ? tr("已模拟发送并收到订阅回显") : tr("已模拟发送");
     }
     const session = sessions.current.get(c.id);
-    if (!session) throw new Error("请先连接");
+    if (!session) throw new Error(tr("请先连接"));
     const message = await publishMQTT(
       session.id,
       c.id,
@@ -1738,12 +1809,12 @@ function App() {
       input.payload,
     );
     appendTo(c.id, [message]);
-    return "已发送";
+    return tr("已发送");
   }
   function publishFailed(topic: string, error: unknown) {
     const reason = error instanceof Error ? error.message : String(error);
-    record(c, "错误", `发布失败 ${topic}：${reason}`);
-    tell(`${c.name}：${reason}`);
+    record(c, "错误", tr("发布失败 {{topic}}：{{error}}", { topic, error: reason }));
+    tell(tr("{{name}}：{{detail}}", { name: c.name, detail: reason }));
   }
   function toggleQuick(open: boolean) {
     setQuickOpen(open);
@@ -1752,7 +1823,7 @@ function App() {
   const quickWrites = useRef(new Set<string>());
   async function saveCommands(quickCommands: QuickCommand[]) {
     if (quickWrites.current.has(c.id) || profileWrite.current)
-      throw new Error("正在保存，请稍候");
+      throw new Error(tr("正在保存，请稍候"));
     quickWrites.current.add(c.id);
     try {
       quickCommands.forEach(validateCommand);
@@ -1781,7 +1852,7 @@ function App() {
     setSendingFavorite(favorite.id);
     try {
       const result = await publish(favorite);
-      tell(`${result}「${favorite.name}」`);
+      tell(tr("{{result}}「{{name}}」", { result, name: favorite.name }));
     } catch (error) {
       publishFailed(favorite.topic, error);
     } finally {
@@ -1830,7 +1901,7 @@ function App() {
         {isDesktop && <TitleBar onError={tell} />}
         <button
           className="shade"
-          aria-label="收起侧栏"
+          aria-label={tr("收起侧栏")}
           onClick={() => open(false)}
         />
         <aside>
@@ -1842,7 +1913,7 @@ function App() {
               MQ Desk
               <div className="grow" />
               <Icon
-                title="收起导航"
+                title={tr("收起导航")}
                 onClick={() => {
                   toggle(true);
                   open(false);
@@ -1861,7 +1932,7 @@ function App() {
           >
             <header {...rootDrop}>
               {showRoot ? (
-                "移到根目录"
+                tr("移到根目录")
               ) : (
                 <>{t("connections")}<small>{connections.length}</small>
                 </>
@@ -1872,7 +1943,7 @@ function App() {
               </Icon>
               {isDesktop && (
                 <Icon
-                  title="收起导航"
+                  title={tr("收起导航")}
                   onClick={() => {
                     toggle(true);
                     open(false);
@@ -1883,8 +1954,8 @@ function App() {
               )}
               <button
                 className="icon create-trigger"
-                title="新建"
-                aria-label="新建"
+                title={tr("新建")}
+                aria-label={tr("新建")}
                 popoverTarget="create-menu"
                 disabled={!profilesReady}
               >
@@ -1901,7 +1972,7 @@ function App() {
                     }}
                   >
                     {action === "新建连接" ? <Server /> : <FolderOpen />}{" "}
-                    {action}
+                    {tr(action)}
                   </button>
                 ))}
               </div>
@@ -2000,8 +2071,13 @@ function App() {
                                   }
                                   title={
                                     item.online
-                                      ? `${scheduledCount} 个定时任务运行中`
-                                      : `${scheduledCount} 个定时任务等待连接`
+                                      ? tr("{{count}} 个定时任务运行中", {
+                                          count: scheduledCount,
+                                        })
+                                      : tr(
+                                          "{{count}} 个定时任务等待连接",
+                                          { count: scheduledCount },
+                                        )
                                   }
                                 >
                                   <Clock />
@@ -2022,8 +2098,8 @@ function App() {
               <div
                 className="sidebar-splitter"
                 role="separator"
-                aria-label="调整连接和订阅高度"
-                title="拖动调整高度，双击恢复自动布局"
+                aria-label={tr("调整连接和订阅高度")}
+                title={tr("拖动调整高度，双击恢复自动布局")}
                 tabIndex={0}
                 onPointerDown={(event) => {
                   if (event.button !== 0 || !event.isPrimary) return;
@@ -2062,7 +2138,7 @@ function App() {
                 <header>{t("ui.subscriptions")}<small>{c.subscriptions.length}</small>
                   <div className="grow" />
                   <Icon
-                    title="添加订阅"
+                    title={tr("添加订阅")}
                     onClick={() => {
                       edit(-1);
                       dialog("添加订阅");
@@ -2106,7 +2182,7 @@ function App() {
                         className="grow"
                         title={
                           s.topic.includes("${")
-                            ? `${s.topic} → ${actualSubs[index]?.topic ?? "请配置变量"}`
+                            ? `${s.topic} → ${actualSubs[index]?.topic ?? tr("请配置变量")}`
                             : s.topic
                         }
                         onClick={() => {
@@ -2122,13 +2198,21 @@ function App() {
                         />
                         <span>
                           {s.alias || s.topic}
-                          <small>{s.enabled ? "QoS " + s.qos : "已禁用"}</small>
+                          <small>
+                            {s.enabled
+                              ? tr("QoS {{qos}}", { qos: s.qos })
+                              : tr("已禁用")}
+                          </small>
                         </span>
                       </button>
                       <button
                         className="icon"
-                        title={"订阅操作 " + s.topic}
-                        aria-label={"订阅操作 " + s.topic}
+                        title={tr("订阅操作 {{topic}}", {
+                          topic: s.topic,
+                        })}
+                        aria-label={tr("订阅操作 {{topic}}", {
+                          topic: s.topic,
+                        })}
                         aria-haspopup="menu"
                         aria-expanded={subscriptionMenu?.topic === s.topic}
                         onClick={(event) => {
@@ -2155,12 +2239,12 @@ function App() {
                       dialog("添加订阅");
                     }}
                   >
-                    添加第一条订阅
+                    {tr("添加第一条订阅")}
                   </button>
                 )}
               </section>
               <footer>
-                <Radio /> {c.real ? "真实 MQTT" : "本地模拟"}{" "}
+                <Radio /> {c.real ? tr("真实 MQTT") : tr("本地模拟")}{" "}
                 <div className="grow" />
                 {!c.real && (
                   <>
@@ -2172,8 +2256,10 @@ function App() {
                           c,
                           "警告",
                           c.autoReconnect
-                            ? `模拟网络中断，${c.interval} 秒后重连`
-                            : "模拟网络中断，自动重连已关闭",
+                            ? tr("模拟网络中断，{{interval}} 秒后重连", {
+                                interval: c.interval,
+                              })
+                            : tr("模拟网络中断，自动重连已关闭"),
                         );
                         patch({
                           online: false,
@@ -2183,12 +2269,14 @@ function App() {
                         });
                         tell(
                           c.autoReconnect
-                            ? `模拟网络中断，${c.interval} 秒后重连`
-                            : "模拟网络中断，自动重连已关闭",
+                            ? tr("模拟网络中断，{{interval}} 秒后重连", {
+                                interval: c.interval,
+                              })
+                            : tr("模拟网络中断，自动重连已关闭"),
                         );
                       }}
                     >
-                      模拟掉线
+                      {tr("模拟掉线")}
                     </button>
                     <button
                       className="link"
@@ -2197,7 +2285,7 @@ function App() {
                       }
                       onClick={() => simulate(!auto)}
                     >
-                      {auto ? "停止推送" : "模拟推送"}
+                      {auto ? tr("停止推送") : tr("模拟推送")}
                     </button>
                   </>
                 )}
@@ -2208,35 +2296,48 @@ function App() {
         {navMenu && "group" in navMenu && (
           <ContextMenu
             target={navMenu}
-            label={`分组操作 ${navMenu.group}`}
+            label={tr("分组操作 {{group}}", { group: navMenu.group })}
             dismiss={() => setNavMenu(null)}
             items={[
-              [<Server />, "新建连接", () => dialog("新建连接")],
-              [<FolderPlus />, "新建子分组", () => dialog("新建子分组")],
-              [<SquarePen />, "重命名", () => dialog("重命名分组")],
-              [<Trash2 />, "删除分组", () => dialog("删除分组"), true],
+              [<Server />, tr("新建连接"), () => dialog("新建连接")],
+              [
+                <FolderPlus />,
+                tr("新建子分组"),
+                () => dialog("新建子分组"),
+              ],
+              [
+                <SquarePen />,
+                tr("重命名"),
+                () => dialog("重命名分组"),
+              ],
+              [
+                <Trash2 />,
+                tr("删除分组"),
+                () => dialog("删除分组"),
+                true,
+              ],
             ]}
           />
         )}
         {navMenu && menuConnection && (
           <ContextMenu
             target={navMenu}
-            label={`连接操作 ${menuConnection.name}`}
+            label={tr("连接操作 {{name}}", { name: menuConnection.name })}
             dismiss={() => setNavMenu(null)}
             items={[
               [
                 <Link />,
-                "复制链接",
+                tr("复制链接"),
                 () =>
                   copyAddress(
                     `${menuConnection.protocol}://${menuConnection.host}:${menuConnection.port}`,
                   ),
               ],
-              [<Copy />, "复制Host", () => copyAddress(menuConnection.host)],
-              [<Copy />, "复制配置", () => cloneConnection(menuConnection)],
+              [<Copy />, tr("复制Host"), () => copyAddress(menuConnection.host)],
+              [<Copy />, tr("复制配置"), () => cloneConnection(menuConnection)],
               [
                 <SquarePen />,
-                "编辑",
+                tr("编辑"),
                 () => {
                   switchTo(menuConnection.id);
                   dialog("连接设置");
@@ -2244,7 +2345,7 @@ function App() {
               ],
               [
                 <Trash2 />,
-                "删除",
+                tr("删除"),
                 () => {
                   switchTo(menuConnection.id);
                   dialog("删除连接");
@@ -2286,7 +2387,7 @@ function App() {
           {settingsOpen ? (
             <section className="panel workspace-page" aria-label={t("settings")}>
               <header>
-                <Icon title="返回工作台" onClick={() => setSettingsOpen(false)}>
+                <Icon title={tr("返回工作台")} onClick={() => setSettingsOpen(false)}>
                   <ArrowLeft />
                 </Icon>
                 <h2>{t("settings")}</h2>
@@ -2295,7 +2396,7 @@ function App() {
                 groups={groups.filter(
                   (group) =>
                     createdGroups.includes(group) ||
-                    !initial.some((demo) => demo.group === group),
+                    !matchesSource(group, demoGroupSource),
                 )}
                 preferences={preferences}
                 tolerant={tolerant}
@@ -2328,7 +2429,7 @@ function App() {
               <header>
                 <button
                   className="mobile"
-                  aria-label="打开导航"
+                  aria-label={tr("打开导航")}
                   onClick={() => open(!drawer)}
                 >
                   <Menu />
@@ -2336,7 +2437,7 @@ function App() {
                 {hidden && (
                   <button
                     className="desktop"
-                    aria-label="展开导航"
+                    aria-label={tr("展开导航")}
                     onClick={() => toggle(false)}
                   >
                     <PanelLeft />
@@ -2365,7 +2466,7 @@ function App() {
                     toggle(false);
                     open(true);
                   }}
-                  aria-label="打开导航"
+                  aria-label={tr("打开导航")}
                 >
                   <Menu />
                 </button>
@@ -2373,7 +2474,7 @@ function App() {
                   <button
                     className="desktop"
                     onClick={() => toggle(false)}
-                    aria-label="展开导航"
+                    aria-label={tr("展开导航")}
                   >
                     <PanelLeft />
                   </button>
@@ -2384,14 +2485,14 @@ function App() {
                     <b className={c.online ? "online" : ""}>
                       <i className={statusClass(c)} />
                       {c.online
-                        ? "已连接"
+                        ? tr("已连接")
                         : c.retryAt || c.mqttState === "retrying"
-                          ? "等待重连"
+                          ? tr("等待重连")
                           : c.mqttState === "connecting"
-                            ? "连接中"
+                            ? tr("连接中")
                             : c.connectionFailed
-                              ? "连接失败"
-                              : "未连接"}
+                              ? tr("连接失败")
+                              : tr("未连接")}
                     </b>
                   </div>
                   <p>
@@ -2405,15 +2506,15 @@ function App() {
                 </div>
                 <button
                   className="variables-button"
-                  title="连接变量"
-                  aria-label="连接变量"
+                  title={tr("连接变量")}
+                  aria-label={tr("连接变量")}
                   onClick={() => dialog("连接变量")}
                 >
                   <Braces />
                   <span>{t("ui.variables")}</span>
                   {Object.keys(c.variables).length || null}
                 </button>
-                <Icon title="连接设置" onClick={() => dialog("连接设置")}>
+                <Icon title={tr("连接设置")} onClick={() => dialog("连接设置")}>
                   <SlidersHorizontal />
                 </Icon>
                 <button
@@ -2421,15 +2522,15 @@ function App() {
                   onClick={() => {
                     if (c.real) {
                       if (subscriptionWrites.current.has(c.id))
-                        return tell("正在更新订阅，请稍候");
+                        return tell(tr("正在更新订阅，请稍候"));
                       if (sessions.current.has(c.id))
                         stop(
                           c,
                           c.online
-                            ? "手动断开连接"
+                            ? tr("手动断开连接")
                             : c.mqttState === "retrying"
-                              ? "取消重连"
-                              : "取消连接",
+                              ? tr("取消重连")
+                              : tr("取消连接"),
                         );
                       else start(c);
                       return;
@@ -2438,10 +2539,10 @@ function App() {
                       c,
                       "信息",
                       c.online
-                        ? "手动断开模拟连接"
+                        ? tr("手动断开模拟连接")
                         : c.retryAt
-                          ? "取消重连"
-                          : "模拟连接成功",
+                          ? tr("取消重连")
+                          : tr("模拟连接成功"),
                     );
                     patch({ online: !c.online && !c.retryAt, retryAt: 0 });
                     simulate(false);
@@ -2449,12 +2550,12 @@ function App() {
                 >
                   <Power />
                   {c.online
-                    ? "断开"
+                    ? tr("断开")
                     : c.retryAt || c.mqttState === "retrying"
-                      ? "取消重连"
+                      ? tr("取消重连")
                       : c.mqttState === "connecting"
-                        ? "取消连接"
-                        : "连接"}
+                        ? tr("取消连接")
+                        : tr("连接")}
                 </button>
               </header>
               {showEvents ? (
@@ -2470,14 +2571,14 @@ function App() {
                   <header>
                     <h2>{t("ui.messageHistory")}</h2>
                     <div className="tabs">
-                      {["全部", "接收", "发送"].map((t) => (
+                      {["全部", "接收", "发送"].map((name) => (
                         <button
-                          aria-pressed={direction === t}
-                          className={direction === t ? "picked" : ""}
-                          key={t}
-                          onClick={() => show(t)}
+                          aria-pressed={direction === name}
+                          className={direction === name ? "picked" : ""}
+                          key={name}
+                          onClick={() => show(name)}
                         >
-                          {t}
+                          {tr(name)}
                         </button>
                       ))}
                     </div>
@@ -2486,13 +2587,13 @@ function App() {
                       <Search />
                       <input
                         type="search"
-                        placeholder="搜索主题或消息"
+                        placeholder={tr("搜索主题或消息")}
                         value={query}
                         onChange={(e) => search(e.target.value)}
                       />
                     </label>
                     <Icon
-                      title={paused ? "恢复跟随" : "暂停滚动"}
+                      title={paused ? tr("恢复跟随") : tr("暂停滚动")}
                       active={paused}
                       onClick={() => {
                         pause(!paused);
@@ -2502,8 +2603,8 @@ function App() {
                     </Icon>
                     <button
                       className="open-events"
-                      title="历史消息与导出"
-                      aria-label="历史消息与导出"
+                      title={tr("历史消息与导出")}
+                      aria-label={tr("历史消息与导出")}
                       onClick={() => setArchiveOpen(true)}
                     >
                       <History />
@@ -2530,7 +2631,7 @@ function App() {
                   <div className="gridrow headings">
                     <span>{t("ui.time")}</span>
                     <span>{t("ui.direction")}</span>
-                    <span>主题 / 消息内容</span>
+                    <span>{tr("主题 / 消息内容")}</span>
                     <span>QoS</span>
                     <span>{t("ui.size")}</span>
                     <span />
@@ -2554,7 +2655,7 @@ function App() {
               <div
                 className="panel-splitter"
                 role="separator"
-                aria-label="调整消息记录和发布消息高度"
+                aria-label={tr("调整消息记录和发布消息高度")}
                 tabIndex={0}
                 onPointerDown={(event) => {
                   if (event.button !== 0 || !event.isPrimary) return;
@@ -2606,17 +2707,17 @@ function App() {
                   <button
                     className="quick-toggle"
                     aria-expanded={quickOpen}
-                    aria-label="快捷指令"
-                    title="快捷指令"
+                    aria-label={tr("快捷指令")}
+                    title={tr("快捷指令")}
                     onClick={() => toggleQuick(!quickOpen)}
                   >
                     <Zap />
-                    快捷
+                    {tr("快捷")}
                   </button>
                   <label className="topic">
                     Topic
                     <input
-                      aria-label="发布主题"
+                      aria-label={tr("发布主题")}
                       value={c.target}
                       onChange={(e) => patch({ target: e.target.value })}
                     />
@@ -2647,7 +2748,7 @@ function App() {
                     className={`topic-preview ${target.error ? "variable-error" : ""}`}
                     title={target.error ?? target.topic}
                   >
-                    {target.error ?? `实际主题 ${target.topic}`}
+                    {target.error ?? tr("实际主题 {{topic}}", { topic: target.topic })}
                   </div>
                 )}
                 {quickOpen && (
@@ -2679,7 +2780,7 @@ function App() {
                 />
                 <footer>
                   <select
-                    aria-label="消息格式"
+                    aria-label={tr("消息格式")}
                     value={c.format}
                     onChange={(e) =>
                       patch({ format: e.target.value as PayloadFormat })
@@ -2693,12 +2794,12 @@ function App() {
                   {c.format === "JSON" && (
                     <button onClick={format}>
                       <Braces />
-                      格式化
+                      {tr("格式化")}
                     </button>
                   )}
                   <button onClick={() => void openHistory()}>
                     <History />
-                    历史
+                    {tr("历史")}
                   </button>
                   <button
                     className={
@@ -2708,33 +2809,44 @@ function App() {
                     title={
                       currentScheduled.length > 0
                         ? c.online
-                          ? `${currentScheduled.length} 个定时任务运行中${
-                              nextScheduledAt
-                                ? `，下次 ${new Date(
+                          ? nextScheduledAt
+                            ? tr(
+                                "{{count}} 个定时任务运行中，下次 {{time}}",
+                                {
+                                  count: currentScheduled.length,
+                                  time: new Date(
                                     nextScheduledAt,
-                                  ).toLocaleTimeString("zh-CN", {
-                                    hour12: false,
-                                  })}`
-                                : ""
-                            }`
-                          : `${currentScheduled.length} 个定时任务等待连接后运行`
+                                  ).toLocaleTimeString(
+                                    i18n.language === "en-US"
+                                      ? "en-US"
+                                      : "zh-CN",
+                                    { hour12: false },
+                                  ),
+                                },
+                              )
+                            : tr("{{count}} 个定时任务运行中", {
+                                count: currentScheduled.length,
+                              })
+                          : tr("{{count}} 个定时任务等待连接后运行", {
+                              count: currentScheduled.length,
+                            })
                         : undefined
                     }
                   >
                     <Clock />
-                    定时
+                    {tr("定时")}
                     {currentScheduled.length > 0 &&
                       ` (${currentScheduled.length})`}
                   </button>
                   <button onClick={() => setFavoritesOpen(true)}>
                     <Bookmark />
-                    收藏夹
+                    {tr("收藏夹")}
                     <small>{availableFavorites.length}</small>
                   </button>
                   <div className="grow" />
                   <button onClick={favoriteFromComposer}>
                     <Star />
-                    收藏
+                    {tr("收藏")}
                   </button>
                   <small>{payloadSize}</small>
                   <button
@@ -2752,10 +2864,10 @@ function App() {
                     )}
                     <span aria-live="polite">
                       {sendState === "sent"
-                        ? "已发送"
+                        ? tr("已发送")
                         : sendState === "pending"
-                          ? "发送中"
-                          : "发送"}
+                          ? tr("发送中")
+                          : tr("发送")}
                     </span>
                     <kbd>{isMac ? "⌘ ↵" : "Ctrl ↵"}</kbd>
                   </button>
@@ -2765,7 +2877,7 @@ function App() {
           )}
         </main>
         {modal && (
-          <Modal key={modal} title={modal} close={close}>
+          <Modal key={modal} title={tr(modal)} close={close}>
             {modal === "连接变量" ? (
               <VariableForm
                 variables={c.variables}
@@ -2776,7 +2888,10 @@ function App() {
             ) : modal === "删除分组" ? (
               <>
                 <p>
-                  删除「{groupTarget}」及其所有子分组？所有连接将移到上一级。
+                  {tr(
+                    "删除「{{name}}」及其所有子分组？所有连接将移到上一级。",
+                    { name: groupTarget },
+                  )}
                 </p>
                 <footer>
                   <button
@@ -2789,7 +2904,7 @@ function App() {
                     onClick={() => changeGroup("")}
                     disabled={savingProfile}
                   >
-                    确认删除
+                    {tr("确认删除")}
                   </button>
                 </footer>
               </>
@@ -2804,7 +2919,7 @@ function App() {
                 }}
               >
                 <label>
-                  分组名称
+                  {tr("分组名称")}
                   <input
                     name="group"
                     defaultValue={
@@ -2819,13 +2934,17 @@ function App() {
                 <footer>
                   <button type="button" className="btn" onClick={dismissModal}>{t("backup.cancel")}</button>
                   <button className="primary btn" disabled={savingProfile}>
-                    {modal === "重命名分组" ? "保存" : "创建"}
+                    {modal === "重命名分组" ? tr("保存") : tr("创建")}
                   </button>
                 </footer>
               </form>
             ) : modal === "删除连接" ? (
               <>
-                <p>删除「{c.name}」及其订阅配置？此操作无法撤销。</p>
+                <p>
+                  {tr("删除「{{name}}」及其订阅配置？此操作无法撤销。", {
+                    name: c.name,
+                  })}
+                </p>
                 <footer>
                   <button
                     className="btn"
@@ -2837,14 +2956,16 @@ function App() {
                     onClick={() => void removeConnection()}
                     disabled={savingProfile}
                   >
-                    {savingProfile ? "正在删除…" : "确认删除"}
+                    {savingProfile ? tr("正在删除…") : tr("确认删除")}
                   </button>
                 </footer>
               </>
             ) : modal === "清空记录" ? (
               <>
                 <p>
-                  清空当前连接的实时消息并重置收发统计？已保存的历史消息不受影响。
+                  {tr(
+                    "清空当前连接的实时消息并重置收发统计？已保存的历史消息不受影响。",
+                  )}
                 </p>
                 <footer>
                   <button className="btn" onClick={dismissModal}>{t("backup.cancel")}</button>
@@ -2856,16 +2977,16 @@ function App() {
                       close();
                     }}
                   >
-                    确认清空
+                    {tr("确认清空")}
                   </button>
                 </footer>
               </>
             ) : modal === "发送历史" ? (
               <div className="history">
                 {historyLoading ? (
-                  <p className="history-state">加载中…</p>
+                  <p className="history-state">{tr("加载中…")}</p>
                 ) : !historyEntries.length ? (
-                  <p className="history-state">暂无发送记录</p>
+                  <p className="history-state">{tr("暂无发送记录")}</p>
                 ) : (
                   historyEntries.map((entry) => (
                     <button
@@ -2898,10 +3019,10 @@ function App() {
                     .split("\n")
                     .map((line) => line.trim())
                     .filter(Boolean);
-                  if (!topics.length) return tell("请输入订阅主题");
+                  if (!topics.length) return tell(tr("请输入订阅主题"));
                   const alias = String(data.get("alias")).trim();
                   if (alias && topics.length > 1)
-                    return tell("批量添加时请留空别名，保存后可逐条编辑");
+                    return tell(tr("批量添加时请留空别名，保存后可逐条编辑"));
                   const seen = new Set(
                     c.subscriptions
                       .filter((s) => s !== sub)
@@ -2921,7 +3042,7 @@ function App() {
                               (t !== "#" || i !== a.length - 1)),
                         )
                     )
-                      return tell("请检查主题是否重复或通配符位置是否正确");
+                      return tell(tr("请检查主题是否重复或通配符位置是否正确"));
                     seen.add(topic);
                   }
                   const values = topics.map((topic) => ({
@@ -2939,7 +3060,7 @@ function App() {
                 }}
               >
                 <label>
-                  订阅主题
+                  {tr("订阅主题")}
                   {sub ? (
                     <input
                       autoFocus
@@ -2958,15 +3079,17 @@ function App() {
                     />
                   )}
                   {!sub && (
-                    <small>每行一个 Topic，批量添加时共用下方设置</small>
+                    <small>{tr("每行一个 Topic，批量添加时共用下方设置")}</small>
                   )}
                 </label>
                 <label>
-                  显示别名
+                  {tr("显示别名")}
                   <input
                     name="alias"
                     defaultValue={sub?.alias}
-                    placeholder={sub ? "可选" : "可选，仅限单条订阅"}
+                    placeholder={
+                      sub ? tr("可选") : tr("可选，仅限单条订阅")
+                    }
                   />
                 </label>
                 <label>
@@ -2978,7 +3101,7 @@ function App() {
                   </select>
                 </label>
                 <label>
-                  启用订阅
+                  {tr("启用订阅")}
                   <input
                     role="switch"
                     type="checkbox"
@@ -2987,7 +3110,7 @@ function App() {
                   />
                 </label>
                 <div className="colors">
-                  标记颜色{" "}
+                  {tr("标记颜色")}{" "}
                   {palette.map((color) => (
                     <input
                       key={color}
@@ -3014,7 +3137,7 @@ function App() {
                         )
                       }
                     >
-                      取消订阅
+                      {tr("取消订阅")}
                     </button>
                   )}
                   <div className="grow" />
@@ -3041,7 +3164,11 @@ function App() {
                     try {
                       await saveProfile(profileSettings(v), v.password);
                     } catch (error) {
-                      return tell(`保存连接失败：${String(error)}`);
+                      return tell(
+                        tr("保存连接失败：{{error}}", {
+                          error: String(error),
+                        }),
+                      );
                     } finally {
                       profileWrite.current = false;
                       setSavingProfile(false);
@@ -3071,7 +3198,7 @@ function App() {
                       timeout,
                     } = v;
                     const reconnect = c.real && sessions.current.has(c.id);
-                    if (reconnect) stop(c, "连接设置已修改，断开原连接");
+                    if (reconnect) stop(c, tr("连接设置已修改，断开原连接"));
                     patch({
                       path: v.path,
                       caPem: v.caPem,
@@ -3136,7 +3263,7 @@ function App() {
               try {
                 await saveCommands([...c.quickCommands, newCommand(favorite)]);
                 toggleQuick(true);
-                tell(`已添加快捷指令「${favorite.name}」`);
+                tell(tr("已添加快捷指令「{{name}}」", { name: favorite.name }));
               } catch (error) {
                 tell(String(error));
               }
@@ -3251,7 +3378,7 @@ function ConnectionForm({
               draft.caPem,
             )
           )
-            throw new Error("请仅粘贴 PEM 格式的 CA 证书，勿包含私钥");
+            throw new Error(tr("请仅粘贴 PEM 格式的 CA 证书，勿包含私钥"));
         } catch (err) {
           return setError((err as Error).message);
         }
@@ -3267,23 +3394,23 @@ function ConnectionForm({
       <div className="connection-fields">
         <div className="address">
           <label>
-            连接名称
+            {tr("连接名称")}
             <input
               required
               autoFocus
               pattern=".*\S.*"
-              placeholder="开发环境"
+              placeholder={tr("开发环境")}
               value={draft.name}
               onChange={(e) => set({ ...draft, name: e.target.value })}
             />
           </label>
           <label>
-            分组
+            {tr("分组")}
             <select
               value={draft.group}
               onChange={(event) => set({ ...draft, group: event.target.value })}
             >
-              <option value="">根目录</option>
+              <option value="">{tr("根目录")}</option>
               {groups.map((group) => (
                 <option key={group} value={group}>
                   {group}
@@ -3294,7 +3421,7 @@ function ConnectionForm({
         </div>
         <div className="address">
           <label>
-            协议
+            {tr("协议")}
             <select
               value={draft.protocol}
               onChange={(e) =>
@@ -3313,7 +3440,7 @@ function ConnectionForm({
             </select>
           </label>
           <label>
-            主机地址
+            {tr("主机地址")}
             <input
               required
               placeholder={draft.real ? "broker.emqx.io" : "localhost"}
@@ -3323,7 +3450,7 @@ function ConnectionForm({
             />
           </label>
           <label>
-            端口
+            {tr("端口")}
             <input
               required
               type="number"
@@ -3336,7 +3463,7 @@ function ConnectionForm({
         </div>
         {ws && (
           <label>
-            WebSocket 路径
+            {tr("WebSocket 路径")}
             <input
               required
               pattern="/[^#\s]*"
@@ -3348,12 +3475,12 @@ function ConnectionForm({
         )}
         {tls && (
           <label>
-            CA 证书（PEM，可选）
+            {tr("CA 证书（PEM，可选）")}
             <textarea
               name="topic"
               rows={3}
               spellCheck={false}
-              placeholder="留空使用系统信任库，始终校验服务器证书和主机名"
+              placeholder={tr("留空使用系统信任库，始终校验服务器证书和主机名")}
               value={draft.caPem}
               onChange={(e) => set({ ...draft, caPem: e.target.value })}
             />
@@ -3371,7 +3498,7 @@ function ConnectionForm({
           <>
             <div className="address">
               <label>
-                用户名
+                {tr("用户名")}
                 <input
                   autoComplete="off"
                   value={draft.username}
@@ -3379,7 +3506,7 @@ function ConnectionForm({
                 />
               </label>
               <label>
-                密码
+                {tr("密码")}
                 <input
                   type="password"
                   autoComplete="new-password"
@@ -3389,7 +3516,7 @@ function ConnectionForm({
               </label>
             </div>
             <label>
-              连接超时（秒）
+              {tr("连接超时（秒）")}
               <input
                 type="number"
                 min="1"
@@ -3403,7 +3530,7 @@ function ConnectionForm({
         )}
         <div className="address">
           <label>
-            MQTT 版本
+            {tr("MQTT 版本")}
             <select
               value={draft.version}
               onChange={(e) => set({ ...draft, version: e.target.value })}
@@ -3414,13 +3541,13 @@ function ConnectionForm({
             </select>
           </label>
           <label>
-            Keep Alive（秒）
+            {tr("Keep Alive（秒）")}
             <input
               type="number"
               required
               min="0"
               max="65535"
-              title="0 表示关闭心跳"
+              title={tr("0 表示关闭心跳")}
               value={draft.keepAlive}
               onChange={(e) => set({ ...draft, keepAlive: e.target.value })}
             />
@@ -3428,14 +3555,14 @@ function ConnectionForm({
         </div>
         {draft.version === "5.0" && (
           <label>
-            会话过期时间（秒）
+            {tr("会话过期时间（秒）")}
             <input
               type="number"
               required
               min="0"
               max="4294967295"
               step="1"
-              title="0 表示断开连接时结束会话"
+              title={tr("0 表示断开连接时结束会话")}
               value={
                 Number.isNaN(draft.sessionExpiry) ? "" : draft.sessionExpiry
               }
@@ -3456,7 +3583,7 @@ function ConnectionForm({
             />
           </label>
           <label>
-            自动重连
+            {tr("自动重连")}
             <input
               type="checkbox"
               role="switch"
@@ -3467,7 +3594,7 @@ function ConnectionForm({
             />
           </label>
           <label>
-            重连周期（秒）
+            {tr("重连周期（秒）")}
             <input
               type="number"
               min="1"
@@ -3479,7 +3606,7 @@ function ConnectionForm({
             />
           </label>
           <label>
-            遗嘱消息
+            {tr("遗嘱消息")}
             <input
               type="checkbox"
               role="switch"
@@ -3504,7 +3631,7 @@ function ConnectionForm({
         {will && (
           <>
             <label>
-              遗嘱主题
+              {tr("遗嘱主题")}
               <input
                 required
                 value={will.topic}
@@ -3513,7 +3640,7 @@ function ConnectionForm({
             </label>
             <div className="address">
               <label>
-                遗嘱格式
+                {tr("遗嘱格式")}
                 <select
                   value={will.format}
                   onChange={(e) =>
@@ -3527,7 +3654,7 @@ function ConnectionForm({
                 </select>
               </label>
               <label>
-                遗嘱 QoS
+                {tr("遗嘱 QoS")}
                 <select
                   value={will.qos}
                   onChange={(e) => updateWill({ qos: Number(e.target.value) })}
@@ -3538,7 +3665,7 @@ function ConnectionForm({
                 </select>
               </label>
               <label>
-                遗嘱 Retain
+                {tr("遗嘱 Retain")}
                 <input
                   role="switch"
                   type="checkbox"
@@ -3548,7 +3675,7 @@ function ConnectionForm({
               </label>
             </div>
             <label>
-              遗嘱内容
+              {tr("遗嘱内容")}
               <textarea
                 name="topic"
                 rows={3}
@@ -3556,7 +3683,7 @@ function ConnectionForm({
                 onChange={(e) => updateWill({ payload: e.target.value })}
               />
             </label>
-            <p>连接异常中断时由 Broker 发布，正常断开不会触发。</p>
+            <p>{tr("连接异常中断时由 Broker 发布，正常断开不会触发。")}</p>
           </>
         )}
         {error && (
@@ -3567,9 +3694,9 @@ function ConnectionForm({
         <p>
           {draft.real
             ? supported(draft)
-              ? "当前支持 MQTT 3.1.1 和 5.0。"
-              : "桌面端仅支持 MQTT 3.1.1 和 5.0。此配置仅保存，不会连接。"
-            : "仅在本地模拟连接，不会访问此地址。刷新后恢复样例。"}
+              ? tr("当前支持 MQTT 3.1.1 和 5.0。")
+              : tr("桌面端仅支持 MQTT 3.1.1 和 5.0。此配置仅保存，不会连接。")
+            : tr("仅在本地模拟连接，不会访问此地址。刷新后恢复样例。")}
         </p>
       </div>
       <footer>
@@ -3580,21 +3707,21 @@ function ConnectionForm({
             onClick={remove}
             disabled={saving}
           >
-            <Trash2 /> 删除连接
+            <Trash2 /> {tr("删除连接")}
           </button>
         )}
         {remove && <div className="grow" />}
         <button type="button" className="btn" onClick={dismissModal}>{t("backup.cancel")}</button>
         <button className="primary btn" disabled={saving}>
           {saving
-            ? "保存中…"
+            ? tr("保存中…")
             : current
-              ? "保存"
+              ? tr("保存")
               : draft.real
                 ? supported(draft)
-                  ? "连接"
-                  : "仅保存"
-                : "模拟连接"}
+                  ? tr("连接")
+                  : tr("仅保存")
+                : tr("模拟连接")}
         </button>
       </footer>
     </form>

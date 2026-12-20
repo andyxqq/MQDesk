@@ -5,6 +5,7 @@ import {
 } from "./topicVariables";
 
 import { parseCommands, type QuickCommand } from "./quickCommands";
+import { tr } from "./i18n";
 import type { Favorite, Preferences, ScheduledPublish } from "./desktop";
 export type ProfileSubscription = {
   topic: string;
@@ -30,30 +31,30 @@ export function validateWill(will: Will) {
     /[+#\0]/.test(will.topic) ||
     encoder.encode(will.topic).length > 65535
   )
-    invalid("遗嘱主题");
+    invalid(tr("遗嘱主题"));
   if (will.format === "JSON") {
     try {
       JSON.parse(will.payload);
     } catch {
-      invalid("遗嘱 JSON");
+      invalid(tr("遗嘱 JSON"));
     }
   }
   if (
     (binaryInput(will.format, will.payload)?.length ??
       encoder.encode(will.payload).length) > 65535
   )
-    throw new Error("遗嘱内容不能超过 65535 字节");
+    throw new Error(tr("遗嘱内容不能超过 65535 字节"));
 }
 function parseWill(value: unknown): Will | null {
   if (value == null) return null;
   if (!object(value) || !formats.includes(value.format as PayloadFormat))
-    invalid("遗嘱消息");
+    invalid(tr("遗嘱消息"));
   const will = {
-    topic: requiredText(value.topic, "遗嘱主题"),
-    payload: optionalText(value.payload, "遗嘱内容"),
+    topic: requiredText(value.topic, tr("遗嘱主题")),
+    payload: optionalText(value.payload, tr("遗嘱内容")),
     format: value.format as PayloadFormat,
-    qos: integer(value.qos, "遗嘱 QoS", 0, 2),
-    retain: boolean(value.retain, "遗嘱 Retain", false),
+    qos: integer(value.qos, tr("遗嘱 QoS"), 0, 2),
+    retain: boolean(value.retain, tr("遗嘱 Retain"), false),
   };
   validateWill(will);
   return will;
@@ -106,7 +107,7 @@ function object(value: unknown): value is Fields {
 }
 
 function invalid(field: string): never {
-  throw new Error(`${field}格式无效`);
+  throw new Error(tr("{{field}}格式无效", { field }));
 }
 
 function requiredText(value: unknown, field: string): string {
@@ -157,27 +158,27 @@ function validTopic(value: string, field: string) {
 }
 
 function parseFavorites(value: unknown): Favorite[] {
-  if (!Array.isArray(value)) invalid("收藏列表");
+  if (!Array.isArray(value)) invalid(tr("收藏列表"));
   return value.map((item, index) => {
-    const label = `收藏 ${index + 1}`;
+    const label = tr("收藏 {{index}}", { index: index + 1 });
     if (!object(item)) invalid(label);
     const topic = validTopic(
-      requiredText(item.topic, `${label}的主题`).trim(),
-      `${label}的主题`,
+      requiredText(item.topic, tr("{{label}}的主题", { label })).trim(),
+      tr("{{label}}的主题", { label }),
     );
-    const format = payloadFormat(item.format, `${label}的格式`);
+    const format = payloadFormat(item.format, tr("{{label}}的格式", { label }));
     return {
-      id: optionalText(item.id, `${label}的 ID`).trim() || crypto.randomUUID(),
-      profileId: optionalText(item.profileId, `${label}的连接`).trim(),
-      name: optionalText(item.name, `${label}的名称`).trim() || topic,
+      id: optionalText(item.id, tr("{{label}}的 ID", { label })).trim() || crypto.randomUUID(),
+      profileId: optionalText(item.profileId, tr("{{label}}的连接", { label })).trim(),
+      name: optionalText(item.name, tr("{{label}}的名称", { label })).trim() || topic,
       topic,
-      payload: optionalText(item.payload, `${label}的消息`),
-      qos: integer(item.qos ?? 0, `${label}的 QoS`, 0, 2),
-      retain: boolean(item.retain, `${label}的 Retain`, false),
+      payload: optionalText(item.payload, tr("{{label}}的消息", { label })),
+      qos: integer(item.qos ?? 0, tr("{{label}}的 QoS", { label }), 0, 2),
+      retain: boolean(item.retain, tr("{{label}}的 Retain", { label }), false),
       format,
       createdAt: integer(
         item.createdAt ?? 0,
-        `${label}的创建时间`,
+        tr("{{label}}的创建时间", { label }),
         0,
         Number.MAX_SAFE_INTEGER,
       ),
@@ -186,49 +187,49 @@ function parseFavorites(value: unknown): Favorite[] {
 }
 
 function parseScheduledTasks(value: unknown): ScheduledPublish[] {
-  if (!Array.isArray(value)) invalid("定时任务列表");
+  if (!Array.isArray(value)) invalid(tr("定时任务列表"));
   return value.map((item, index) => {
-    const label = `定时任务 ${index + 1}`;
+    const label = tr("定时任务 {{index}}", { index: index + 1 });
     if (!object(item)) invalid(label);
     const topic = validTopic(
-      requiredText(item.topic, `${label}的主题`).trim(),
-      `${label}的主题`,
+      requiredText(item.topic, tr("{{label}}的主题", { label })).trim(),
+      tr("{{label}}的主题", { label }),
     );
-    const format = payloadFormat(item.format, `${label}的格式`);
-    const payload = optionalText(item.payload, `${label}的消息`);
+    const format = payloadFormat(item.format, tr("{{label}}的格式", { label }));
+    const payload = optionalText(item.payload, tr("{{label}}的消息", { label }));
     if (format === "JSON") {
       try {
         JSON.parse(payload);
       } catch {
-        invalid(`${label}的消息`);
+        invalid(tr("{{label}}的消息", { label }));
       }
     } else if (format === "Hex" || format === "Base64") {
       try {
         binaryInput(format, payload);
       } catch {
-        invalid(`${label}的消息`);
+        invalid(tr("{{label}}的消息", { label }));
       }
     }
     return {
-      id: optionalText(item.id, `${label}的 ID`).trim() || crypto.randomUUID(),
-      profileId: requiredText(item.profileId, `${label}的连接`).trim(),
-      name: optionalText(item.name, `${label}的名称`).trim() || topic,
+      id: optionalText(item.id, tr("{{label}}的 ID", { label })).trim() || crypto.randomUUID(),
+      profileId: requiredText(item.profileId, tr("{{label}}的连接", { label })).trim(),
+      name: optionalText(item.name, tr("{{label}}的名称", { label })).trim() || topic,
       topic,
       payload,
       format,
-      qos: integer(item.qos ?? 0, `${label}的 QoS`, 0, 2),
-      retain: boolean(item.retain, `${label}的 Retain`, false),
-      intervalMs: integer(item.intervalMs, `${label}的间隔`, 100, 86_400_000),
-      enabled: boolean(item.enabled, `${label}的启用状态`, true),
+      qos: integer(item.qos ?? 0, tr("{{label}}的 QoS", { label }), 0, 2),
+      retain: boolean(item.retain, tr("{{label}}的 Retain", { label }), false),
+      intervalMs: integer(item.intervalMs, tr("{{label}}的间隔", { label }), 100, 86_400_000),
+      enabled: boolean(item.enabled, tr("{{label}}的启用状态", { label }), true),
       createdAt: integer(
         item.createdAt ?? 0,
-        `${label}的创建时间`,
+        tr("{{label}}的创建时间", { label }),
         0,
         Number.MAX_SAFE_INTEGER,
       ),
       updatedAt: integer(
         item.updatedAt ?? 0,
-        `${label}的更新时间`,
+        tr("{{label}}的更新时间", { label }),
         0,
         Number.MAX_SAFE_INTEGER,
       ),
@@ -237,19 +238,19 @@ function parseScheduledTasks(value: unknown): ScheduledPublish[] {
 }
 
 function parsePreferences(value: unknown): Preferences {
-  if (!object(value)) invalid("偏好设置");
+  if (!object(value)) invalid(tr("偏好设置"));
   if (
     value.theme !== "light" &&
     value.theme !== "dark" &&
     value.theme !== "system"
   )
-    invalid("偏好设置主题");
+    invalid(tr("偏好设置主题"));
   return {
     theme: value.theme,
-    closeToTray: boolean(value.closeToTray, "偏好设置关闭到托盘", false),
+    closeToTray: boolean(value.closeToTray, tr("偏好设置关闭到托盘"), false),
     historyLimit: integer(
       value.historyLimit ?? 500,
-      "发送历史上限",
+      tr("发送历史上限"),
       1,
       100_000,
     ),
@@ -260,10 +261,14 @@ function parsePreferences(value: unknown): Preferences {
 
 function parseSubscriptions(value: unknown): ProfileSubscription[] {
   if (value === undefined) return [];
-  if (!Array.isArray(value)) invalid("订阅列表");
+  if (!Array.isArray(value)) invalid(tr("订阅列表"));
   return value.map((subscription: unknown, index) => {
-    if (!object(subscription)) invalid(`订阅 ${index + 1}`);
-    const topic = requiredText(subscription.topic, `订阅 ${index + 1} 的主题`);
+    if (!object(subscription))
+      invalid(tr("订阅 {{index}}", { index: index + 1 }));
+    const topic = requiredText(
+      subscription.topic,
+      tr("订阅 {{index}} 的主题", { index: index + 1 }),
+    );
     const parts = topic.split("/");
     if (
       parts.some(
@@ -272,14 +277,14 @@ function parseSubscriptions(value: unknown): ProfileSubscription[] {
           (part.includes("#") && (part !== "#" || i !== parts.length - 1)),
       )
     )
-      invalid(`订阅 ${index + 1} 的主题`);
+      invalid(tr("订阅 {{index}} 的主题", { index: index + 1 }));
     const { color } = subscription;
     return {
       topic,
-      qos: integer(subscription.qos ?? 0, "订阅 QoS", 0, 2),
+      qos: integer(subscription.qos ?? 0, tr("订阅 QoS"), 0, 2),
       alias:
-        optionalText(subscription.mqdeskAlias, "订阅别名").trim() || undefined,
-      enabled: !boolean(subscription.disabled, "订阅停用状态", false),
+        optionalText(subscription.mqdeskAlias, tr("订阅别名")).trim() || undefined,
+      enabled: !boolean(subscription.disabled, tr("订阅停用状态"), false),
       color:
         typeof color === "string" && /^#[\da-f]{6}$/i.test(color)
           ? color
@@ -297,11 +302,11 @@ export function parseProfileBackup(text: string): ParsedBackup {
   try {
     data = JSON.parse(text.replace(/^\uFEFF/, ""));
   } catch {
-    throw new Error("无法读取 JSON，请选择 MQTTX 格式的连接备份文件");
+    throw new Error(tr("无法读取 JSON，请选择 MQTTX 格式的连接备份文件"));
   }
   const root = object(data) && data.format === "mqdesk-backup" ? data : null;
-  if (root && root.version !== 2) throw new Error("不支持此备份版本");
-  if (root && !Array.isArray(root.records)) invalid("备份记录");
+  if (root && root.version !== 2) throw new Error(tr("不支持此备份版本"));
+  if (root && !Array.isArray(root.records)) invalid(tr("备份记录"));
   const records: unknown[] = root
     ? (root.records as unknown[])
     : Array.isArray(data)
@@ -312,7 +317,7 @@ export function parseProfileBackup(text: string): ParsedBackup {
   function addGroup(path: string) {
     let prefix = "";
     for (const part of path.split("/")) {
-      requiredText(part, "分组");
+      requiredText(part, tr("分组"));
       prefix = prefix ? `${prefix}/${part}` : part;
       groups.add(prefix);
     }
@@ -320,7 +325,7 @@ export function parseProfileBackup(text: string): ParsedBackup {
   for (const value of records) {
     if (!object(value) || value.isCollection !== true || value.id == null)
       continue;
-    if (collections.has(value.id)) invalid("重复的分组 ID");
+    if (collections.has(value.id)) invalid(tr("重复的分组 ID"));
     collections.set(value.id, value);
   }
   function parentPath(id: unknown) {
@@ -328,9 +333,9 @@ export function parseProfileBackup(text: string): ParsedBackup {
     const parts: string[] = [];
     while (id != null && id !== "") {
       const parent = collections.get(id);
-      if (!parent || seen.has(id)) invalid("父分组");
+      if (!parent || seen.has(id)) invalid(tr("父分组"));
       seen.add(id);
-      parts.push(requiredText(parent.name, "分组").trim());
+      parts.push(requiredText(parent.name, tr("分组")).trim());
       id = parent.parentId;
     }
     return parts.reverse().join("/");
@@ -339,21 +344,21 @@ export function parseProfileBackup(text: string): ParsedBackup {
   const profileIdMap: Record<string, string> = {};
   for (const [index, value] of records.entries()) {
     try {
-      if (!object(value)) invalid("连接记录");
-      const name = requiredText(value.name, "连接名称");
-      if (boolean(value.isCollection, "记录类型", false)) {
+      if (!object(value)) invalid(tr("连接记录"));
+      const name = requiredText(value.name, tr("连接名称"));
+      if (boolean(value.isCollection, tr("记录类型"), false)) {
         addGroup(
           [parentPath(value.parentId), name.trim()].filter(Boolean).join("/"),
         );
         continue;
       }
       const group =
-        optionalText(value.mqdeskGroup, "分组").trim() ||
+        optionalText(value.mqdeskGroup, tr("分组")).trim() ||
         parentPath(value.parentId);
       if (group) addGroup(group);
-      const host = requiredText(value.host, "主机");
-      if (/[\s/?#@]/.test(host)) invalid("主机");
-      const port = integer(value.port, "端口", 1, 65535);
+      const host = requiredText(value.host, tr("主机"));
+      if (/[\s/?#@]/.test(host)) invalid(tr("主机"));
+      const port = integer(value.port, tr("端口"), 1, 65535);
       const protocol = value.protocol ?? "mqtt";
       if (
         protocol !== "mqtt" &&
@@ -361,39 +366,39 @@ export function parseProfileBackup(text: string): ParsedBackup {
         protocol !== "ws" &&
         protocol !== "wss"
       )
-        invalid("连接协议");
-      const ssl = boolean(value.ssl, "TLS 状态", false);
+        invalid(tr("连接协议"));
+      const ssl = boolean(value.ssl, tr("TLS 状态"), false);
       const version = value.mqttVersion ?? "3.1.1";
       if (version !== "3.1" && version !== "3.1.1" && version !== "5.0")
-        invalid("MQTT 版本");
+        invalid(tr("MQTT 版本"));
       let sessionExpiry = 0;
       if (version === "5.0") {
         const properties = value.properties ?? {};
-        if (!object(properties)) invalid("MQTT 5 属性");
+        if (!object(properties)) invalid(tr("MQTT 5 属性"));
         const { sessionExpiryInterval = value.sessionExpiry } = properties;
         if (sessionExpiryInterval !== undefined)
           sessionExpiry = integer(
             sessionExpiryInterval,
-            "会话过期时间",
+            tr("会话过期时间"),
             0,
             0xffffffff,
           );
       }
       const timeoutMs = integer(
         value.connectTimeout ?? 10_000,
-        "连接超时",
+        tr("连接超时"),
         0,
         Number.MAX_SAFE_INTEGER,
       );
       const retryMs = integer(
         value.reconnectPeriod ?? 4_000,
-        "重连周期",
+        tr("重连周期"),
         0,
         Number.MAX_SAFE_INTEGER,
       );
-      const autoReconnect = boolean(value.reconnect, "自动重连状态", false);
+      const autoReconnect = boolean(value.reconnect, tr("自动重连状态"), false);
       const raw = value.mqdeskVariables ?? {};
-      if (!object(raw)) invalid("连接变量");
+      if (!object(raw)) invalid(tr("连接变量"));
       const variables = validateVariables(Object.entries(raw));
       const subscriptions = parseSubscriptions(value.subscriptions);
       resolvedSubscriptions(subscriptions, variables);
@@ -412,21 +417,21 @@ export function parseProfileBackup(text: string): ParsedBackup {
             : ssl && protocol === "ws"
               ? "wss"
               : protocol,
-        path: optionalText(value.path, "WebSocket 路径") || "/mqtt",
-        caPem: optionalText(value.mqdeskCaPem, "CA 证书"),
+        path: optionalText(value.path, tr("WebSocket 路径")) || "/mqtt",
+        caPem: optionalText(value.mqdeskCaPem, tr("CA 证书")),
         will: parseWill(value.mqdeskWill),
         version,
-        client: requiredText(value.clientId, "客户端 ID"),
-        username: optionalText(value.username, "用户名"),
-        password: optionalText(value.password, "密码"),
+        client: requiredText(value.clientId, tr("客户端 ID")),
+        username: optionalText(value.username, tr("用户名")),
+        password: optionalText(value.password, tr("密码")),
         timeout: String(
           Math.min(120, Math.max(1, Math.ceil(timeoutMs / 1000))),
         ),
         keepAlive: String(
-          integer(value.keepalive ?? 60, "Keep Alive", 0, 65535),
+          integer(value.keepalive ?? 60, tr("Keep Alive"), 0, 65535),
         ),
         sessionExpiry,
-        clean: boolean(value.clean, "会话清理状态", true),
+        clean: boolean(value.clean, tr("会话清理状态"), true),
         autoReconnect: autoReconnect && retryMs > 0,
         interval: String(
           Math.min(2_147_483, Math.max(1, Math.ceil(retryMs / 1000))),
@@ -437,12 +442,15 @@ export function parseProfileBackup(text: string): ParsedBackup {
       });
     } catch (error) {
       throw new Error(
-        `第 ${index + 1} 条记录：${error instanceof Error ? error.message : "格式无效"}`,
+        tr("第 {{index}} 条记录：{{error}}", {
+          index: index + 1,
+          error: error instanceof Error ? error.message : tr("格式无效"),
+        }),
       );
     }
   }
   if (!profiles.length && !groups.size)
-    throw new Error("备份文件中没有连接配置或分组");
+    throw new Error(tr("备份文件中没有连接配置或分组"));
   const result: ParsedBackup = { profiles, groups: [...groups] };
   if (root) {
     result.profileIdMap = profileIdMap;
@@ -486,7 +494,7 @@ export async function encryptProfiles(
   password: string,
   extras: BackupExtras = {},
 ) {
-  if (password.trim().length < 8) throw new Error("备份密码至少需要 8 个字符");
+  if (password.trim().length < 8) throw new Error(tr("备份密码至少需要 8 个字符"));
   const salt = crypto.getRandomValues(new Uint8Array(16));
   const iv = crypto.getRandomValues(new Uint8Array(12));
   const key = await backupKey(password, salt);
@@ -511,23 +519,23 @@ export function encryptedBackup(text: string) {
     return null;
   }
   if (!object(value) || !("mqdeskEncrypted" in value)) return null;
-  if (value.mqdeskEncrypted !== 1) throw new Error("不支持此加密备份版本");
+  if (value.mqdeskEncrypted !== 1) throw new Error(tr("不支持此加密备份版本"));
   function decode(field: unknown) {
-    if (typeof field !== "string") throw new Error("加密备份格式错误");
+    if (typeof field !== "string") throw new Error(tr("加密备份格式错误"));
     return Uint8Array.from(atob(field), (c) => c.charCodeAt(0));
   }
   const salt = decode(value.salt),
     iv = decode(value.iv),
     data = decode(value.data);
   if (salt.length !== 16 || iv.length !== 12 || data.length < 16)
-    throw new Error("加密备份格式错误");
+    throw new Error(tr("加密备份格式错误"));
   return async (password: string) => {
     const key = await backupKey(password, salt);
     let plain;
     try {
       plain = await crypto.subtle.decrypt({ name: "AES-GCM", iv }, key, data);
     } catch {
-      throw new Error("备份密码错误或文件已损坏");
+      throw new Error(tr("备份密码错误或文件已损坏"));
     }
     return parseProfileBackup(new TextDecoder().decode(plain));
   };

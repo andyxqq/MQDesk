@@ -2,9 +2,10 @@ import { useState } from "react";
 import { ArrowLeft, Copy, Search, Trash2 } from "lucide-react";
 import { useTranslation } from "react-i18next";
 import type { LogEntry } from "./connectionEvents";
+import { tr } from "./i18n";
 
 function format(entry: LogEntry) {
-  return `${entry.stamp}  ${entry.level}  ${entry.text}`;
+  return `${entry.stamp}  ${tr(entry.level)}  ${entry.text}`;
 }
 
 export function ConnectionLog({
@@ -72,7 +73,7 @@ export function ConnectionLog({
         {visible.map((entry, index) => (
           <div className="event-row" key={visible.length - index}>
             <time>{entry.stamp}</time>
-            <strong data-level={entry.level}>{entry.level}</strong>
+            <strong data-level={entry.level}>{tr(entry.level)}</strong>
             <span>{entry.text}</span>
             <button className="icon" title={t("log.copyOne")} onClick={() => copy(format(entry))}>
               <Copy />

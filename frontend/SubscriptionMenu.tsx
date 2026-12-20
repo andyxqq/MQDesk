@@ -1,6 +1,7 @@
 import { useTranslation } from "react-i18next";
 import { useLayoutEffect, useRef } from "react";
 import { Copy, Pause, Play, SquarePen, Trash2 } from "lucide-react";
+import { tr } from "./i18n";
 
 export type MenuTarget = {
   anchor: HTMLElement;
@@ -118,17 +119,17 @@ export function SubscriptionMenu({
   return (
     <ContextMenu
       target={target}
-      label={`订阅操作 ${target.topic}`}
+      label={tr("订阅操作 {{topic}}", { topic: target.topic })}
       dismiss={dismiss}
       items={[
-        [<SquarePen />, "编辑订阅", edit],
-        [<Copy />, "复制 Topic", copy],
+        [<SquarePen />, tr("编辑订阅"), edit],
+        [<Copy />, tr("复制 Topic"), copy],
         [
           enabled ? <Pause /> : <Play />,
-          enabled ? "禁用订阅" : "启用订阅",
+          enabled ? tr("禁用订阅") : tr("启用订阅"),
           toggle,
         ],
-        [<Trash2 />, "取消订阅", remove, true],
+        [<Trash2 />, tr("取消订阅"), remove, true],
       ]}
     />
   );

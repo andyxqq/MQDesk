@@ -1,4 +1,5 @@
 import { formats, type PayloadFormat } from "./payload";
+import { tr } from "./i18n";
 
 export type Message = {
   binary?: string;
@@ -121,7 +122,7 @@ function validDraft(value: unknown): value is Draft {
 }
 
 function normalizeDraft(draft: Draft): Draft {
-  if (!validDraft(draft)) throw new Error("草稿内容无效");
+  if (!validDraft(draft)) throw new Error(tr("草稿内容无效"));
   return {
     profileId: draft.profileId.trim(),
     topic: draft.topic,
@@ -318,19 +319,19 @@ function normalizeScheduled(task: ScheduledPublish): ScheduledPublish {
   const id = task.id.trim();
   const profileId = task.profileId.trim();
   const topic = task.topic.trim();
-  if (!id) throw new Error("定时任务 ID 不能为空");
-  if (!profileId) throw new Error("定时任务所属连接不能为空");
+  if (!id) throw new Error(tr("定时任务 ID 不能为空"));
+  if (!profileId) throw new Error(tr("定时任务所属连接不能为空"));
   if (!topic || /[+#\0]/.test(topic))
-    throw new Error("发布主题不能为空或包含通配符");
-  if (!formats.includes(task.format)) throw new Error("不支持的定时任务格式");
+    throw new Error(tr("发布主题不能为空或包含通配符"));
+  if (!formats.includes(task.format)) throw new Error(tr("不支持的定时任务格式"));
   if (!Number.isInteger(task.qos) || task.qos < 0 || task.qos > 2)
-    throw new Error("QoS 必须为 0、1 或 2");
+    throw new Error(tr("QoS 必须为 0、1 或 2"));
   if (
     !Number.isInteger(task.intervalMs) ||
     task.intervalMs < MIN_SCHEDULED_INTERVAL_MS ||
     task.intervalMs > MAX_SCHEDULED_INTERVAL_MS
   )
-    throw new Error("定时任务间隔必须在 100ms 到 24h 之间");
+    throw new Error(tr("定时任务间隔必须在 100ms 到 24h 之间"));
   const now = Date.now();
   return {
     id,
@@ -478,7 +479,7 @@ export async function saveFavorite(favorite: Favorite) {
     ![0, 1, 2].includes(favorite.qos) ||
     !formats.includes(favorite.format)
   ) {
-    throw new Error("收藏内容无效");
+    throw new Error(tr("收藏内容无效"));
   }
   const favorites = browserFavorites();
   const normalized = {
@@ -539,7 +540,7 @@ export function connectMQTT(
   filters: Record<string, number>,
   receive: (event: MQTTEvent) => void,
 ) {
-  if (!desktop) throw new Error("请在 MQDesk 桌面端连接 Broker");
+  if (!desktop) throw new Error(tr("请在 MQDesk 桌面端连接 Broker"));
   let active = true;
   const channel = desktop.channel<MQTTEvent>((event) => {
     if (active) receive(event);

@@ -16,6 +16,7 @@ import {
   type ScheduledPublish,
   type ScheduledTask,
 } from "./desktop";
+import i18n, { tr } from "./i18n";
 
 type Draft = Pick<
   ScheduledPublish,
@@ -24,18 +25,22 @@ type Draft = Pick<
 
 function stamp(ms: number) {
   if (!ms) return "";
-  return new Date(ms).toLocaleTimeString("zh-CN", {
+  return new Date(ms).toLocaleTimeString(
+    i18n.language === "en-US" ? "en-US" : "zh-CN",
+    {
     hour12: false,
     hour: "2-digit",
     minute: "2-digit",
     second: "2-digit",
-  });
+    },
+  );
 }
 
 function intervalLabel(ms: number) {
-  if (ms % 60_000 === 0) return `${ms / 60_000} 分钟`;
-  if (ms % 1000 === 0) return `${ms / 1000} 秒`;
-  return `${ms} 毫秒`;
+  if (ms % 60_000 === 0)
+    return tr("{{minutes}} 分钟", { minutes: ms / 60_000 });
+  if (ms % 1000 === 0) return tr("{{seconds}} 秒", { seconds: ms / 1000 });
+  return tr("{{ms}} 毫秒", { ms });
 }
 
 export function ScheduledDialog({
@@ -86,7 +91,7 @@ export function ScheduledDialog({
     try {
       setRealTasks(await loadScheduledTasks(profileId));
     } catch (error) {
-      tell(`读取定时任务失败：${String(error)}`);
+      tell(tr("读取定时任务失败：{{error}}", { error: String(error) }));
     } finally {
       setRealLoading(false);
       onChange?.();
@@ -134,7 +139,7 @@ export function ScheduledDialog({
         JSON.parse(payload);
       } catch {
         return tell(
-          t("auto.8102e80534", { defaultValue: "JSON 格式有误，请检查后保存" }),
+          tr("JSON 格式有误，请检查后保存"),
         );
       }
     }
@@ -146,9 +151,7 @@ export function ScheduledDialog({
       intervalMs > MAX_SCHEDULED_INTERVAL_MS
     )
       return tell(
-        t("auto.74b9efe707", {
-          defaultValue: "间隔必须在 0.1 秒到 24 小时之间",
-        }),
+        tr("间隔必须在 0.1 秒到 24 小时之间"),
       );
     const existing = tasks.find((task) => task.id === editingId);
     const now = Date.now();
@@ -176,9 +179,9 @@ export function ScheduledDialog({
         refreshSim();
       }
       resetForm();
-      tell(existing ? "定时任务已更新" : "定时任务已创建");
+      tell(existing ? tr("定时任务已更新") : tr("定时任务已创建"));
     } catch (error) {
-      tell(`保存定时任务失败：${String(error)}`);
+      tell(tr("保存定时任务失败：{{error}}", { error: String(error) }));
     } finally {
       setBusy("");
     }
@@ -201,7 +204,7 @@ export function ScheduledDialog({
         refreshSim();
       }
     } catch (error) {
-      tell(`更新定时任务失败：${String(error)}`);
+      tell(tr("更新定时任务失败：{{error}}", { error: String(error) }));
     } finally {
       setBusy("");
     }
@@ -219,9 +222,9 @@ export function ScheduledDialog({
         refreshSim();
       }
       if (editingId === task.id) resetForm();
-      tell(t("auto.157bba769e", { defaultValue: "定时任务已删除" }));
+      tell(tr("定时任务已删除"));
     } catch (error) {
-      tell(`删除定时任务失败：${String(error)}`);
+      tell(tr("删除定时任务失败：{{error}}", { error: String(error) }));
     } finally {
       setBusy("");
     }
@@ -230,19 +233,19 @@ export function ScheduledDialog({
   async function run(task: ScheduledTask) {
     if (busy) return;
     if (!online)
-      return tell(t("auto.7702ef74ec", { defaultValue: "MQTT 连接已断开" }));
+      return tell(tr("MQTT 连接已断开"));
     setBusy(`run:${task.id}`);
     try {
       if (real) {
         await runScheduledTask(task.id);
         await reloadReal();
-        tell(t("auto.caa4c5c304", { defaultValue: "已立即发送" }));
+        tell(tr("已立即发送"));
       } else {
         runSimNow(task);
-        tell(t("auto.caa4c5c304", { defaultValue: "已立即发送" }));
+        tell(tr("已立即发送"));
       }
     } catch (error) {
-      tell(`立即发送失败：${String(error)}`);
+      tell(tr("立即发送失败：{{error}}", { error: String(error) }));
     } finally {
       setBusy("");
     }
@@ -250,21 +253,21 @@ export function ScheduledDialog({
 
   return (
     <Modal
-      title={t("auto.a01b57505e", { defaultValue: "定时发布" })}
+      title={tr("定时发布")}
       close={close}
       className="scheduled-dialog"
     >
       <form className="scheduled-form" onSubmit={save}>
         <div className="scheduled-heading">
-          <strong>{profileName || "未选择连接"}</strong>
-          <span>{online ? "已连接" : "未连接"}</span>
+          <strong>{profileName || tr("未选择连接")}</strong>
+          <span>{online ? tr("已连接") : tr("未连接")}</span>
         </div>
         <div className="scheduled-fields">
           <label>
-            {t("auto.2e30469899", { defaultValue: "任务名称" })}
+            {tr("任务名称")}
             <input
               value={name}
-              placeholder={topic || "可选"}
+              placeholder={topic || tr("可选")}
               onChange={(event) => setName(event.target.value)}
             />
           </label>
@@ -277,7 +280,10 @@ export function ScheduledDialog({
               onChange={(event) => setTopic(event.target.value)}
             />
             {topic.includes("${") && (
-              <small>{preview.error ?? `实际主题 ${preview.topic}`}</small>
+              <small>
+                {preview.error ??
+                  tr("实际主题 {{topic}}", { topic: preview.topic })}
+              </small>
             )}
           </label>
           <label className="scheduled-payload">
@@ -291,7 +297,7 @@ export function ScheduledDialog({
           </label>
           <div className="scheduled-options">
             <label>
-              {t("auto.af23210621", { defaultValue: "间隔（秒）" })}
+              {tr("间隔（秒）")}
               <input
                 type="number"
                 min="0.1"
@@ -302,7 +308,7 @@ export function ScheduledDialog({
               />
             </label>
             <label>
-              {t("auto.9d2601c843", { defaultValue: "格式" })}
+              {tr("格式")}
               <select
                 value={format}
                 onChange={(event) =>
@@ -341,23 +347,23 @@ export function ScheduledDialog({
         <div className="scheduled-form-actions">
           {editingId && (
             <button type="button" className="btn" onClick={resetForm}>
-              {t("auto.c698df948d", { defaultValue: "取消编辑" })}
+              {tr("取消编辑")}
             </button>
           )}
           <button className="primary btn" disabled={busy === "save"}>
             <Plus />
-            {editingId ? "保存修改" : "添加定时任务"}
+            {editingId ? tr("保存修改") : tr("添加定时任务")}
           </button>
         </div>
       </form>
       <div className="scheduled-list">
         {real && realLoading ? (
           <p className="scheduled-empty">
-            {t("auto.300ee3dee4", { defaultValue: "加载中…" })}
+            {tr("加载中…")}
           </p>
         ) : !tasks.length ? (
           <p className="scheduled-empty">
-            {t("auto.a5cc7bf087", { defaultValue: "暂无定时任务" })}
+            {tr("暂无定时任务")}
           </p>
         ) : (
           tasks.map((task) => (
@@ -371,24 +377,20 @@ export function ScheduledDialog({
                   <code title={task.topic}>{task.topic}</code>
                   <span>{intervalLabel(task.intervalMs)}</span>
                 </div>
-                <pre>{task.payload || "（空 Payload）"}</pre>
+                <pre>{task.payload || tr("（空 Payload）")}</pre>
                 <div className="scheduled-task-meta">
                   <span>{task.format}</span>
                   <span>QoS {task.qos}</span>
                   {task.retain && <span>Retain</span>}
-                  <span>{task.enabled ? "已启用" : "已停用"}</span>
+                  <span>{task.enabled ? tr("已启用") : tr("已停用")}</span>
                   {task.enabled && online && task.nextRun > 0 && (
                     <span>
-                      {t("auto.ef78984e3c", {
-                        defaultValue: "下次 {stamp(task.nextRun)}",
-                      })}
+                      {tr("下次 {{time}}", { time: stamp(task.nextRun) })}
                     </span>
                   )}
                   {task.lastRun > 0 && (
                     <span>
-                      {t("auto.1837406483", {
-                        defaultValue: "上次 {stamp(task.lastRun)}",
-                      })}
+                      {tr("上次 {{time}}", { time: stamp(task.lastRun) })}
                     </span>
                   )}
                   {task.lastError && (
@@ -400,12 +402,12 @@ export function ScheduledDialog({
                 <button
                   type="button"
                   className="btn"
-                  title={t("auto.75e3ae4250", { defaultValue: "立即发送" })}
+                  title={tr("立即发送")}
                   disabled={!!busy || !online}
                   onClick={() => void run(task)}
                 >
                   <Play />
-                  {t("auto.75e3ae4250", { defaultValue: "立即发送" })}
+                  {tr("立即发送")}
                 </button>
                 <button
                   type="button"
@@ -413,12 +415,12 @@ export function ScheduledDialog({
                   disabled={!!busy}
                   onClick={() => void toggle(task)}
                 >
-                  {task.enabled ? "停用" : "启用"}
+                  {task.enabled ? tr("停用") : tr("启用")}
                 </button>
                 <button
                   type="button"
                   className="btn"
-                  title={t("auto.a7f814c0a4", { defaultValue: "编辑" })}
+                  title={tr("编辑")}
                   disabled={!!busy}
                   onClick={() => edit(task)}
                 >
@@ -427,7 +429,7 @@ export function ScheduledDialog({
                 <button
                   type="button"
                   className="btn"
-                  title={t("auto.3755f56f2f", { defaultValue: "删除" })}
+                  title={tr("删除")}
                   disabled={!!busy}
                   onClick={() => void remove(task)}
                 >
@@ -441,7 +443,7 @@ export function ScheduledDialog({
       {note}
       <footer>
         <button type="button" className="btn" onClick={dismissModal}>
-          {t("auto.6c14bd7f6f", { defaultValue: "关闭" })}
+          {tr("关闭")}
         </button>
       </footer>
     </Modal>

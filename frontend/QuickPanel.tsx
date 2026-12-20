@@ -5,6 +5,7 @@ import { ContextMenu, type MenuTarget } from "./SubscriptionMenu";
 import type { QuickCommand } from "./quickCommands";
 import { previewTopic, type Variables } from "./topicVariables";
 import "./quickPanel.css";
+import { tr } from "./i18n";
 
 type Props = {
   commands: QuickCommand[];
@@ -119,9 +120,9 @@ function CommandButton({
         {error && <b aria-label={error}>!</b>}
         <span role="status">
           {status === "sent"
-            ? "✓ 已发送"
+            ? tr("✓ 已发送")
             : status === "sending"
-              ? "发送中"
+              ? tr("发送中")
               : ""}
         </span>
       </button>
@@ -134,13 +135,16 @@ function CommandButton({
       >
         <strong>{item.name}</strong>
         {error && <div>{error}</div>}
-        {!online && <div>未连接，无法发送</div>}
-        <div>主题：{topic ?? item.topic}</div>
+        {!online && <div>{tr("未连接，无法发送")}</div>}
+        <div>{tr("主题：{{topic}}", { topic: topic ?? item.topic })}</div>
         <div>
-          QoS {item.qos} · Retain {item.retain ? "是" : "否"}
+          QoS {item.qos} · Retain {item.retain ? tr("是") : tr("否")}
         </div>
         <div>
-          消息内容（{item.format}）：{item.payload}
+          {tr("消息内容（{{format}}）：{{payload}}", {
+            format: item.format,
+            payload: item.payload,
+          })}
         </div>
       </div>
     </div>
@@ -165,7 +169,7 @@ export function QuickPanel({
     <>
       <section
         className="quick-commands"
-        aria-label={t("auto.74c4b98ca7", { defaultValue: '快捷发送面板' })}
+        aria-label={tr("快捷发送面板")}
         onScroll={(e) =>
           e.currentTarget
             .querySelector<HTMLElement>(".quick-tip:popover-open")
@@ -212,27 +216,27 @@ export function QuickPanel({
             setMenu({ anchor, x: rect.left, y: rect.bottom + 4 });
           }}
         >
-          ＋ 添加
+          {tr("＋ 添加")}
         </button>
       </section>
       {menu && (
         <ContextMenu
           target={menu}
-          label={item ? "快捷按钮操作" : "添加快捷按钮"}
+          label={item ? tr("快捷按钮操作") : tr("添加快捷按钮")}
           dismiss={() => setMenu(null)}
           items={
             item
               ? [
-                  [<SquarePen />, "编辑", () => action("edit", item)],
-                  [<Copy />, "复制为新按钮", () => action("copy", item)],
-                  [<Send />, "填入发布区", () => action("apply", item)],
-                  [<Star />, "添加到收藏", () => action("favorite", item)],
-                  [<Trash2 />, "删除", () => action("delete", item), true],
+                  [<SquarePen />, tr("编辑"), () => action("edit", item)],
+                  [<Copy />, tr("复制为新按钮"), () => action("copy", item)],
+                  [<Send />, tr("填入发布区"), () => action("apply", item)],
+                  [<Star />, tr("添加到收藏"), () => action("favorite", item)],
+                  [<Trash2 />, tr("删除"), () => action("delete", item), true],
                 ]
               : [
-                  [<Plus />, "手动添加", () => action("new")],
-                  [<Star />, "从收藏夹添加", () => action("pick")],
-                  [<Send />, "从发布区添加", () => action("draft")],
+                  [<Plus />, tr("手动添加"), () => action("new")],
+                  [<Star />, tr("从收藏夹添加"), () => action("pick")],
+                  [<Send />, tr("从发布区添加"), () => action("draft")],
                 ]
           }
         />

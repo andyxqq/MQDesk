@@ -1,6 +1,7 @@
 import { binaryInput, formats } from "./payload";
 import type { Favorite } from "./desktop";
 import { resolveTopic } from "./topicVariables";
+import { tr } from "./i18n";
 
 export const quickColors = [
   "default",
@@ -30,8 +31,8 @@ export function newCommand(source?: Partial<QuickCommand>): QuickCommand {
 
 export function validateCommand(item: QuickCommand) {
   if (typeof item.name !== "string" || !item.name.trim())
-    throw new Error("请输入按钮名称");
-  if (typeof item.topic !== "string") throw new Error("请输入主题");
+    throw new Error(tr("请输入按钮名称"));
+  if (typeof item.topic !== "string") throw new Error(tr("请输入主题"));
   // Validate template syntax even before device variables are configured.
   resolveTopic(item.topic.replace(/\$\{[A-Za-z_][A-Za-z0-9_]*\}/g, "x"), {});
   if (
@@ -41,20 +42,20 @@ export function validateCommand(item: QuickCommand) {
     typeof item.payload !== "string" ||
     !formats.includes(item.format)
   )
-    throw new Error("快捷指令配置无效");
+    throw new Error(tr("快捷指令配置无效"));
   binaryInput(item.format, item.payload);
   if (item.format === "JSON" && item.payload) {
     try {
       JSON.parse(item.payload);
     } catch {
-      throw new Error("JSON 格式有误，请检查后保存");
+      throw new Error(tr("JSON 格式有误，请检查后保存"));
     }
   }
 }
 
 export function parseCommands(raw: unknown): QuickCommand[] {
   if (raw == null) return [];
-  if (!Array.isArray(raw)) throw new Error("快捷指令列表无效");
+  if (!Array.isArray(raw)) throw new Error(tr("快捷指令列表无效"));
   return raw.map((item) => {
     validateCommand(item);
     return newCommand(item);

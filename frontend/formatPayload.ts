@@ -1,3 +1,5 @@
+import { tr } from "./i18n";
+
 function pretty(text: string): string | undefined {
   try {
     return JSON.stringify(JSON.parse(text), null, 2);
@@ -9,7 +11,8 @@ function pretty(text: string): string | undefined {
 export function formatPayload(text: string, tolerant: boolean) {
   const full = pretty(text);
   if (full !== undefined) return { body: full, warning: "" };
-  if (!tolerant) return { body: text, warning: "JSON 格式有误，请检查括号和引号" };
+  if (!tolerant)
+    return { body: text, warning: tr("JSON 格式有误，请检查括号和引号") };
 
   const parts: string[] = [];
   const stack: string[] = [];
@@ -41,7 +44,7 @@ export function formatPayload(text: string, tolerant: boolean) {
   return {
     body: parts.join("") + text.slice(copied),
     warning: count
-      ? `JSON 格式有误，已格式化 ${count} 个 JSON 片段`
-      : "JSON 格式有误，未找到有效的 JSON 内容",
+      ? tr("JSON 格式有误，已格式化 {{count}} 个 JSON 片段", { count })
+      : tr("JSON 格式有误，未找到有效的 JSON 内容"),
   };
 }

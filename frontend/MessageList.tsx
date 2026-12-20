@@ -18,6 +18,7 @@ import {
 import { formatPayload } from "./formatPayload";
 import type { Message } from "./desktop";
 import { displayPayload, messageSize, type View } from "./payload";
+import { tr } from "./i18n";
 
 function CopyButton({
   label,
@@ -41,13 +42,13 @@ function CopyButton({
       setCopied((n) => n + 1);
     } catch {
       setCopied(0);
-      tell("请选中文本手动复制");
+      tell(tr("请选中文本手动复制"));
     }
   }
   return (
     <button onClick={copy} aria-label={label} className="copy-action">
       {copied ? <Check /> : <Copy />}
-      <span aria-live="polite">{copied ? "已复制" : label}</span>
+      <span aria-live="polite">{copied ? tr("已复制") : label}</span>
     </button>
   );
 }
@@ -100,7 +101,9 @@ export function MessageList({
     <div ref={list} className="messages" data-message-count={messages.length}>
       {!messages.length && (
         <div className="empty">
-          {hasLogs ? "没有匹配的消息" : "暂无消息，发送一条指令试试"}
+          {hasLogs
+            ? tr("没有匹配的消息")
+            : tr("暂无消息，发送一条指令试试")}
         </div>
       )}
       <div
@@ -138,7 +141,7 @@ export function MessageList({
                 <time>{m.stamp}</time>
                 <span className={m.sent ? "tx" : "rx"}>
                   {m.sent ? <ArrowUpRight /> : <ArrowDownLeft />}
-                  {m.sent ? "发送" : "接收"}
+                  {m.sent ? tr("发送") : tr("接收")}
                 </span>
                 <div className="payload">
                   <strong title={m.topic}>
@@ -189,9 +192,9 @@ function MessageDetail({
   const formatted = view === "Text" ? formatPayload(text, tolerant) : undefined;
   return (
     <div className="detail">
-      <div className="detail-actions" role="group" aria-label={t("auto.9f225141c8", { defaultValue: '消息操作' })}>
+      <div className="detail-actions" role="group" aria-label={tr("消息操作")}>
         <select
-          aria-label={t("auto.799e2cb348", { defaultValue: '显示格式' })}
+          aria-label={tr("显示格式")}
           value={view}
           onChange={(e) => setView(e.target.value as View)}
         >
@@ -200,11 +203,11 @@ function MessageDetail({
           <option value="Hex">HEX</option>
           <option>Base64</option>
         </select>
-        <CopyButton label="复制内容" text={text} tell={tell} />
-        <CopyButton label="复制 Topic" text={m.topic} tell={tell} />
-        <CopyButton label="复制全部" text={`${m.topic}\n${text}`} tell={tell} />
+        <CopyButton label={tr("复制内容")} text={text} tell={tell} />
+        <CopyButton label={tr("复制 Topic")} text={m.topic} tell={tell} />
+        <CopyButton label={tr("复制全部")} text={`${m.topic}\n${text}`} tell={tell} />
         <button onClick={() => favorite(m)}>
-          <Star /> 收藏
+          <Star /> {tr("收藏")}
         </button>
       </div>
       {formatted?.warning && /[\[{]/.test(text) && (

@@ -1,6 +1,7 @@
 import { useTranslation } from "react-i18next";
 import { useEffect, useRef, type ReactNode } from "react";
 import { X } from "lucide-react";
+import { tr } from "./i18n";
 
 export function dismissModal(event: React.MouseEvent<HTMLButtonElement>) {
   const dialog = event.currentTarget.closest("dialog");
@@ -47,8 +48,8 @@ export function Modal({
         <h2>{title}</h2>
         <button
           className="icon"
-          aria-label={t("auto.6c14bd7f6f", { defaultValue: '关闭' })}
-          title={t("auto.6c14bd7f6f", { defaultValue: '关闭' })}
+          aria-label={tr("关闭")}
+          title={tr("关闭")}
           onClick={dismissModal}
         >
           <X />

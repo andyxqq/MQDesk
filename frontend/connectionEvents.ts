@@ -1,4 +1,5 @@
 import type { ProfileSubscription } from "./profileTransfer";
+import { tr } from "./i18n";
 
 export type Level = "信息" | "警告" | "错误";
 export type LogEntry = { stamp: string; level: Level; text: string };
@@ -32,13 +33,13 @@ export function subscriptionChanges(
   const lines: string[] = [];
   for (const s of before) {
     if (s.enabled && !next.get(s.topic)?.enabled)
-      lines.push(`${online ? "取消订阅成功" : "移除订阅配置"} ${s.topic}`);
+      lines.push(`${tr(online ? "取消订阅成功" : "移除订阅配置")} ${s.topic}`);
   }
   for (const s of after) {
     const prev = old.get(s.topic);
     if (s.enabled && (!prev?.enabled || prev.qos !== s.qos))
       lines.push(
-        `${online ? "订阅成功" : "保存订阅配置"} ${s.topic} · QoS ${s.qos}`,
+        `${tr(online ? "订阅成功" : "保存订阅配置")} ${s.topic} · QoS ${s.qos}`,
       );
   }
   return lines;

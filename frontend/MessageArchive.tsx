@@ -13,6 +13,7 @@ import {
   type MessageQuery,
 } from "./archive";
 import "./archive.css";
+import i18n, { tr } from "./i18n";
 
 const pageSize = 50;
 const all: MessageQuery = {
@@ -69,7 +70,7 @@ export function MessageArchive({
       (reason) => {
         if (active) {
           setPolicy(null);
-          tell(`读取归档设置失败：${reason}`);
+          tell(tr("读取归档设置失败：{{error}}", { error: String(reason) }));
         }
       },
     );
@@ -93,7 +94,8 @@ export function MessageArchive({
           );
           if (active) setRows(result);
         } catch (reason) {
-          if (active) setError(`读取消息失败：${reason}`);
+          if (active)
+            setError(tr("读取消息失败：{{error}}", { error: String(reason) }));
         } finally {
           if (active) setLoading(false);
         }
@@ -108,12 +110,12 @@ export function MessageArchive({
 
   async function run(action: () => Promise<string>) {
     setBusy(true);
-    setNotice("处理中…");
+    setNotice(tr("处理中…"));
     let message: string;
     try {
       message = await action();
     } catch (reason) {
-      message = `操作失败：${reason}`;
+      message = tr("操作失败：{{error}}", { error: String(reason) });
     }
     setBusy(false);
     setNotice(message);
@@ -123,25 +125,28 @@ export function MessageArchive({
   function download(query: MessageQuery) {
     run(async () => {
       const result = await exportMessages(profileId, name, query, format, demo);
-      if (!result.count) return "没有可导出的消息";
-      if (result.canceled) return "已取消导出";
+      if (!result.count) return tr("没有可导出的消息");
+      if (result.canceled) return tr("已取消导出");
       return result.path !== result.filename
-        ? `已导出 ${result.count} 条消息到 ${result.path}`
-        : `已导出 ${result.count} 条消息`;
+        ? tr("已导出 {{count}} 条消息到 {{path}}", {
+            count: result.count,
+            path: result.path,
+          })
+        : tr("已导出 {{count}} 条消息", { count: result.count });
     });
   }
 
   return (
     <Modal
       className="message-archive"
-      title={`消息历史 · ${name}`}
+      title={tr("消息历史 · {{name}}", { name })}
       close={close}
     >
       {real ? (
         <details className="archive-policy">
-          <summary>全局归档设置</summary>
+          <summary>{tr("全局归档设置")}</summary>
           <p>
-            {t("auto.2bca830abb", { defaultValue: '条数按连接计算。缩短保留期限或减少条数会删除超出限制的历史消息。' })}
+            {tr("条数按连接计算。缩短保留期限或减少条数会删除超出限制的历史消息。")}
           </p>
           {policy ? (
             <form
@@ -155,7 +160,7 @@ export function MessageArchive({
                     days: Number(fields.get("days")),
                   });
                   setPages([0]);
-                  return "归档设置已保存";
+                  return tr("归档设置已保存");
                 });
               }}
             >
@@ -165,10 +170,10 @@ export function MessageArchive({
                   name="enabled"
                   defaultChecked={policy.enabled}
                 />
-                {t("auto.8bd90dff08", { defaultValue: '启用消息归档' })}
+                {tr("启用消息归档")}
               </label>
               <label>
-                {t("auto.0221df9c5a", { defaultValue: '保留条数' })}
+                {tr("保留条数")}
                 <input
                   type="number"
                   name="limit"
@@ -179,7 +184,7 @@ export function MessageArchive({
                 />
               </label>
               <label>
-                保留天数（0 为不限）
+                {tr("保留天数（0 为不限）")}
                 <input
                   type="number"
                   name="days"
@@ -190,32 +195,32 @@ export function MessageArchive({
                 />
               </label>
               <button className="btn" disabled={busy}>
-                {t("auto.bb79ec7c15", { defaultValue: '保存设置' })}
+                {tr("保存设置")}
               </button>
             </form>
           ) : (
             <p>
               {policy === null
-                ? "读取设置失败，请重新打开消息历史"
-                : "正在读取设置…"}
+                ? tr("读取设置失败，请重新打开消息历史")
+                : tr("正在读取设置…")}
             </p>
           )}
         </details>
       ) : (
-        <p>演示连接仅显示当前实时消息。</p>
+        <p>{tr("演示连接仅显示当前实时消息。")}</p>
       )}
       <div className="archive-filters" onChange={() => setPages([0])}>
         <label>
-          {t("auto.e848ddd482", { defaultValue: '主题' })}
+          {tr("主题")}
           <input
             type="search"
-            placeholder={t("auto.ae81f01f9c", { defaultValue: '全部主题' })}
+            placeholder={tr("全部主题")}
             value={topic}
             onChange={(e) => setTopic(e.target.value)}
           />
         </label>
         <label>
-          {t("auto.e8868af6eb", { defaultValue: '开始时间' })}
+          {tr("开始时间")}
           <input
             type="datetime-local"
             value={from}
@@ -223,7 +228,7 @@ export function MessageArchive({
           />
         </label>
         <label>
-          {t("auto.a0bb9f49ab", { defaultValue: '结束时间' })}
+          {tr("结束时间")}
           <input
             type="datetime-local"
             value={to}
@@ -231,16 +236,16 @@ export function MessageArchive({
           />
         </label>
         <label>
-          {t("auto.a88d531f32", { defaultValue: '方向' })}
+          {tr("方向")}
           <select
             value={direction}
             onChange={(e) =>
               setDirection(e.target.value as MessageQuery["direction"])
             }
           >
-            <option value="all">全部</option>
-            <option value="rx">接收</option>
-            <option value="tx">发送</option>
+            <option value="all">{tr("全部")}</option>
+            <option value="rx">{tr("接收")}</option>
+            <option value="tx">{tr("发送")}</option>
           </select>
         </label>
         <button
@@ -253,35 +258,38 @@ export function MessageArchive({
             setPages([0]);
           }}
         >
-          {t("auto.3d81345303", { defaultValue: '重置' })}
+          {tr("重置")}
         </button>
       </div>
-      <section className="archive-results" aria-label={t("auto.bf84b03cd1", { defaultValue: '历史消息' })} key={before}>
+      <section className="archive-results" aria-label={tr("历史消息")} key={before}>
         {invalid ? (
-          <p role="alert">结束时间不能早于开始时间</p>
+          <p role="alert">{tr("结束时间不能早于开始时间")}</p>
         ) : error ? (
           <p role="alert">{error}</p>
         ) : loading ? (
-          <p role="status">正在读取消息…</p>
+          <p role="status">{tr("正在读取消息…")}</p>
         ) : !rows.length ? (
-          <p role="status">暂无匹配消息</p>
+          <p role="status">{tr("暂无匹配消息")}</p>
         ) : (
           rows.slice(0, pageSize).map((m) => {
-            const payload = m.binary || m.text || "（空消息）";
+            const payload = m.binary || m.text || tr("（空消息）");
             return (
               <details key={m.id}>
                 <summary>
                   <time>
-                    {new Date(m.timestamp).toLocaleString("zh-CN", {
+                    {new Date(m.timestamp).toLocaleString(
+                      i18n.language === "en-US" ? "en-US" : "zh-CN",
+                      {
                       hour12: false,
                     })}
                   </time>
-                  <strong>{m.sent ? "发送" : "接收"}</strong>
+                  <strong>{m.sent ? tr("发送") : tr("接收")}</strong>
                   <code>{m.topic}</code>
                   <span>{payload.slice(0, 120)}</span>
                 </summary>
                 <p>
-                  {m.topic} · QoS {m.qos} · {m.retain ? "保留" : "不保留"}
+                  {m.topic} · QoS {m.qos} ·{" "}
+                  {m.retain ? tr("保留") : tr("不保留")}
                   {m.size != null && ` · ${m.size} B`}
                   {m.binary && " · Base64"}
                 </p>
@@ -293,22 +301,24 @@ export function MessageArchive({
       </section>
       <div className="archive-pages">
         <button className="btn" onClick={() => setPages([0])}>
-          {t("auto.38108eaa1d", { defaultValue: '刷新' })}
+          {tr("刷新")}
         </button>
-        <span role="status">第 {pages.length} 页</span>
+        <span role="status">
+          {tr("第 {{page}} 页", { page: pages.length })}
+        </span>
         <button
           className="btn"
           disabled={pages.length === 1}
           onClick={() => setPages(pages.slice(0, -1))}
         >
-          {t("auto.b41561d807", { defaultValue: '上一页' })}
+          {tr("上一页")}
         </button>
         <button
           className="btn"
           disabled={invalid || loading || !!error || rows.length <= pageSize}
           onClick={() => setPages([...pages, rows[pageSize - 1].id])}
         >
-          {t("auto.67a246a344", { defaultValue: '下一页' })}
+          {tr("下一页")}
         </button>
       </div>
       <footer>
@@ -318,12 +328,12 @@ export function MessageArchive({
             disabled={busy}
             onClick={() => setConfirming(true)}
           >
-            {t("auto.396d7b8452", { defaultValue: '清空归档' })}
+            {tr("清空归档")}
           </button>
         )}
         <p role="status">{notice}</p>
         <select
-          aria-label={t("auto.3b1cd5cc1c", { defaultValue: '导出格式' })}
+          aria-label={tr("导出格式")}
           value={format}
           onChange={(e) => setFormat(e.target.value as typeof format)}
         >
@@ -331,7 +341,7 @@ export function MessageArchive({
           <option value="csv">CSV</option>
         </select>
         <button className="btn" disabled={busy} onClick={() => download(all)}>
-          {t("auto.a5a8f604f8", { defaultValue: '导出全部' })}
+          {tr("导出全部")}
         </button>
         <button
           className="btn primary"
@@ -340,18 +350,20 @@ export function MessageArchive({
             download({ ...all, topic, from: start, to: end, direction })
           }
         >
-          {t("auto.3f6897a3d3", { defaultValue: '导出筛选结果' })}
+          {tr("导出筛选结果")}
         </button>
       </footer>
       {confirming && real && (
-        <Modal title={t("auto.396d7b8452", { defaultValue: '清空归档' })} close={() => setConfirming(false)}>
+        <Modal title={tr("清空归档")} close={() => setConfirming(false)}>
           <p>
-            确定永久删除「{name}
-            {t("auto.087b095b0f", { defaultValue: '」的全部归档消息？此操作不受筛选条件限制，不影响实时消息。' })}
+            {tr(
+              "确定永久删除「{{name}}」的全部归档消息？此操作不受筛选条件限制，不影响实时消息。",
+              { name },
+            )}
           </p>
           <footer>
             <button className="btn" onClick={() => setConfirming(false)}>
-              {t("auto.4d0b4688c7", { defaultValue: '取消' })}
+              {tr("取消")}
             </button>
             <button
               className="btn danger"
@@ -361,11 +373,11 @@ export function MessageArchive({
                   setConfirming(false);
                   await clearMessages(profileId);
                   setPages([0]);
-                  return "归档已清空";
+                  return tr("归档已清空");
                 })
               }
             >
-              {t("auto.1cb22badb4", { defaultValue: '确认清空' })}
+              {tr("确认清空")}
             </button>
           </footer>
         </Modal>

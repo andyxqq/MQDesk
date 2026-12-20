@@ -8,6 +8,7 @@ import { QuickEditor, QuickPicker } from "./QuickDialogs";
 import { QuickPanel } from "./QuickPanel";
 import { newCommand, type QuickCommand } from "./quickCommands";
 import type { Variables } from "./topicVariables";
+import { tr } from "./i18n";
 
 type Dialog =
   { kind: "pick" } | { kind: "new" | "edit" | "delete"; item: QuickCommand };
@@ -51,7 +52,9 @@ export function QuickWorkspace({
         online={online}
         send={send}
         reorder={(items) =>
-          void save(items).catch((e) => tell(`排序失败：${String(e)}`))
+          void save(items).catch((e) =>
+            tell(tr("排序失败：{{error}}", { error: String(e) })),
+          )
         }
         action={(kind, item) => {
           if (kind === "pick") return open({ kind });
@@ -69,7 +72,10 @@ export function QuickWorkspace({
           if (kind === "copy")
             return open({
               kind: "new",
-              item: newCommand({ ...item, name: `${item.name} 副本` }),
+              item: newCommand({
+                ...item,
+                name: tr("{{name}} 副本", { name: item.name }),
+              }),
             });
           open({ kind, item });
         }}
@@ -83,8 +89,12 @@ export function QuickWorkspace({
               save={(items) => save([...commands, ...items.map(newCommand)])}
             />
           ) : dialog.kind === "delete" ? (
-            <Modal title={t("auto.4278642d97", { defaultValue: '删除快捷指令' })} close={() => !deleting && close()}>
-              <p>确定删除「{dialog.item.name}」？收藏夹中的内容会保留。</p>
+            <Modal title={tr("删除快捷指令")} close={() => !deleting && close()}>
+              <p>
+                {tr("确定删除「{{name}}」？收藏夹中的内容会保留。", {
+                  name: dialog.item.name,
+                })}
+              </p>
               {error && <p role="alert">{error}</p>}
               <footer>
                 <button
@@ -92,7 +102,7 @@ export function QuickWorkspace({
                   disabled={deleting}
                   onClick={dismissModal}
                 >
-                  {t("auto.4d0b4688c7", { defaultValue: '取消' })}
+                  {tr("取消")}
                 </button>
                 <button
                   className="btn red"
@@ -111,7 +121,7 @@ export function QuickWorkspace({
                     }
                   }}
                 >
-                  {t("auto.3c06abe116", { defaultValue: '确认删除' })}
+                  {tr("确认删除")}
                 </button>
               </footer>
             </Modal>
@@ -119,7 +129,11 @@ export function QuickWorkspace({
             <QuickEditor
               initial={dialog.item}
               variables={variables}
-              title={dialog.kind === "edit" ? "编辑快捷指令" : "新建快捷指令"}
+              title={
+                dialog.kind === "edit"
+                  ? tr("编辑快捷指令")
+                  : tr("新建快捷指令")
+              }
               close={close}
               save={(item) =>
                 save(

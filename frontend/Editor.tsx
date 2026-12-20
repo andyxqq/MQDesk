@@ -4,6 +4,7 @@ import { json } from "@codemirror/lang-json";
 import { history, historyKeymap, defaultKeymap } from "@codemirror/commands";
 import { syntaxHighlighting, HighlightStyle } from "@codemirror/language";
 import { tags } from "@lezer/highlight";
+import { tr } from "./i18n";
 
 export function Editor({
   value,
@@ -27,7 +28,7 @@ export function Editor({
         history(),
         keymap.of([...defaultKeymap, ...historyKeymap]),
         EditorView.lineWrapping,
-        EditorView.contentAttributes.of({ "aria-label": "消息内容" }),
+        EditorView.contentAttributes.of({ "aria-label": tr("消息内容") }),
         structured ? json() : [],
         syntaxHighlighting(
           HighlightStyle.define([

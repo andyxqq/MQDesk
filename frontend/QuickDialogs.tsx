@@ -9,6 +9,7 @@ import {
 } from "./quickCommands";
 import { previewTopic, type Variables } from "./topicVariables";
 import "./quickDialogs.css";
+import { tr } from "./i18n";
 
 const colors = {
   default: ["默认", "transparent"],
@@ -68,10 +69,10 @@ function QuickForm({
           )}
           <footer>
             <button type="button" className="btn" onClick={dismissModal}>
-              {t("auto.4d0b4688c7", { defaultValue: '取消' })}
+              {tr("取消")}
             </button>
             <button type="submit" className="btn primary" disabled={disabled}>
-              {busy ? "保存中…" : action}
+              {busy ? tr("保存中…") : action}
             </button>
           </footer>
         </fieldset>
@@ -105,7 +106,7 @@ export function QuickEditor({
     try {
       update({ payload: JSON.stringify(JSON.parse(value.payload), null, 2) });
     } catch {
-      setFormatError("JSON 格式有误，请检查消息内容");
+      setFormatError(tr("JSON 格式有误，请检查消息内容"));
     }
   }
   function submit() {
@@ -118,33 +119,33 @@ export function QuickEditor({
     return save(command);
   }
   return (
-    <QuickForm title={title} action="保存" save={submit} close={close}>
+    <QuickForm title={title} action={tr("保存")} save={submit} close={close}>
       <label>
-        {t("auto.1be7ae4fc2", { defaultValue: '名称' })}
+        {tr("名称")}
         <input
           autoFocus
           value={value.name}
           onChange={(e) => update({ name: e.target.value })}
         />
       </label>
-      <div className="quick-swatches" role="radiogroup" aria-label={t("auto.8ef4886033", { defaultValue: '颜色' })}>
-        {t("auto.8ef4886033", { defaultValue: '颜色' })}
+      <div className="quick-swatches" role="radiogroup" aria-label={tr("颜色")}>
+        {tr("颜色")}
         {quickColors.map((color) => (
           <input
             key={color}
             type="radio"
             name="color"
-            aria-label={colors[color][0]}
-            title={colors[color][0]}
+            aria-label={tr(colors[color][0])}
+            title={tr(colors[color][0])}
             style={{ backgroundColor: colors[color][1] }}
             checked={value.color === color}
             onChange={() => update({ color })}
           />
         ))}
-        {colors[value.color][0]}
+        {tr(colors[value.color][0])}
       </div>
       <label>
-        {t("auto.e848ddd482", { defaultValue: '主题' })}
+        {tr("主题")}
         <input
           name="topic"
           value={value.topic}
@@ -155,7 +156,9 @@ export function QuickEditor({
         aria-live="polite"
         className={preview.error && value.topic ? "variable-error" : ""}
       >
-        实际主题：{value.topic ? preview.error || preview.topic : "—"}
+        {tr("实际主题：{{topic}}", {
+          topic: value.topic ? preview.error || preview.topic : "—",
+        })}
       </p>
       <div className="quick-options">
         <label>
@@ -170,7 +173,7 @@ export function QuickEditor({
           </select>
         </label>
         <label>
-          {t("auto.9d2601c843", { defaultValue: '格式' })}
+          {tr("格式")}
           <select
             value={value.format}
             onChange={(e) =>
@@ -178,7 +181,7 @@ export function QuickEditor({
             }
           >
             <option>JSON</option>
-            <option value="Text">文本</option>
+            <option value="Text">{tr("文本")}</option>
             <option value="Hex">HEX</option>
             <option>Base64</option>
           </select>
@@ -189,17 +192,17 @@ export function QuickEditor({
             checked={value.retain}
             onChange={(e) => update({ retain: e.target.checked })}
           />
-          {t("auto.440c3ba3b8", { defaultValue: '保留消息' })}
+          {tr("保留消息")}
         </label>
       </div>
       <div className="quick-bar">
-        <label htmlFor="quick-payload">Payload（可空）</label>
+        <label htmlFor="quick-payload">{tr("Payload（可空）")}</label>
         <button
           type="button"
           disabled={value.format !== "JSON" || !value.payload}
           onClick={formatJson}
         >
-          格式化 JSON
+          {tr("格式化 JSON")}
         </button>
       </div>
       <textarea
@@ -247,8 +250,8 @@ export function QuickPicker({
   }
   return (
     <QuickForm
-      title={t("auto.61fb58b99b", { defaultValue: '从收藏添加快捷指令' })}
-      action="添加"
+      title={tr("从收藏添加快捷指令")}
+      action={tr("添加")}
       disabled={!items.length}
       save={() => save(items)}
       close={close}
@@ -256,8 +259,8 @@ export function QuickPicker({
       <input
         autoFocus
         type="search"
-        aria-label={t("auto.777aeb68d1", { defaultValue: '搜索名称或主题' })}
-        placeholder={t("auto.777aeb68d1", { defaultValue: '搜索名称或主题' })}
+        aria-label={tr("搜索名称或主题")}
+        placeholder={tr("搜索名称或主题")}
         value={query}
         onChange={(e) => setQuery(e.target.value)}
       />
@@ -269,9 +272,11 @@ export function QuickPicker({
             checked={all}
             onChange={(e) => select(shown, e.target.checked)}
           />
-          {t("auto.f9320a2ffe", { defaultValue: '全选当前结果' })}
+          {tr("全选当前结果")}
         </label>
-        <span role="status">已选 {items.length} 项</span>
+        <span role="status">
+          {tr("已选 {{count}} 项", { count: items.length })}
+        </span>
       </div>
       <div className="quick-results">
         {shown.map((item) => (
@@ -288,7 +293,9 @@ export function QuickPicker({
           </label>
         ))}
         {!shown.length && (
-          <p>{favorites.length ? "没有匹配的收藏" : "暂无收藏"}</p>
+          <p>
+            {favorites.length ? tr("没有匹配的收藏") : tr("暂无收藏")}
+          </p>
         )}
       </div>
     </QuickForm>
