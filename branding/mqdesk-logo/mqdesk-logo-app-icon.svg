@@ -1,0 +1,6 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256" role="img" aria-labelledby="title">
+  <title id="title">MQDesk app icon</title>
+  <rect width="256" height="256" rx="62" fill="#116CEB"/>
+  <path d="M52 142H82L100 92L126 164L150 108L170 142.64H204" fill="none" stroke="#fff" stroke-width="16" stroke-linecap="round" stroke-linejoin="round"/>
+  <circle cx="52" cy="142" r="8" fill="#fff"/>
+</svg>

@@ -1,0 +1,6 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256" role="img" aria-labelledby="title">
+  <title id="title">MQDesk favicon</title>
+  <rect width="256" height="256" rx="62" fill="#116CEB"/>
+  <path d="M48 142H78L100 88L126 166L151 106L176 142.64H208" fill="none" stroke="#fff" stroke-width="19" stroke-linecap="round" stroke-linejoin="round"/>
+  <circle cx="48" cy="142" r="9" fill="#fff"/>
+</svg>
