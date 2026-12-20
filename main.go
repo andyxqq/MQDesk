@@ -234,6 +234,9 @@ func (Desktop) Stream(ctx context.Context, topic string, rate int, channel *mygo
 }
 
 func (Desktop) Ready() error {
+	if os.Getenv("MQDESK_STARTUP_LOG") != "" {
+		log.Printf("startup frontend-ready")
+	}
 	if file := os.Getenv("MQDESK_READY_FILE"); file != "" {
 		return os.WriteFile(file, []byte(strconv.FormatInt(time.Now().UnixMilli(), 10)), 0600)
 	}
@@ -289,25 +292,35 @@ func enableCloseToTray(window *mygo.Window, store *storage.Store) {
 }
 
 func main() {
+	startup := time.Now()
+	startupLog := func(phase string) {
+		if os.Getenv("MQDESK_STARTUP_LOG") != "" {
+			log.Printf("startup %s +%s", phase, time.Since(startup).Round(time.Millisecond))
+		}
+	}
 	web, err := fs.Sub(assets, "frontend/dist")
 	if err != nil {
 		log.Fatal(err)
 	}
 	mygo.SetFrontend(web)
+	startupLog("frontend")
 	mygo.App.SetName("MQDesk")
 	store, err := openStore()
 	if err != nil {
 		log.Fatal(err)
 	}
+	startupLog("store")
 	defer store.Close()
 	mqttService := &mqtt.Service{Record: store.RecordMessage, Sessions: store}
 	scheduled := scheduler.New(store, mqttService)
 	if err := scheduled.Start(); err != nil {
 		log.Fatal(err)
 	}
+	startupLog("scheduler")
 	defer scheduled.Close()
 	mygo.Bind(Desktop{mqtt: mqttService, store: store, scheduler: scheduled})
 	mygo.App.WhenReady(func() {
+		startupLog("app-ready")
 		url := "/"
 		switch rate := os.Getenv("MQDESK_BENCHMARK"); rate {
 		case "100", "1000":
@@ -320,6 +333,7 @@ func main() {
 			HideWindowButtons: runtime.GOOS == "windows" || runtime.GOOS == "darwin",
 		}
 		window := mygo.NewWindow(opts)
+		startupLog("window-created")
 		enableCloseToTray(window, store)
 	})
 	if err := mygo.App.Run(); err != nil {
