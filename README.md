@@ -1,92 +1,157 @@
+<p align="center">
+  <img src="branding/mqdesk-logo/mqdesk-logo-horizontal.svg" alt="MQDesk" width="360">
+</p>
+
+<p align="center">
+  A lightweight desktop MQTT debugging tool for Windows
+</p>
+
+<p align="center">
+  MQTT 3.1.1 · MQTT 5.0 · MQTT · MQTTS · WS · WSS
+</p>
+
+<p align="center">
+  <a href="README.zh-CN.md">简体中文</a> ·
+  <a href="LICENSE">MIT License</a>
+</p>
+
 # MQDesk
 
-MQDesk 是 Windows MQTT 调试工具，使用 MyGo WebView2、Go 和 React。桌面端支持通过 MQTT、MQTTS、WS 和 WSS 连接真实 MQTT 3.1.1 和 MQTT 5.0 Broker。内置示例连接和浏览器原型使用模拟数据。
+MQDesk is a desktop MQTT debugging tool for inspecting, publishing, and testing MQTT messages. It provides a focused workspace for connecting to MQTT brokers, managing subscriptions, reviewing message history, and working with text or binary payloads.
 
-## 运行
+> MQDesk is currently an early-stage project. The first release targets Windows x64.
 
-双击 [MQDesk.exe](./build/MQDesk.exe)。前端已经嵌入 EXE，运行需要 Windows WebView2 Runtime。
+<p align="center">
+  <img src="MQDesk.png" alt="MQDesk message workspace" width="920">
+</p>
 
-源码构建需要 Go 1.27.3、Node.js 和 npm。在项目根目录执行 `powershell -NoProfile -File build.ps1`，产物位于 `build/MQDesk.exe`。
+<p align="center">
+  <img src="MQDesk-connection.png" alt="MQDesk connection settings" width="720">
+</p>
 
-## 连接 Broker
+## Features
 
-在桌面端点击「新建连接」，填写 Broker 主机、端口和独立的 Client ID，再点击「连接」。连接支持用户名、密码、会话、Keep Alive、超时及自动重连配置。
+- MQTT 3.1.1 and MQTT 5.0
+- MQTT, MQTTS, WebSocket, and secure WebSocket transports
+- Multiple connections, groups, subscriptions, and automatic reconnect
+- Persistent MQTT sessions with session recovery status
+- Publish and inspect Text, JSON, HEX, and Base64 payloads
+- Real-time message list with topic search and receive/send statistics
+- Local message history with filtering and JSON or CSV export
+- Last Will and Testament configuration
+- Scheduled publishing, variables, favorites, and quick commands
+- Plain and password-protected connection backups
+- Local SQLite storage for profiles and archived messages
+- English and Simplified Chinese interface
 
-真实连接和订阅保存在 `%LOCALAPPDATA%\MQDesk\mqdesk.sqlite3`。Windows 使用 DPAPI 加密密码，macOS 使用系统钥匙串保管 AES-GCM 密钥，数据库只保存密码密文。重启后加载保存的配置，连接保持离线，可从「历史消息」查看已归档的记录。
+## Download
 
-### 持久会话
+Download the latest Windows build from [GitHub Releases](https://github.com/andyxqq/MQDesk/releases).
 
-MQTT 3.1.1 关闭 Clean Session 即可请求恢复会话。MQTT 5.0 关闭 Clean Start，并将会话过期时间设为正数（例如 3600 秒）。默认 0 表示断开时结束会话。开启 Clean Start 会在每次连接时请求新会话。连接日志显示会话恢复状态和 MQTT 5.0 连接原因码。
+MQDesk currently provides Windows x64 builds. Windows WebView2 Runtime is required to run the desktop application.
 
-保持连接配置、Broker 地址、用户名和 Client ID 一致。Broker 确认恢复会话后，MQDesk 根据上次确认的订阅，仅同步新增、删除、禁用及 QoS 变化。新会话会重新订阅所有启用的主题。升级前或其他客户端创建的订阅没有本地确认记录，如需清除，可先用 Clean Start 或 Clean Session 连接一次。
+## Quick start
 
-应用内容延伸到标题栏。macOS 保留左侧红黄绿按钮，Windows 使用右侧自绘窗口按钮。拖动标题栏空白处可移动窗口。
+1. Download and start `MQDesk.exe`.
+2. Select **New connection**.
+3. Enter the broker host, port, and a unique client ID.
+4. Connect and add a subscription.
+5. Publish a message from the message editor.
 
-可用 EMQX 公共 Broker `broker.emqx.io:1883` 验证收发。为测试主题加上独有前缀，并使用合成消息。公共 Broker 的 TCP 连接不加密。
+For a quick test, you can use `broker.emqx.io:1883`. This is a public, unencrypted TCP broker. Use synthetic topics and messages, and do not send credentials or private data.
 
-## 连接与遗嘱
+## Connection support
 
-选择 MQTT、MQTTS、WS、WSS 时，默认端口分别为 1883、8883、8083、8084。按 Broker 的监听配置修改端口。WS 和 WSS 的路径默认 `/mqtt`，支持查询参数。
+| Transport | Typical default port |
+| --- | ---: |
+| MQTT | 1883 |
+| MQTTS | 8883 |
+| WS | 8083 |
+| WSS | 8084 |
 
-MQTTS 和 WSS 要求 TLS 1.2 或更高版本，始终验证证书链和主机名。默认使用系统信任库。使用私有 CA 时，在连接设置中粘贴 PEM 证书，当前连接将只信任所填证书。请勿粘贴私钥。
+TLS connections require TLS 1.2 or later and validate the certificate chain and host name. A private CA can be supplied for an individual connection. Never paste a private key into the connection settings.
 
-开启遗嘱消息后，填写主题、内容、QoS 和 Retain。支持 Text、JSON、HEX 和 Base64，解码后最多 65535 字节。Broker 检测到异常断开后发布遗嘱，正常断开不会触发。可用另一客户端订阅遗嘱主题，再中断测试客户端网络验证。
+MQTT 3.1.1 uses Clean Session for session behavior. MQTT 5.0 uses Clean Start and session expiry. Keep the broker address, client ID, and session settings consistent when testing session recovery.
 
-MQDesk 备份在 `path`、`mqdeskCaPem`、`mqdeskWill` 中保留路径、CA 和遗嘱配置。分享前检查查询参数和遗嘱内容是否包含敏感信息。
+## Messages and history
 
-## 二进制消息与统计
+The message editor supports Text, JSON, HEX, and Base64 input. Received and published payloads can be viewed as UTF-8, ASCII, HEX, or Base64. Message history can be filtered by topic, time, and direction, then exported as JSON or CSV. Binary payloads are stored as Base64 in exports.
 
-发布区可选 JSON、Text、HEX 或 Base64。HEX 支持连续输入或用空白分隔，Base64 使用标准字母表并按需补齐 `=`。例如 `00 FF 41` 和 `AP9B` 都会发送 3 个字节。草稿、发送历史、收藏、快捷指令和定时任务保留输入格式。
+The desktop application stores profiles and message history in a local SQLite database. Message archiving can be configured globally, and archived messages can be removed by retention policy or connection deletion.
 
-展开消息可切换 UTF-8、ASCII、HEX 和 Base64。ASCII 用 `.` 表示不可打印字节。复制内容使用当前显示格式，切换显示不改变原始数据。每个连接分别累计收发条数和 Payload 字节数，不含 MQTT 报文头。列表淘汰旧消息不影响统计，清空消息或重启应用会重置统计。
+## Backups
 
-## 历史消息与导出
+Connection backups can include groups, subscriptions, variables, Last Will settings, favorites, scheduled tasks, preferences, and quick commands.
 
-桌面端在本机 SQLite 中保存真实连接收到的消息和成功发布的消息（含定时发布）。在消息记录栏点击「历史消息」，可按主题片段、时间和方向筛选，每页 50 条。演示连接只显示实时缓存。
+- Plain exports omit connection passwords, but other configuration values remain readable.
+- Encrypted exports include connection passwords and use an independent backup password.
+- Review host names, query parameters, certificates, Last Will content, and exported messages before sharing a file.
 
-「全局归档设置」默认开启，每个连接保留最近 10,000 条且不超过 30 天。天数设为 0 可取消时间限制。缩小范围会立即清理超限记录。关闭归档后停止写入，已有记录仍受保留规则限制。清空实时列表不影响归档，删除连接会同时删除其归档。
+## Build from source
 
-可导出当前连接的全部归档或全部筛选结果。JSON 和 CSV 使用 UTC 时间，方向 `rx` 为接收、`tx` 为发送。二进制内容使用 Base64。CSV 对可能被表格软件当作公式的字段添加单引号，原始内容请使用 JSON。归档与导出文件可能包含敏感消息，请妥善保管。
+### Requirements
 
-设置中的连接备份支持空分组和多级分组，不包含消息历史。点击「导出连接」可选择明文导出或加密导出：明文导出省略登录密码，变量、遗嘱等内容仍可直接读取；加密导出会将连接密码一起写入加密备份，只需输入一次至少 8 个字符的独立备份密码。请妥善保管备份密码，遗忘后无法恢复。
+- Windows for the desktop build and runtime
+- Go 1.27.3
+- Node.js with Corepack
+- pnpm 10.34.10
+- Windows WebView2 Runtime for desktop execution
 
-连接和分组始终全部导出。导出对话框还可选择是否包含收藏、定时任务、偏好设置和快捷指令，并可通过「全部」一次勾选或取消。桌面端点击导出后会弹出系统保存对话框选择文件位置，取消时不会生成文件；浏览器端回退为直接下载。消息历史导出同样在桌面端选择保存位置。未选择收藏、定时任务和偏好设置时保持 MQTTX JSON 数组格式；选择这些附加内容时使用带 `format: "mqdesk-backup"` 和 `version: 2` 的 MQDesk 扩展备份，快捷指令保存在对应连接记录的 `mqdeskQuickCommands` 中。导入扩展备份时，收藏和定时任务会重新关联到新导入的连接并生成新 ID；引用了未导入连接的条目会被跳过。
-
-在另一台设备选择「导入连接」，打开加密 JSON 文件，输入备份密码即可新增连接。导入后由目标系统重新保护登录密码。加密备份仅供 MQDesk 使用，版本 1 使用 PBKDF2-SHA256（60 万次迭代、随机 16 字节盐）和 AES-256-GCM（随机 12 字节 IV）保护整个配置。
-
-## 验证
-
-在 `frontend` 目录运行以下命令。桌面测试使用已构建的 EXE。
+Build the frontend and desktop application from the repository root:
 
 ```powershell
-node --test profileTransfer.test.mjs payload.test.mjs
-npm test
-npm run test:desktop
-npm run test:desktop -- --mqtt
-npm run test:desktop -- --public
-npm run test:desktop -- --measure
+corepack enable
+powershell -NoProfile -File build.ps1
 ```
 
-浏览器回归测试使用安装在本机的 Edge。桌面回归测试使用 WebView2，覆盖 Go 推送启停、中文文本提交和 10 万条模拟历史的虚拟渲染、展开、暂停与恢复跟随。性能测试另外采样进程树空闲内存，并按每秒 100 条及 1,000 条分别持续回放 60 秒。
+The executable is written to `build/MQDesk.exe`.
 
-`--mqtt` 使用本地回环 Broker 验证双客户端收发、强制断线后的订阅恢复与手动断开，并通过关闭后再次启动验证连接和订阅恢复。`--public` 使用 EMQX 公共 Broker 验证双客户端收发。
+To build the frontend separately:
 
-正常模式下，每个连接的实时列表最多保留 500 条消息，Topic 的 UTF-8 字节数与原始 Payload 字节数合计最多 16 MiB。超限时淘汰最旧记录。单条超过 16 MiB 的消息跳过实时列表，仍计入统计，归档规则不变。性能测试通过 `MQDESK_BENCHMARK` 载入 10 万条合成历史，测试中的回放消息由 Go 生成。
+```powershell
+cd frontend
+pnpm install --frozen-lockfile
+pnpm run build
+```
 
-## M0-2 性能记录
+## Testing
 
-测试环境为 Windows 11、Core i5-8500、32 GB 内存。Windows x64 Release EXE 约 10.7 MiB。
+Run Go tests from the repository root:
 
-| 指标 | 实测 |
-| --- | --- |
-| 新 WebView2 配置首次启动 | 0.84–0.95 秒，三组样本 |
-| 同一配置后续启动 | 常规样本 0.69–1.23 秒。三组的第二次启动均出现 5.81–7.06 秒长尾 |
-| 长尾阶段 | 分段采样时，原生窗口在 61 毫秒出现，前端渲染并完成 Go 就绪回报在 5.81 秒 |
-| 空闲 30 秒进程树私有工作集 | 默认工作台 105.2 MiB，10 万条合成历史 128.7 MiB。两次 CPU 采样均为 0% |
-| 持续回放 | 100 条/秒和 1,000 条/秒各跑 60 秒，消息序号分别前进 6,000 和 60,000，虚拟列表挂载行数低于 60 |
+```powershell
+go test ./...
+```
 
-启动采样关闭了 WebView2 调试端口，并从临时工作目录启动 EXE。首次启动时间以新 WebView2 配置为条件，未进行系统重启后的冷启动采样。内存和回放数据由 WebView2 自动化测试采集。
+Run frontend tests and the production build:
+
+```powershell
+cd frontend
+pnpm install --frozen-lockfile
+pnpm test
+pnpm run build
+```
+
+Desktop regression tests use a built executable and WebView2. Some scenarios use a local MQTT broker or the public EMQX broker:
+
+```powershell
+pnpm run test:desktop
+pnpm run test:desktop -- --mqtt
+pnpm run test:desktop -- --public
+pnpm run test:desktop -- --measure
+```
+
+## Data and security
+
+- Windows connection passwords are protected with Windows DPAPI.
+- macOS source builds use the system Keychain for the encryption key.
+- TLS connections validate certificate chains and host names.
+- Connection backups and message exports may contain sensitive information.
+- Never commit credentials, private keys, real broker data, database files, or connection backups.
+
+## Project status
+
+MQDesk is under active development. APIs, backup formats, and platform support may change before the first stable release. See the repository history and GitHub Releases for version-specific changes.
 
 ## License
 
-[MIT](./LICENSE)
+MQDesk is licensed under the [MIT License](LICENSE).

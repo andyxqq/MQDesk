@@ -1,0 +1,157 @@
+<p align="center">
+  <img src="branding/mqdesk-logo/mqdesk-logo-horizontal.svg" alt="MQDesk" width="360">
+</p>
+
+<p align="center">
+  面向 Windows 的轻量级桌面 MQTT 调试工具
+</p>
+
+<p align="center">
+  MQTT 3.1.1 · MQTT 5.0 · MQTT · MQTTS · WS · WSS
+</p>
+
+<p align="center">
+  <a href="README.md">English</a> ·
+  <a href="LICENSE">MIT License</a>
+</p>
+
+# MQDesk
+
+MQDesk 是一款桌面 MQTT 调试工具，用于连接 MQTT Broker、管理订阅、查看和发布消息、检查文本或二进制 Payload，并保留本地消息记录。
+
+> MQDesk 目前仍处于早期开发阶段，首个版本面向 Windows x64。
+
+<p align="center">
+  <img src="MQDesk.png" alt="MQDesk 消息工作区" width="920">
+</p>
+
+<p align="center">
+  <img src="MQDesk-connection.png" alt="MQDesk 连接设置" width="720">
+</p>
+
+## 功能
+
+- 支持 MQTT 3.1.1 和 MQTT 5.0
+- 支持 MQTT、MQTTS、WebSocket 和安全 WebSocket
+- 支持多个连接、分组、订阅和自动重连
+- 支持持久会话和会话恢复状态查看
+- 支持 Text、JSON、HEX 和 Base64 Payload
+- 支持实时消息列表、Topic 搜索和收发统计
+- 支持本地消息历史、筛选以及 JSON / CSV 导出
+- 支持遗嘱消息配置
+- 支持定时发布、变量、收藏和快捷指令
+- 支持明文连接备份和加密连接备份
+- 使用本地 SQLite 保存连接配置和归档消息
+- 支持简体中文和英文界面
+
+## 下载
+
+从 [GitHub Releases](https://github.com/andyxqq/MQDesk/releases) 下载最新 Windows 版本。
+
+当前提供 Windows x64 版本。运行桌面应用需要 Windows WebView2 Runtime。
+
+## 快速开始
+
+1. 下载并启动 `MQDesk.exe`。
+2. 点击「新建连接」。
+3. 填写 Broker 主机、端口和独立的 Client ID。
+4. 连接 Broker 并添加订阅。
+5. 在发布消息编辑器中发送消息。
+
+可以使用 `broker.emqx.io:1883` 快速验证功能。该 Broker 是公共明文 TCP 服务，请使用合成的 Topic 和消息，不要发送凭据或隐私数据。
+
+## 连接方式
+
+| 方式 | 常见默认端口 |
+| --- | ---: |
+| MQTT | 1883 |
+| MQTTS | 8883 |
+| WS | 8083 |
+| WSS | 8084 |
+
+TLS 连接要求 TLS 1.2 或更高版本，并始终验证证书链和主机名。单个连接可以配置私有 CA。请勿在连接设置中粘贴私钥。
+
+MQTT 3.1.1 使用 Clean Session 控制会话行为。MQTT 5.0 使用 Clean Start 和会话过期时间。测试会话恢复时，应保持 Broker 地址、Client ID 和会话配置一致。
+
+## 消息和历史记录
+
+发布编辑器支持 Text、JSON、HEX 和 Base64。收到和发布的 Payload 可以使用 UTF-8、ASCII、HEX 或 Base64 查看。消息历史支持按 Topic、时间和方向筛选，并可导出为 JSON 或 CSV。导出文件中的二进制 Payload 使用 Base64 表示。
+
+桌面端使用本地 SQLite 保存连接配置和消息历史。可以设置全局归档规则，也可以按保留策略或删除连接清理归档消息。
+
+## 连接备份
+
+连接备份可以包含分组、订阅、变量、遗嘱消息、收藏、定时任务、偏好设置和快捷指令。
+
+- 明文导出不包含连接密码，但其他配置值仍然可读取。
+- 加密导出包含连接密码，需要单独设置备份密码。
+- 分享文件前，请检查主机地址、查询参数、证书、遗嘱内容和导出的消息。
+
+## 从源码构建
+
+### 环境要求
+
+- Windows 桌面构建和运行环境
+- Go 1.27.3
+- 带 Corepack 的 Node.js
+- pnpm 10.34.10
+- Windows WebView2 Runtime
+
+在仓库根目录执行：
+
+```powershell
+corepack enable
+powershell -NoProfile -File build.ps1
+```
+
+可执行文件输出到 `build/MQDesk.exe`。
+
+单独构建前端：
+
+```powershell
+cd frontend
+pnpm install --frozen-lockfile
+pnpm run build
+```
+
+## 测试
+
+在仓库根目录运行 Go 测试：
+
+```powershell
+go test ./...
+```
+
+运行前端测试和生产构建：
+
+```powershell
+cd frontend
+pnpm install --frozen-lockfile
+pnpm test
+pnpm run build
+```
+
+桌面回归测试使用已构建的 EXE 和 WebView2。部分场景使用本地 MQTT Broker 或 EMQX 公共 Broker：
+
+```powershell
+pnpm run test:desktop
+pnpm run test:desktop -- --mqtt
+pnpm run test:desktop -- --public
+pnpm run test:desktop -- --measure
+```
+
+## 数据和安全
+
+- Windows 连接密码使用 Windows DPAPI 保护。
+- macOS 源码构建使用系统钥匙串保存加密密钥。
+- TLS 连接验证证书链和主机名。
+- 连接备份和消息导出可能包含敏感信息。
+- 请勿提交凭据、私钥、真实 Broker 数据、数据库文件或连接备份。
+
+## 项目状态
+
+MQDesk 仍在积极开发中。首个稳定版本发布前，接口、备份格式和平台支持范围可能发生变化。版本变化请查看 Git 历史和 GitHub Releases。
+
+## License
+
+MQDesk 使用 [MIT License](LICENSE)。
