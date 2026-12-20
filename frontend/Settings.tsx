@@ -280,7 +280,7 @@ export function Settings({
           >
             {Object.entries(languages).map(([value, label]) => (
               <option key={value} value={value}>
-                {tr(label)}
+                {label}
               </option>
             ))}
           </select>
