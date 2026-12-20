@@ -1,7 +1,8 @@
 import { useEffect, useState } from "react";
-import { Activity, Copy, Minus, Square, X } from "lucide-react";
+import { Copy, Minus, Square, X } from "lucide-react";
 import { useTranslation } from "react-i18next";
 import { desktopWindow, isMac } from "./desktop";
+import { BrandMark } from "./BrandMark";
 
 function WindowControls({ onError }: { onError: (message: string) => void }) {
   const { t } = useTranslation();
@@ -102,7 +103,7 @@ export function TitleBar({ onError }: { onError: (message: string) => void }) {
   return (
     <header className="titlebar">
       <span className="titlebar-brand">
-        <Activity size={17} strokeWidth={2.6} /> MQ Desk
+        <BrandMark /> MQ Desk
       </span>
       {desktopWindow && <WindowControls onError={onError} />}
     </header>

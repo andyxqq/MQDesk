@@ -35,7 +35,6 @@ import {
   LoaderCircle,
   Braces,
   X,
-  Activity,
   FolderOpen,
   History,
   Menu,
@@ -68,6 +67,7 @@ import { MessageArchive } from "./MessageArchive";
 import { MessageList } from "./MessageList";
 import { formatPayload } from "./formatPayload";
 import { TitleBar } from "./TitleBar";
+import { BrandMark } from "./BrandMark";
 import { Modal, dismissModal } from "./Modal";
 import {
   FavoritesDialog,
@@ -1908,7 +1908,7 @@ function App() {
           {!isDesktop && (
             <header className="brand">
               <span className="logo">
-                <Activity size={23} strokeWidth={2.6} />
+                <BrandMark />
               </span>
               MQ Desk
               <div className="grow" />

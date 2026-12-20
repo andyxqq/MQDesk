@@ -120,7 +120,9 @@ h2 {
   font-weight: 680;
 }
 .titlebar-brand svg {
-  color: var(--blue);
+  width: 20px;
+  height: 20px;
+  display: block;
 }
 .window-controls {
   --app-region: no-drag;
@@ -232,7 +234,7 @@ aside > section:not(.subs) {
 .logo {
   display: grid;
   place-items: center;
-  background: linear-gradient(145deg, #48a8ff, #0966f6 75%);
+  background: #116ceb;
   height: 33px;
   width: 33px;
   border-radius: 10px;
@@ -242,8 +244,9 @@ aside > section:not(.subs) {
     inset 0 1px 2px #ffffff63;
 }
 .logo svg {
-  width: 24px;
-  height: 24px;
+  width: 33px;
+  height: 33px;
+  display: block;
 }
 .icon {
   width: 30px;
