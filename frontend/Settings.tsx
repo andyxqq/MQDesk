@@ -1,5 +1,7 @@
 import { useEffect, useRef, useState, type ChangeEvent } from "react";
 import { Download, Upload } from "lucide-react";
+import i18n, { languages } from "./i18n";
+import { useTranslation } from "react-i18next";
 import { Modal, dismissModal } from "./Modal";
 import {
   encryptedBackup,
@@ -66,6 +68,7 @@ export function Settings({
   tell,
   version,
 }: SettingsProps) {
+  const { t } = useTranslation();
   const picker = useRef<HTMLInputElement>(null);
   const [pending, setPending] = useState<
     "preferences" | "import" | "export" | null
@@ -194,7 +197,8 @@ export function Settings({
         ? "mqdesk-encrypted.json"
         : "mqdesk-connections.json";
       const saved = await saveFile(filename, text, "application/json");
-      if (saved.canceled) return report("已取消导出");
+      if (saved.canceled)
+        return report(t("auto.c8feb7b4cf", { defaultValue: "已取消导出" }));
       setExportOpen(false);
       setEncrypted(false);
       setPassword("");
@@ -210,9 +214,9 @@ export function Settings({
   return (
     <div className="settings-panel">
       <section className="settings-section">
-        <h3>偏好设置</h3>
+        <h3>{t("preferences")}</h3>
         <label className="settings-row">
-          <span>外观主题</span>
+          <span>{t("appearance")}</span>
           <select
             value={preferences.theme}
             aria-disabled={pending !== null}
@@ -230,11 +234,30 @@ export function Settings({
             ))}
           </select>
         </label>
+        <label className="settings-row">
+          <span>{t("language")}</span>
+          <select
+            value={preferences.language}
+            aria-label="语言"
+            onChange={(event) => {
+              const language = event.currentTarget
+                .value as Preferences["language"];
+              void i18n.changeLanguage(language);
+              void update({ ...preferences, language });
+            }}
+          >
+            {Object.entries(languages).map(([value, label]) => (
+              <option key={value} value={value}>
+                {label}
+              </option>
+            ))}
+          </select>
+        </label>
         <label
           className="settings-row"
           title="在编辑器和展开的消息中格式化完整的 JSON 片段，保留其余文本。发送仍严格校验。"
         >
-          <span>JSON 容错格式化</span>
+          <span>{t("tolerantJson")}</span>
           <input
             type="checkbox"
             role="switch"
@@ -246,7 +269,7 @@ export function Settings({
           className="settings-row"
           title={`保存最近 ${MIN_HISTORY_LIMIT}–${MAX_HISTORY_LIMIT} 条发送记录`}
         >
-          <span>发送历史上限</span>
+          <span>{t("historyLimit")}</span>
           <input
             type="number"
             min={MIN_HISTORY_LIMIT}
@@ -265,7 +288,7 @@ export function Settings({
           />
         </label>
         <label className="settings-row">
-          <span>关闭窗口时最小化到托盘</span>
+          <span>{t("closeToTray")}</span>
           <input
             type="checkbox"
             role="switch"
@@ -281,17 +304,15 @@ export function Settings({
         </label>
       </section>
       <section className="settings-section">
-        <h3>连接备份</h3>
+        <h3>{t("backup.title")}</h3>
         <p>
-          {unlock
-            ? "检测到加密备份。输入导出时设置的密码，解密后将新增连接。"
-            : "使用 MQTTX JSON 格式导入或导出分组、连接和订阅。导入时新增连接。"}
+          {unlock ? t("backup.encryptedHint") : t("backup.plainHint")}
         </p>
         {unlock && (
           <input
             type="password"
-            aria-label="备份密码"
-            placeholder="备份密码"
+            aria-label={t("backup.password")}
+            placeholder={t("backup.password")}
             autoComplete="off"
             disabled={!!pending}
             value={password}
@@ -301,14 +322,14 @@ export function Settings({
         {unlock ? (
           <div className="settings-actions">
             <button className="btn" disabled={!!pending} onClick={resetBackup}>
-              取消
+              {t("auto.4d0b4688c7", { defaultValue: "取消" })}
             </button>
             <button
               className="btn primary"
               disabled={!!pending || !password}
               onClick={() => importBackup(() => unlock(password))}
             >
-              {pending === "import" ? "导入中…" : "解密并导入"}
+              {pending === "import" ? t("backup.importing") : t("backup.decryptImport")}
             </button>
           </div>
         ) : (
@@ -327,7 +348,7 @@ export function Settings({
               onClick={() => picker.current?.click()}
             >
               <Download aria-hidden="true" />
-              {pending === "import" ? "导入中…" : "导入连接"}
+              {pending === "import" ? t("backup.importing") : t("backup.import")}
             </button>
             <button
               type="button"
@@ -343,7 +364,7 @@ export function Settings({
               }}
             >
               <Upload aria-hidden="true" />
-              导出连接
+              {t("backup.export")}
             </button>
           </div>
         )}
@@ -352,9 +373,9 @@ export function Settings({
         </p>
       </section>
       {exportOpen && (
-        <Modal title="导出连接" className="backup-dialog" close={closeExport}>
+        <Modal title={t("backup.exportTitle")} className="backup-dialog" close={closeExport}>
           <form
-            aria-label="导出连接"
+            aria-label={t("backup.exportTitle")}
             onSubmit={(event) => {
               event.preventDefault();
               void exportFile();
@@ -362,7 +383,7 @@ export function Settings({
           >
             <fieldset disabled={pending !== null}>
               <label>
-                明文导出（不含密码）
+                {t("backup.plain")}
                 <input
                   type="radio"
                   name="backup-export-mode"
@@ -374,7 +395,7 @@ export function Settings({
                 />
               </label>
               <label>
-                加密导出（包含连接密码）
+                {t("backup.encrypted")}
                 <input
                   type="radio"
                   name="backup-export-mode"
@@ -394,9 +415,11 @@ export function Settings({
                 />
               )}
               <fieldset className="backup-extras">
-                <legend>附加内容</legend>
+                <legend>
+                  {t("auto.c38f0432e0", { defaultValue: "附加内容" })}
+                </legend>
                 <label>
-                  全部
+                  {t("auto.778fc8f994", { defaultValue: "全部" })}
                   <input
                     type="checkbox"
                     checked={exportOptionKeys.every(
@@ -448,7 +471,7 @@ export function Settings({
               </p>
               <footer>
                 <button type="button" className="btn" onClick={dismissModal}>
-                  取消
+                  {t("auto.4d0b4688c7", { defaultValue: "取消" })}
                 </button>
                 <button
                   type="submit"
@@ -463,7 +486,7 @@ export function Settings({
         </Modal>
       )}
       <div className="settings-row settings-version">
-        <span>版本</span>
+        <span>{t("auto.989d1affa0", { defaultValue: "版本" })}</span>
         <span>{version}</span>
       </div>
     </div>

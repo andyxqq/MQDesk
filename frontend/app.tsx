@@ -46,6 +46,7 @@ import {
   Bookmark,
   Clock,
 } from "lucide-react";
+import { useTranslation } from "react-i18next";
 import { Editor } from "./Editor";
 import {
   appendEvents,
@@ -422,6 +423,7 @@ function sidebarSection(ratio: number) {
 const historyLimitKey = "mqdesk.historyLimit";
 const defaultPreferences: Preferences = {
   theme: "light",
+  language: "zh-CN",
   closeToTray: false,
   historyLimit: 500,
 };
@@ -461,6 +463,7 @@ function Icon({
   );
 }
 function App() {
+  const { t } = useTranslation();
   const [connections, setConnections] = useState(() =>
       initial.filter(
         (profile) => !localStorage.getItem(hiddenDemoKey(profile.id)),
@@ -1860,12 +1863,11 @@ function App() {
               {showRoot ? (
                 "移到根目录"
               ) : (
-                <>
-                  连接 <small>{connections.length}</small>
+                <>{t("connections")}<small>{connections.length}</small>
                 </>
               )}
               <div className="grow" />
-              <Icon title="设置" onClick={openSettings}>
+              <Icon title={t("settings")} onClick={openSettings}>
                 <SettingsIcon />
               </Icon>
               {isDesktop && (
@@ -2057,8 +2059,7 @@ function App() {
                 className="subs"
                 style={sidebarRatio ? sidebarSection(sidebarRatio) : undefined}
               >
-                <header>
-                  订阅 <small>{c.subscriptions.length}</small>
+                <header>{t("ui.subscriptions")}<small>{c.subscriptions.length}</small>
                   <div className="grow" />
                   <Icon
                     title="添加订阅"
@@ -2283,12 +2284,12 @@ function App() {
         )}
         <main>
           {settingsOpen ? (
-            <section className="panel workspace-page" aria-label="设置">
+            <section className="panel workspace-page" aria-label={t("settings")}>
               <header>
                 <Icon title="返回工作台" onClick={() => setSettingsOpen(false)}>
                   <ArrowLeft />
                 </Icon>
-                <h2>设置</h2>
+                <h2>{t("settings")}</h2>
               </header>
               <Settings
                 groups={groups.filter(
@@ -2343,7 +2344,7 @@ function App() {
                 )}
               </header>
               <div className="empty">
-                <p>暂无连接</p>
+                <p>{t("noConnections")}</p>
                 <button
                   className="btn primary"
                   disabled={!profilesReady}
@@ -2352,8 +2353,7 @@ function App() {
                     dialog("新建连接");
                   }}
                 >
-                  <Plus /> 新建连接
-                </button>
+                  <Plus />{t("newConnection")}</button>
               </div>
             </section>
           ) : (
@@ -2399,11 +2399,9 @@ function App() {
                   </p>
                 </div>
                 <div className="stats">
-                  <ArrowDownLeft />
-                  接收 <strong>{c.totals.rx}</strong> {c.totals.rxBytes} B
+                  <ArrowDownLeft />{t("ui.received")}<strong>{c.totals.rx}</strong> {c.totals.rxBytes} B
                   <em />
-                  <ArrowUpRight />
-                  发送 <strong>{c.totals.tx}</strong> {c.totals.txBytes} B
+                  <ArrowUpRight />{t("ui.send")}<strong>{c.totals.tx}</strong> {c.totals.txBytes} B
                 </div>
                 <button
                   className="variables-button"
@@ -2412,7 +2410,7 @@ function App() {
                   onClick={() => dialog("连接变量")}
                 >
                   <Braces />
-                  <span>变量</span>
+                  <span>{t("ui.variables")}</span>
                   {Object.keys(c.variables).length || null}
                 </button>
                 <Icon title="连接设置" onClick={() => dialog("连接设置")}>
@@ -2470,7 +2468,7 @@ function App() {
               ) : (
                 <section className="panel log">
                   <header>
-                    <h2>消息记录</h2>
+                    <h2>{t("ui.messageHistory")}</h2>
                     <div className="tabs">
                       {["全部", "接收", "发送"].map((t) => (
                         <button
@@ -2509,17 +2507,17 @@ function App() {
                       onClick={() => setArchiveOpen(true)}
                     >
                       <History />
-                      <span>历史消息</span>
+                      <span>{t("ui.history")}</span>
                     </button>
                     <button
                       className="open-events"
-                      title="连接日志"
+                      title={t("connectionLog")}
                       onClick={() => setShowEvents(true)}
                     >
                       <ListFilter />
-                      <span>连接日志</span>
+                      <span>{t("connectionLog")}</span>
                     </button>
-                    <Icon title="清空记录" onClick={() => dialog("清空记录")}>
+                    <Icon title={t("ui.clearRecords")} onClick={() => dialog("清空记录")}>
                       <Trash2 />
                     </Icon>
                   </header>
@@ -2530,11 +2528,11 @@ function App() {
                     </button>
                   )}
                   <div className="gridrow headings">
-                    <span>时间</span>
-                    <span>方向</span>
+                    <span>{t("ui.time")}</span>
+                    <span>{t("ui.direction")}</span>
                     <span>主题 / 消息内容</span>
                     <span>QoS</span>
-                    <span>大小</span>
+                    <span>{t("ui.size")}</span>
                     <span />
                   </div>
                   <MessageList
@@ -2604,7 +2602,7 @@ function App() {
                 }}
               >
                 <header>
-                  <h2>发布消息</h2>
+                  <h2>{t("ui.publishMessage")}</h2>
                   <button
                     className="quick-toggle"
                     aria-expanded={quickOpen}
@@ -2741,7 +2739,7 @@ function App() {
                   <small>{payloadSize}</small>
                   <button
                     className="primary btn"
-                    aria-label="发送"
+                    aria-label={t("ui.send")}
                     onClick={send}
                     disabled={!c.online}
                   >
@@ -2785,9 +2783,7 @@ function App() {
                     className="btn"
                     onClick={dismissModal}
                     disabled={savingProfile}
-                  >
-                    取消
-                  </button>
+                  >{t("backup.cancel")}</button>
                   <button
                     className="btn danger"
                     onClick={() => changeGroup("")}
@@ -2821,9 +2817,7 @@ function App() {
                   />
                 </label>
                 <footer>
-                  <button type="button" className="btn" onClick={dismissModal}>
-                    取消
-                  </button>
+                  <button type="button" className="btn" onClick={dismissModal}>{t("backup.cancel")}</button>
                   <button className="primary btn" disabled={savingProfile}>
                     {modal === "重命名分组" ? "保存" : "创建"}
                   </button>
@@ -2837,9 +2831,7 @@ function App() {
                     className="btn"
                     onClick={dismissModal}
                     disabled={savingProfile}
-                  >
-                    取消
-                  </button>
+                  >{t("backup.cancel")}</button>
                   <button
                     className="btn danger"
                     onClick={() => void removeConnection()}
@@ -2855,9 +2847,7 @@ function App() {
                   清空当前连接的实时消息并重置收发统计？已保存的历史消息不受影响。
                 </p>
                 <footer>
-                  <button className="btn" onClick={dismissModal}>
-                    取消
-                  </button>
+                  <button className="btn" onClick={dismissModal}>{t("backup.cancel")}</button>
                   <button
                     className="btn danger"
                     onClick={() => {
@@ -3028,10 +3018,8 @@ function App() {
                     </button>
                   )}
                   <div className="grow" />
-                  <button type="button" className="btn" onClick={dismissModal}>
-                    取消
-                  </button>
-                  <button className="primary btn">保存</button>
+                  <button type="button" className="btn" onClick={dismissModal}>{t("backup.cancel")}</button>
+                  <button className="primary btn">{t("ui.save")}</button>
                 </footer>
               </form>
             ) : (
@@ -3233,6 +3221,7 @@ function ConnectionForm({
   saving: boolean;
   remove?: () => void;
 }) {
+  const { t } = useTranslation();
   const [draft, set] = useState(
     () =>
       current ?? {
@@ -3595,9 +3584,7 @@ function ConnectionForm({
           </button>
         )}
         {remove && <div className="grow" />}
-        <button type="button" className="btn" onClick={dismissModal}>
-          取消
-        </button>
+        <button type="button" className="btn" onClick={dismissModal}>{t("backup.cancel")}</button>
         <button className="primary btn" disabled={saving}>
           {saving
             ? "保存中…"

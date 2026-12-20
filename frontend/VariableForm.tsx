@@ -1,3 +1,4 @@
+import { useTranslation } from "react-i18next";
 import { useState } from "react";
 import { Plus, Trash2 } from "lucide-react";
 import { dismissModal } from "./Modal";
@@ -24,6 +25,7 @@ export function VariableForm({
   scheduled: { topic: string; name: string }[];
   save: (values: Variables) => Promise<void>;
 }) {
+  const { t } = useTranslation();
   const [rows, setRows] = useState(() => {
     const initial = Object.entries(variables).map(([name, value]) =>
       row(name, value),
@@ -76,7 +78,7 @@ export function VariableForm({
     >
       <p>
         在发布和订阅主题中使用 <code>{"device/${sn}/up"}</code>
-        。变量仅对当前连接生效，随连接备份导出，请勿填写密码。
+        {t("auto.4d52eb6aca", { defaultValue: '。变量仅对当前连接生效，随连接备份导出，请勿填写密码。' })}
       </p>
       <fieldset disabled={busy}>
         {rows.length > 0 && (
@@ -88,7 +90,7 @@ export function VariableForm({
         {rows.map((item, i) => (
           <div className="variable-row" key={item.id}>
             <input
-              aria-label="变量名"
+              aria-label={t("auto.63d5977de6", { defaultValue: '变量名' })}
               autoFocus={i === 0}
               placeholder="sn"
               spellCheck={false}
@@ -102,7 +104,7 @@ export function VariableForm({
               }
             />
             <input
-              aria-label="变量值"
+              aria-label={t("auto.8c8ca12d85", { defaultValue: '变量值' })}
               placeholder="SN001"
               spellCheck={false}
               value={item.value}
@@ -130,7 +132,7 @@ export function VariableForm({
           onClick={() => setRows([...rows, row()])}
         >
           <Plus />
-          添加变量
+          {t("auto.b7ef5a38bd", { defaultValue: '添加变量' })}
         </button>
       </fieldset>
       <p aria-live="polite" className={error ? "variable-error" : ""}>
@@ -146,7 +148,7 @@ export function VariableForm({
           disabled={busy}
           onClick={dismissModal}
         >
-          取消
+          {t("auto.4d0b4688c7", { defaultValue: '取消' })}
         </button>
         <button className="btn primary" disabled={busy || !values}>
           {busy ? "应用中…" : "保存并应用"}

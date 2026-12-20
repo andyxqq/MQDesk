@@ -1,3 +1,4 @@
+import { useTranslation } from "react-i18next";
 import { useEffect, useState } from "react";
 import { Modal } from "./Modal";
 import type { Message } from "./desktop";
@@ -38,6 +39,7 @@ export function MessageArchive({
   close: () => void;
   tell: (text: string) => void;
 }) {
+  const { t } = useTranslation();
   const demo = real ? undefined : logs;
   const [topic, setTopic] = useState("");
   const [from, setFrom] = useState("");
@@ -139,7 +141,7 @@ export function MessageArchive({
         <details className="archive-policy">
           <summary>全局归档设置</summary>
           <p>
-            条数按连接计算。缩短保留期限或减少条数会删除超出限制的历史消息。
+            {t("auto.2bca830abb", { defaultValue: '条数按连接计算。缩短保留期限或减少条数会删除超出限制的历史消息。' })}
           </p>
           {policy ? (
             <form
@@ -163,10 +165,10 @@ export function MessageArchive({
                   name="enabled"
                   defaultChecked={policy.enabled}
                 />
-                启用消息归档
+                {t("auto.8bd90dff08", { defaultValue: '启用消息归档' })}
               </label>
               <label>
-                保留条数
+                {t("auto.0221df9c5a", { defaultValue: '保留条数' })}
                 <input
                   type="number"
                   name="limit"
@@ -188,7 +190,7 @@ export function MessageArchive({
                 />
               </label>
               <button className="btn" disabled={busy}>
-                保存设置
+                {t("auto.bb79ec7c15", { defaultValue: '保存设置' })}
               </button>
             </form>
           ) : (
@@ -204,16 +206,16 @@ export function MessageArchive({
       )}
       <div className="archive-filters" onChange={() => setPages([0])}>
         <label>
-          主题
+          {t("auto.e848ddd482", { defaultValue: '主题' })}
           <input
             type="search"
-            placeholder="全部主题"
+            placeholder={t("auto.ae81f01f9c", { defaultValue: '全部主题' })}
             value={topic}
             onChange={(e) => setTopic(e.target.value)}
           />
         </label>
         <label>
-          开始时间
+          {t("auto.e8868af6eb", { defaultValue: '开始时间' })}
           <input
             type="datetime-local"
             value={from}
@@ -221,7 +223,7 @@ export function MessageArchive({
           />
         </label>
         <label>
-          结束时间
+          {t("auto.a0bb9f49ab", { defaultValue: '结束时间' })}
           <input
             type="datetime-local"
             value={to}
@@ -229,7 +231,7 @@ export function MessageArchive({
           />
         </label>
         <label>
-          方向
+          {t("auto.a88d531f32", { defaultValue: '方向' })}
           <select
             value={direction}
             onChange={(e) =>
@@ -251,10 +253,10 @@ export function MessageArchive({
             setPages([0]);
           }}
         >
-          重置
+          {t("auto.3d81345303", { defaultValue: '重置' })}
         </button>
       </div>
-      <section className="archive-results" aria-label="历史消息" key={before}>
+      <section className="archive-results" aria-label={t("auto.bf84b03cd1", { defaultValue: '历史消息' })} key={before}>
         {invalid ? (
           <p role="alert">结束时间不能早于开始时间</p>
         ) : error ? (
@@ -291,7 +293,7 @@ export function MessageArchive({
       </section>
       <div className="archive-pages">
         <button className="btn" onClick={() => setPages([0])}>
-          刷新
+          {t("auto.38108eaa1d", { defaultValue: '刷新' })}
         </button>
         <span role="status">第 {pages.length} 页</span>
         <button
@@ -299,14 +301,14 @@ export function MessageArchive({
           disabled={pages.length === 1}
           onClick={() => setPages(pages.slice(0, -1))}
         >
-          上一页
+          {t("auto.b41561d807", { defaultValue: '上一页' })}
         </button>
         <button
           className="btn"
           disabled={invalid || loading || !!error || rows.length <= pageSize}
           onClick={() => setPages([...pages, rows[pageSize - 1].id])}
         >
-          下一页
+          {t("auto.67a246a344", { defaultValue: '下一页' })}
         </button>
       </div>
       <footer>
@@ -316,12 +318,12 @@ export function MessageArchive({
             disabled={busy}
             onClick={() => setConfirming(true)}
           >
-            清空归档
+            {t("auto.396d7b8452", { defaultValue: '清空归档' })}
           </button>
         )}
         <p role="status">{notice}</p>
         <select
-          aria-label="导出格式"
+          aria-label={t("auto.3b1cd5cc1c", { defaultValue: '导出格式' })}
           value={format}
           onChange={(e) => setFormat(e.target.value as typeof format)}
         >
@@ -329,7 +331,7 @@ export function MessageArchive({
           <option value="csv">CSV</option>
         </select>
         <button className="btn" disabled={busy} onClick={() => download(all)}>
-          导出全部
+          {t("auto.a5a8f604f8", { defaultValue: '导出全部' })}
         </button>
         <button
           className="btn primary"
@@ -338,18 +340,18 @@ export function MessageArchive({
             download({ ...all, topic, from: start, to: end, direction })
           }
         >
-          导出筛选结果
+          {t("auto.3f6897a3d3", { defaultValue: '导出筛选结果' })}
         </button>
       </footer>
       {confirming && real && (
-        <Modal title="清空归档" close={() => setConfirming(false)}>
+        <Modal title={t("auto.396d7b8452", { defaultValue: '清空归档' })} close={() => setConfirming(false)}>
           <p>
             确定永久删除「{name}
-            」的全部归档消息？此操作不受筛选条件限制，不影响实时消息。
+            {t("auto.087b095b0f", { defaultValue: '」的全部归档消息？此操作不受筛选条件限制，不影响实时消息。' })}
           </p>
           <footer>
             <button className="btn" onClick={() => setConfirming(false)}>
-              取消
+              {t("auto.4d0b4688c7", { defaultValue: '取消' })}
             </button>
             <button
               className="btn danger"
@@ -363,7 +365,7 @@ export function MessageArchive({
                 })
               }
             >
-              确认清空
+              {t("auto.1cb22badb4", { defaultValue: '确认清空' })}
             </button>
           </footer>
         </Modal>

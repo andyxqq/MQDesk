@@ -253,6 +253,8 @@ function parsePreferences(value: unknown): Preferences {
       1,
       100_000,
     ),
+    language: value.language === "en-US" ? "en-US" : "zh-CN",
+
   };
 }
 

@@ -1,8 +1,10 @@
 import { useEffect, useState } from "react";
 import { Activity, Copy, Minus, Square, X } from "lucide-react";
+import { useTranslation } from "react-i18next";
 import { desktopWindow, isMac } from "./desktop";
 
 function WindowControls({ onError }: { onError: (message: string) => void }) {
+  const { t } = useTranslation();
   const [maximized, setMaximized] = useState(false);
   const controls = desktopWindow;
 
@@ -33,25 +35,25 @@ function WindowControls({ onError }: { onError: (message: string) => void }) {
 
   if (!controls) return null;
   const run = (action: () => Promise<void>) => {
-    void action().catch(() => onError("窗口操作失败"));
+    void action().catch(() => onError(t("log.window.operationFailed")));
   };
   if (isMac) {
     return (
-      <div className="traffic-lights" role="group" aria-label="窗口控制">
-        <button aria-label="关闭窗口" onClick={() => run(controls.close)}>
+      <div className="traffic-lights" role="group" aria-label={t("log.window.controls")}>
+        <button aria-label={t("log.window.close")} onClick={() => run(controls.close)}>
           <svg viewBox="0 0 12 12" aria-hidden="true">
             <circle cx="6" cy="6" r="6" fill="#ff5f57" />
             <path d="M3.5 3.5l5 5m0-5-5 5" stroke="#7d1710" strokeWidth="1.3" />
           </svg>
         </button>
-        <button aria-label="最小化" onClick={() => run(controls.minimize)}>
+        <button aria-label={t("log.window.minimize")} onClick={() => run(controls.minimize)}>
           <svg viewBox="0 0 12 12" aria-hidden="true">
             <circle cx="6" cy="6" r="6" fill="#ffbd2e" />
             <path d="M2.5 6h7" stroke="#805500" strokeWidth="1.4" />
           </svg>
         </button>
         <button
-          aria-label="切换全屏"
+          aria-label={t("log.window.fullscreen")}
           onClick={(event) =>
             run(
               event.altKey
@@ -69,25 +71,25 @@ function WindowControls({ onError }: { onError: (message: string) => void }) {
     );
   }
   return (
-    <div className="window-controls" role="group" aria-label="窗口控制">
+    <div className="window-controls" role="group" aria-label={t("log.window.controls")}>
       <button
-        aria-label="最小化"
-        title="最小化"
+        aria-label={t("log.window.minimize")}
+        title={t("log.window.minimize")}
         onClick={() => run(controls.minimize)}
       >
         <Minus />
       </button>
       <button
-        aria-label={maximized ? "还原" : "最大化"}
-        title={maximized ? "还原" : "最大化"}
+        aria-label={maximized ? t("log.window.restore") : t("log.window.maximize")}
+        title={maximized ? t("log.window.restore") : t("log.window.maximize")}
         onClick={() => run(controls.toggleMaximize)}
       >
         {maximized ? <Copy /> : <Square />}
       </button>
       <button
         className="window-close"
-        aria-label="关闭窗口"
-        title="关闭窗口"
+        aria-label={t("log.window.close")}
+        title={t("log.window.close")}
         onClick={() => run(controls.close)}
       >
         <X />

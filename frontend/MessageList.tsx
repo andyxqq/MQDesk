@@ -1,3 +1,4 @@
+import { useTranslation } from "react-i18next";
 import {
   useCallback,
   useEffect,
@@ -27,6 +28,7 @@ function CopyButton({
   text: string;
   tell: (text: string) => void;
 }) {
+  const { t } = useTranslation();
   const [copied, setCopied] = useState(0);
   useEffect(() => {
     if (!copied) return;
@@ -71,6 +73,7 @@ export function MessageList({
   favorite: (message: Message) => void;
   tell: (text: string) => void;
 }) {
+  const { t } = useTranslation();
   const list = useRef<HTMLDivElement>(null);
   const virtual = messages.length > 32;
   const virtualizer = useVirtualizer({
@@ -180,14 +183,15 @@ function MessageDetail({
   favorite: (message: Message) => void;
   tell: (text: string) => void;
 }) {
+  const { t } = useTranslation();
   const [view, setView] = useState<View>(m.binary ? "Hex" : "Text");
   const text = displayPayload(m, view);
   const formatted = view === "Text" ? formatPayload(text, tolerant) : undefined;
   return (
     <div className="detail">
-      <div className="detail-actions" role="group" aria-label="消息操作">
+      <div className="detail-actions" role="group" aria-label={t("auto.9f225141c8", { defaultValue: '消息操作' })}>
         <select
-          aria-label="显示格式"
+          aria-label={t("auto.799e2cb348", { defaultValue: '显示格式' })}
           value={view}
           onChange={(e) => setView(e.target.value as View)}
         >

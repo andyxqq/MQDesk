@@ -1,3 +1,4 @@
+import { useTranslation } from "react-i18next";
 import { useState } from "react";
 import { createPortal } from "react-dom";
 import type { Favorite } from "./desktop";
@@ -34,6 +35,7 @@ export function QuickWorkspace({
   favorite: (item: FavoriteDraft) => void;
   tell: (message: string) => void;
 }) {
+  const { t } = useTranslation();
   const [dialog, open] = useState<Dialog | null>(null);
   const [error, setError] = useState("");
   const [deleting, setDeleting] = useState(false);
@@ -81,7 +83,7 @@ export function QuickWorkspace({
               save={(items) => save([...commands, ...items.map(newCommand)])}
             />
           ) : dialog.kind === "delete" ? (
-            <Modal title="删除快捷指令" close={() => !deleting && close()}>
+            <Modal title={t("auto.4278642d97", { defaultValue: '删除快捷指令' })} close={() => !deleting && close()}>
               <p>确定删除「{dialog.item.name}」？收藏夹中的内容会保留。</p>
               {error && <p role="alert">{error}</p>}
               <footer>
@@ -90,7 +92,7 @@ export function QuickWorkspace({
                   disabled={deleting}
                   onClick={dismissModal}
                 >
-                  取消
+                  {t("auto.4d0b4688c7", { defaultValue: '取消' })}
                 </button>
                 <button
                   className="btn red"
@@ -109,7 +111,7 @@ export function QuickWorkspace({
                     }
                   }}
                 >
-                  确认删除
+                  {t("auto.3c06abe116", { defaultValue: '确认删除' })}
                 </button>
               </footer>
             </Modal>

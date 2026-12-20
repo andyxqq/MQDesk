@@ -1,3 +1,4 @@
+import { useTranslation } from "react-i18next";
 import { useEffect, useRef, type ReactNode } from "react";
 import { X } from "lucide-react";
 
@@ -28,6 +29,7 @@ export function Modal({
   className?: string;
   children: ReactNode;
 }) {
+  const { t } = useTranslation();
   const ref = useRef<HTMLDialogElement>(null);
   useEffect(() => {
     ref.current?.showModal();
@@ -45,8 +47,8 @@ export function Modal({
         <h2>{title}</h2>
         <button
           className="icon"
-          aria-label="关闭"
-          title="关闭"
+          aria-label={t("auto.6c14bd7f6f", { defaultValue: '关闭' })}
+          title={t("auto.6c14bd7f6f", { defaultValue: '关闭' })}
           onClick={dismissModal}
         >
           <X />

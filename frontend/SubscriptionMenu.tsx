@@ -1,3 +1,4 @@
+import { useTranslation } from "react-i18next";
 import { useLayoutEffect, useRef } from "react";
 import { Copy, Pause, Play, SquarePen, Trash2 } from "lucide-react";
 
@@ -20,6 +21,7 @@ export function ContextMenu({
   dismiss: () => void;
   items: [React.ReactNode, string, () => void, boolean?][];
 }) {
+  const { t } = useTranslation();
   const ref = useRef<HTMLDivElement>(null);
   useLayoutEffect(() => {
     const menu = ref.current!;

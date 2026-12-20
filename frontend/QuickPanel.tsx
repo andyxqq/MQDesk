@@ -1,3 +1,4 @@
+import { useTranslation } from "react-i18next";
 import { useEffect, useId, useRef, useState } from "react";
 import { Copy, Plus, Send, SquarePen, Star, Trash2 } from "lucide-react";
 import { ContextMenu, type MenuTarget } from "./SubscriptionMenu";
@@ -154,6 +155,7 @@ export function QuickPanel({
   reorder,
   action,
 }: Props) {
+  const { t } = useTranslation();
   const drag = useRef<string | null>(null);
   const [menu, setMenu] = useState<
     (MenuTarget & { item?: QuickCommand }) | null
@@ -163,7 +165,7 @@ export function QuickPanel({
     <>
       <section
         className="quick-commands"
-        aria-label="快捷发送面板"
+        aria-label={t("auto.74c4b98ca7", { defaultValue: '快捷发送面板' })}
         onScroll={(e) =>
           e.currentTarget
             .querySelector<HTMLElement>(".quick-tip:popover-open")

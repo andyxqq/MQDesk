@@ -1,5 +1,6 @@
 import { useState } from "react";
 import { ArrowLeft, Copy, Search, Trash2 } from "lucide-react";
+import { useTranslation } from "react-i18next";
 import type { LogEntry } from "./connectionEvents";
 
 function format(entry: LogEntry) {
@@ -17,32 +18,35 @@ export function ConnectionLog({
   copy: (text: string) => void;
   clear: () => void;
 }) {
-  const [level, setLevel] = useState("全部");
+  const { t } = useTranslation();
+  const [level, setLevel] = useState("all");
   const [query, setQuery] = useState("");
   const search = query.trim().toLowerCase();
+  const levels = ["all", "info", "warning", "error"] as const;
+  const levelValues = { info: "信息", warning: "警告", error: "错误" } as const;
   const visible = entries
     .filter(
       (entry) =>
-        (level === "全部" || entry.level === level) &&
+        (level === "all" || entry.level === levelValues[level as keyof typeof levelValues]) &&
         format(entry).toLowerCase().includes(search),
     )
     .reverse();
   const copyLabel =
-    visible.length === entries.length ? "复制全部日志" : "复制筛选结果";
+    visible.length === entries.length ? t("log.copyAll") : t("log.copyFiltered");
   return (
-    <section className="panel connection-log" aria-label="连接日志">
+    <section className="panel connection-log" aria-label={t("connectionLog")}>
       <header>
-        <button className="icon" title="返回消息记录" onClick={back}>
+        <button className="icon" title={t("log.back")} onClick={back}>
           <ArrowLeft />
         </button>
-        <h2>连接日志</h2>
+        <h2>{t("connectionLog")}</h2>
         <select
-          aria-label="日志级别"
+          aria-label={t("log.level")}
           value={level}
           onChange={(e) => setLevel(e.target.value)}
         >
-          {["全部", "信息", "警告", "错误"].map((name) => (
-            <option key={name}>{name}</option>
+          {levels.map((name) => (
+            <option key={name} value={name}>{t(`log.${name}`)}</option>
           ))}
         </select>
         <div className="grow" />
@@ -50,45 +54,27 @@ export function ConnectionLog({
           <Search />
           <input
             type="search"
-            placeholder="搜索日志"
-            aria-label="搜索日志"
+            placeholder={t("log.search")}
+            aria-label={t("log.search")}
             value={query}
             onChange={(e) => setQuery(e.target.value)}
           />
         </label>
-        <button
-          className="icon"
-          title={copyLabel}
-          disabled={!visible.length}
-          onClick={() => copy(visible.map(format).join("\n"))}
-        >
+        <button className="icon" title={copyLabel} disabled={!visible.length} onClick={() => copy(visible.map(format).join("\n"))}>
           <Copy />
         </button>
-        <button
-          className="icon"
-          title="清空连接日志"
-          disabled={!entries.length}
-          onClick={clear}
-        >
+        <button className="icon" title={t("log.clear")} disabled={!entries.length} onClick={clear}>
           <Trash2 />
         </button>
       </header>
       <div className="event-list">
-        {!visible.length && (
-          <div className="empty">
-            {entries.length ? "没有匹配的日志" : "暂无连接日志"}
-          </div>
-        )}
+        {!visible.length && <div className="empty">{entries.length ? t("log.noMatch") : t("log.empty")}</div>}
         {visible.map((entry, index) => (
           <div className="event-row" key={visible.length - index}>
             <time>{entry.stamp}</time>
             <strong data-level={entry.level}>{entry.level}</strong>
             <span>{entry.text}</span>
-            <button
-              className="icon"
-              title="复制单条日志"
-              onClick={() => copy(format(entry))}
-            >
+            <button className="icon" title={t("log.copyOne")} onClick={() => copy(format(entry))}>
               <Copy />
             </button>
           </div>

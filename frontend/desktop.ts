@@ -79,6 +79,7 @@ export type Preferences = {
   theme: "light" | "dark" | "system";
   closeToTray: boolean;
   historyLimit: number;
+  language: "zh-CN" | "en-US";
 };
 
 export const DEFAULT_HISTORY_LIMIT = 500;

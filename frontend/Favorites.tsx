@@ -1,3 +1,4 @@
+import { useTranslation } from "react-i18next";
 import { useState } from "react";
 import {
   Globe,
@@ -33,6 +34,7 @@ export function SaveFavoriteDialog({
   save: (name: string, global: boolean) => Promise<boolean>;
   close: () => void;
 }) {
+  const { t } = useTranslation();
   const [name, setName] = useState(draft.name ?? "");
   const [global, setGlobal] = useState(false);
   const [saving, setSaving] = useState(false);
@@ -47,10 +49,10 @@ export function SaveFavoriteDialog({
     }
   }
   return (
-    <Modal title="保存收藏" close={close} className="favorite-dialog">
+    <Modal title={t("auto.f699e2d0a4", { defaultValue: '保存收藏' })} close={close} className="favorite-dialog">
       <form onSubmit={submit}>
         <label>
-          收藏名称
+          {t("auto.b0630ec2f6", { defaultValue: '收藏名称' })}
           <input
             autoFocus
             value={name}
@@ -61,7 +63,7 @@ export function SaveFavoriteDialog({
         <div
           className="favorite-scope"
           role="radiogroup"
-          aria-label="收藏范围"
+          aria-label={t("auto.ad466f8800", { defaultValue: '收藏范围' })}
         >
           <label>
             <input
@@ -72,7 +74,7 @@ export function SaveFavoriteDialog({
               onChange={() => setGlobal(false)}
             />
             <span>
-              当前连接
+              {t("auto.564f2b71ae", { defaultValue: '当前连接' })}
               <small>{connectionName || "未选择连接"}</small>
             </span>
           </label>
@@ -84,7 +86,7 @@ export function SaveFavoriteDialog({
               onChange={() => setGlobal(true)}
             />
             <span>
-              全局收藏
+              {t("auto.04ea4ad890", { defaultValue: '全局收藏' })}
               <small>所有连接可用</small>
             </span>
           </label>
@@ -103,7 +105,7 @@ export function SaveFavoriteDialog({
         </div>
         <footer>
           <button type="button" className="btn" onClick={dismissModal}>
-            取消
+            {t("auto.4d0b4688c7", { defaultValue: '取消' })}
           </button>
           <button className="primary btn" disabled={saving}>
             <Star />
@@ -143,6 +145,7 @@ export function FavoritesDialog({
   remove: (id: string) => Promise<boolean>;
   close: () => void;
 }) {
+  const { t } = useTranslation();
   const [tab, setTab] = useState<"all" | "current" | "global">("all");
   const [search, setSearch] = useState("");
   const [renamingId, setRenamingId] = useState("");
@@ -195,9 +198,9 @@ export function FavoritesDialog({
   }
 
   return (
-    <Modal title="收藏夹" close={close} className="favorites-dialog">
+    <Modal title={t("auto.e6f497d8b4", { defaultValue: '收藏夹' })} close={close} className="favorites-dialog">
       <div className="favorite-toolbar">
-        <div className="tabs favorite-tabs" role="tablist" aria-label="收藏范围">
+        <div className="tabs favorite-tabs" role="tablist" aria-label={t("auto.ad466f8800", { defaultValue: '收藏范围' })}>
           <button
             role="tab"
             aria-selected={tab === "all"}
@@ -227,8 +230,8 @@ export function FavoritesDialog({
           <Search />
           <input
             type="search"
-            aria-label="搜索收藏"
-            placeholder="搜索收藏"
+            aria-label={t("auto.360be80fff", { defaultValue: '搜索收藏' })}
+            placeholder={t("auto.360be80fff", { defaultValue: '搜索收藏' })}
             value={search}
             onChange={(event) => setSearch(event.target.value)}
           />
@@ -269,7 +272,7 @@ export function FavoritesDialog({
               >
                 <input
                   autoFocus
-                  aria-label="收藏名称"
+                  aria-label={t("auto.b0630ec2f6", { defaultValue: '收藏名称' })}
                   placeholder={favorite.topic}
                   value={rename}
                   onChange={(event) => setRename(event.target.value)}
@@ -278,21 +281,21 @@ export function FavoritesDialog({
                   className="primary btn"
                   disabled={busy === favorite.id}
                 >
-                  保存
+                  {t("auto.fadf24dbc5", { defaultValue: '保存' })}
                 </button>
                 <button
                   type="button"
                   className="btn"
                   onClick={() => setRenamingId("")}
                 >
-                  取消
+                  {t("auto.4d0b4688c7", { defaultValue: '取消' })}
                 </button>
               </form>
             ) : (
               <>
                 <button
                   className="favorite-main"
-                  title="填入发布区"
+                  title={t("auto.c0450a35f9", { defaultValue: '填入发布区' })}
                   onClick={() => {
                     apply(favorite);
                     close();
@@ -376,7 +379,7 @@ export function FavoritesDialog({
                         disabled={busy === favorite.id}
                         onClick={() => setDeletingId("")}
                       >
-                        取消
+                        {t("auto.4d0b4688c7", { defaultValue: '取消' })}
                       </button>
                     </>
                   ) : (

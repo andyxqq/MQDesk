@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"path/filepath"
+	"strings"
 	"sync"
 
 	_ "modernc.org/sqlite"
@@ -86,7 +87,7 @@ func Open(dir string) (*Store, error) {
 			id INTEGER PRIMARY KEY CHECK (id = 1),
 			theme TEXT NOT NULL,
 			close_to_tray BOOLEAN NOT NULL,
-			history_limit INTEGER NOT NULL DEFAULT 500
+			language TEXT NOT NULL DEFAULT 'zh-CN'
 		);`); err != nil {
 		db.Close()
 		return nil, err
@@ -96,6 +97,10 @@ func Open(dir string) (*Store, error) {
 		return nil, err
 	}
 	if err := ensureHistoryLimitColumn(db); err != nil {
+		db.Close()
+		return nil, err
+	}
+	if err := ensureLanguageColumn(db); err != nil {
 		db.Close()
 		return nil, err
 	}
@@ -233,6 +238,13 @@ func ensurePayloadTables(db *sql.DB) error {
 	return tx.Commit()
 }
 
+func ensureLanguageColumn(db *sql.DB) error {
+	_, err := db.Exec(`ALTER TABLE preferences ADD COLUMN language TEXT NOT NULL DEFAULT 'zh-CN'`)
+	if err != nil && !strings.Contains(err.Error(), "duplicate column name") {
+		return err
+	}
+	return nil
+}
 func ensureHistoryLimitColumn(db *sql.DB) error {
 	rows, err := db.Query(`PRAGMA table_info(preferences)`)
 	if err != nil {

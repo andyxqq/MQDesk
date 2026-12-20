@@ -1,3 +1,4 @@
+import { useTranslation } from "react-i18next";
 import { useState, type ReactNode } from "react";
 import { Modal, dismissModal } from "./Modal";
 import type { Favorite } from "./desktop";
@@ -34,6 +35,7 @@ function QuickForm({
   close: () => void;
   children: ReactNode;
 }) {
+  const { t } = useTranslation();
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   async function submit(event: React.FormEvent) {
@@ -66,7 +68,7 @@ function QuickForm({
           )}
           <footer>
             <button type="button" className="btn" onClick={dismissModal}>
-              取消
+              {t("auto.4d0b4688c7", { defaultValue: '取消' })}
             </button>
             <button type="submit" className="btn primary" disabled={disabled}>
               {busy ? "保存中…" : action}
@@ -91,6 +93,7 @@ export function QuickEditor({
   save: (value: QuickCommand) => Promise<void>;
   close: () => void;
 }) {
+  const { t } = useTranslation();
   const [value, setValue] = useState(initial);
   const [formatError, setFormatError] = useState("");
   const preview = previewTopic(value.topic.trim(), variables);
@@ -117,15 +120,15 @@ export function QuickEditor({
   return (
     <QuickForm title={title} action="保存" save={submit} close={close}>
       <label>
-        名称
+        {t("auto.1be7ae4fc2", { defaultValue: '名称' })}
         <input
           autoFocus
           value={value.name}
           onChange={(e) => update({ name: e.target.value })}
         />
       </label>
-      <div className="quick-swatches" role="radiogroup" aria-label="颜色">
-        颜色
+      <div className="quick-swatches" role="radiogroup" aria-label={t("auto.8ef4886033", { defaultValue: '颜色' })}>
+        {t("auto.8ef4886033", { defaultValue: '颜色' })}
         {quickColors.map((color) => (
           <input
             key={color}
@@ -141,7 +144,7 @@ export function QuickEditor({
         {colors[value.color][0]}
       </div>
       <label>
-        主题
+        {t("auto.e848ddd482", { defaultValue: '主题' })}
         <input
           name="topic"
           value={value.topic}
@@ -167,7 +170,7 @@ export function QuickEditor({
           </select>
         </label>
         <label>
-          格式
+          {t("auto.9d2601c843", { defaultValue: '格式' })}
           <select
             value={value.format}
             onChange={(e) =>
@@ -186,7 +189,7 @@ export function QuickEditor({
             checked={value.retain}
             onChange={(e) => update({ retain: e.target.checked })}
           />
-          保留消息
+          {t("auto.440c3ba3b8", { defaultValue: '保留消息' })}
         </label>
       </div>
       <div className="quick-bar">
@@ -223,6 +226,7 @@ export function QuickPicker({
   save: (items: Favorite[]) => Promise<void>;
   close: () => void;
 }) {
+  const { t } = useTranslation();
   const [query, setQuery] = useState("");
   const [selected, setSelected] = useState(new Set<string>());
   const keyword = query.trim().toLowerCase();
@@ -243,7 +247,7 @@ export function QuickPicker({
   }
   return (
     <QuickForm
-      title="从收藏添加快捷指令"
+      title={t("auto.61fb58b99b", { defaultValue: '从收藏添加快捷指令' })}
       action="添加"
       disabled={!items.length}
       save={() => save(items)}
@@ -252,8 +256,8 @@ export function QuickPicker({
       <input
         autoFocus
         type="search"
-        aria-label="搜索名称或主题"
-        placeholder="搜索名称或主题"
+        aria-label={t("auto.777aeb68d1", { defaultValue: '搜索名称或主题' })}
+        placeholder={t("auto.777aeb68d1", { defaultValue: '搜索名称或主题' })}
         value={query}
         onChange={(e) => setQuery(e.target.value)}
       />
@@ -265,7 +269,7 @@ export function QuickPicker({
             checked={all}
             onChange={(e) => select(shown, e.target.checked)}
           />
-          全选当前结果
+          {t("auto.f9320a2ffe", { defaultValue: '全选当前结果' })}
         </label>
         <span role="status">已选 {items.length} 项</span>
       </div>
