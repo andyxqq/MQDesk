@@ -1,3 +1,8 @@
 frontend/node_modules/
 frontend/dist/
 /build/
+.DS_Store
+/MQDesk
+*.sqlite3
+.env
+.env.*
