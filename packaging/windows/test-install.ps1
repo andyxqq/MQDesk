@@ -35,7 +35,28 @@ Invoke-Installer "$env:RUNNER_TEMP/MQDesk-0.0.0-Setup-x64.exe" "/LANG=english /D
 if (!(Test-Path "$dir/MQDesk.exe") -or !(Test-Path $key)) { throw 'First install failed' }
 New-Item -ItemType Directory -Force $data | Out-Null
 Set-Content $db 'preserve this fixture'
-Invoke-Installer "$release/MQDesk-$version-Setup-x64.exe" '/LANG=chinesesimplified'
+# Exercise the same Windows PowerShell handoff as the installed desktop.
+$staging = New-Item -ItemType Directory -Path "$env:RUNNER_TEMP/Update staging"
+$env:MQDESK_SETUP = (Copy-Item "$release/MQDesk-$version-Setup-x64.exe" $staging -PassThru).FullName
+$env:MQDESK_HASH = (Get-FileHash $env:MQDESK_SETUP).Hash.ToLowerInvariant()
+$env:MQDESK_APP = "$dir\MQDesk.exe"
+$env:MQDESK_DATA_DIR = "$env:RUNNER_TEMP/Update test data"
+$env:MQDESK_READY_FILE = "$env:RUNNER_TEMP/update-ready"
+$env:MQDESK_UPDATE_TEST = '1'
+$parent = Start-Process powershell.exe -ArgumentList '-NoProfile -Command Start-Sleep -Seconds 3' -PassThru
+$env:MQDESK_PARENT = $parent.Id
+$script = Get-Content -Raw packaging/windows/update.ps1
+& powershell.exe -NoProfile -NonInteractive -Command $script
+if ($LASTEXITCODE -or !$parent.HasExited -or (Test-Path $staging)) { throw 'Update handoff failed' }
+$deadline = (Get-Date).AddSeconds(45)
+while (!(Test-Path $env:MQDESK_READY_FILE)) {
+    if ((Get-Date) -gt $deadline) { throw 'Updated desktop did not become ready' }
+    Start-Sleep -Milliseconds 250
+}
+$desktop = Get-Process MQDesk | Where-Object Path -eq $env:MQDESK_APP
+if (!$desktop) { throw 'Updated desktop did not restart from the install directory' }
+$desktop.Kill()
+$desktop.WaitForExit()
 if ((Get-ItemProperty $key).DisplayVersion -ne $version -or !(Test-Path "$dir/unins000.exe")) { throw 'Upgrade failed' }
 if ((Get-FileHash "$dir/MQDesk.exe").Hash -ne (Get-FileHash "$standalone/MQDesk.exe").Hash) { throw 'Payload mismatch' }
 Invoke-Installer "$dir/unins000.exe" ''

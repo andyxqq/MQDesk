@@ -151,6 +151,7 @@ import { QuickWorkspace } from "./QuickWorkspace";
 import { VariableForm } from "./VariableForm";
 import { ScheduledDialog } from "./Scheduled";
 import { Settings } from "./Settings";
+import { useUpdates } from "./useUpdates";
 import { version } from "./package.json";
 import i18n, { textKey, tr } from "./i18n";
 
@@ -486,6 +487,7 @@ function Icon({
   );
 }
 function App() {
+  const updates = useUpdates();
   const { t } = useTranslation();
   const [connections, setConnections] = useState(() =>
       initial.filter(
@@ -1904,6 +1906,7 @@ function App() {
         }
       >
         {isDesktop && <TitleBar onError={tell} />}
+        {updates.dialog}
         <button
           className="shade"
           aria-label={tr("收起侧栏")}
@@ -2398,6 +2401,7 @@ function App() {
                 <h2>{t("settings")}</h2>
               </header>
               <Settings
+                updates={updates.settings}
                 picker={backupPicker}
                 groups={groups.filter(
                   (group) =>

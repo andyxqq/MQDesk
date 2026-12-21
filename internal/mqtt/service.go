@@ -79,6 +79,8 @@ type Service struct {
 }
 
 type session struct {
+	cancel        context.CancelFunc
+	done          chan struct{}
 	mu            sync.Mutex
 	ctx           context.Context
 	client        brokerClient
@@ -159,7 +161,9 @@ func (service *Service) Run(ctx context.Context, profileID, id string, cfg Confi
 	if cfg.Version != "3.1.1" && cfg.Version != "5.0" {
 		return errors.New("不支持的 MQTT 版本")
 	}
-	s := &session{ctx: ctx, desired: filters, applied: make(map[string]byte),
+	ctx, cancel := context.WithCancel(ctx)
+	defer cancel()
+	s := &session{ctx: ctx, cancel: cancel, done: make(chan struct{}), desired: filters, applied: make(map[string]byte),
 		publishErrors: make(chan string, 32)}
 	if service.Sessions != nil && profileID != "" {
 		// Do not persist credentials or signed WebSocket URLs in the session key.
@@ -176,6 +180,7 @@ func (service *Service) Run(ctx context.Context, profileID, id string, cfg Confi
 	if _, loaded := service.sessions.LoadOrStore(id, s); loaded {
 		return errors.New("连接已启动")
 	}
+	defer close(s.done)
 	defer service.sessions.Delete(id)
 	if profileID != "" {
 		service.profiles.Store(profileID, id)
@@ -325,6 +330,24 @@ func (s *session) apply(ctx context.Context, client brokerClient, filters map[st
 		delete(s.applied, topic)
 	}
 	return nil
+}
+
+// DisconnectAll gives active clients time to send DISCONNECT before an update.
+func (service *Service) DisconnectAll(ctx context.Context) {
+	var sessions []*session
+	service.sessions.Range(func(_, value any) bool {
+		s := value.(*session)
+		s.cancel()
+		sessions = append(sessions, s)
+		return true
+	})
+	for _, s := range sessions {
+		select {
+		case <-s.done:
+		case <-ctx.Done():
+			return
+		}
+	}
 }
 
 func (service *Service) SetSubscriptions(id string, filters map[string]byte) error {

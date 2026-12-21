@@ -40,6 +40,7 @@ export type SettingsProps = {
   onImport: (backup: ParsedBackup) => Promise<void>;
   tell: (message: string) => void;
   version: string;
+  updates: React.ReactNode;
 };
 
 const defaultExportOptions = {
@@ -70,6 +71,7 @@ export function Settings({
   tell,
   picker,
   version,
+  updates,
 }: SettingsProps) {
   const { t } = useTranslation();
   const [pending, setPending] = useState<
@@ -544,6 +546,7 @@ export function Settings({
           andyxqq/MQDesk <ExternalLink size={14} aria-hidden="true" />
         </a>
       </div>
+      {updates}
       <div className="settings-row settings-version">
         <span>{tr("版本")}</span>
         <span>{version}</span>

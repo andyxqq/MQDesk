@@ -57,6 +57,7 @@ type Profile struct {
 }
 
 type Store struct {
+	dir         string
 	passwordKey []byte
 	db          *sql.DB
 	variablesMu sync.RWMutex
@@ -105,7 +106,7 @@ func Open(dir string) (*Store, error) {
 		db.Close()
 		return nil, err
 	}
-	s := &Store{db: db}
+	s := &Store{db: db, dir: dir}
 	if err := s.initPasswordKey(dir); err != nil {
 		db.Close()
 		return nil, err

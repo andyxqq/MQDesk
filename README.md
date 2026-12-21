@@ -56,7 +56,7 @@ MQDesk is a desktop MQTT debugging tool for inspecting, publishing, and testing 
 
 Build from source until the first release. [GitHub Releases](https://github.com/andyxqq/MQDesk/releases) will provide two packages for Windows 10/11 x64. Both require [WebView2 Runtime](https://developer.microsoft.com/microsoft-edge/webview2/).
 
-- **Setup-x64.exe** installs for the current user. Exit MQDesk from the tray before running an upgrade.
+- **Setup-x64.exe** installs for the current user. Check for updates in Settings. Save your work before selecting Update now. After verification MQDesk exits, installs silently and restarts, interrupting MQTT connections. Automatic updates keep one database snapshot named `mqdesk.sqlite3.pre-update` in the data directory. Allow space for one database copy. Exit from the tray before manual upgrades.
 - **Standalone-x64.zip** runs after extraction. Both editions share the database in `%LOCALAPPDATA%\MQDesk` by default. Use encrypted backups to migrate between devices.
 - Compare the output of `Get-FileHash <path> -Algorithm SHA256` with `SHA256SUMS.txt`. Unsigned builds may trigger SmartScreen warnings.
 
@@ -124,6 +124,18 @@ Use [Inno Setup 7.1.1](https://github.com/jrsoftware/issrc/releases/tag/is-7_1_1
 ```
 
 Packages are written to `build/release/`. The three-part numeric version comes from `frontend/package.json`. Pushing a matching `vX.Y.Z` tag runs Windows CI and automatically publishes a GitHub Release after the checks pass.
+
+### Update signing
+
+Before tagging, generate one Ed25519 key outside your checkout using OpenSSL 3. Protect release tags, back up the private key securely and reuse it across releases so existing clients can verify updates.
+
+```sh
+umask 077
+openssl genpkey -algorithm ED25519 -out mqdesk-update.pem
+openssl pkey -in mqdesk-update.pem -pubout -outform DER | openssl base64 -A
+```
+
+In GitHub Actions set repository variable `MQDESK_UPDATE_PUBLIC_KEY` to the single-line output and secret `MQDESK_UPDATE_PRIVATE_KEY` to the complete PEM including headers. CI embeds the public key and verifies the signature of `SHA256SUMS.txt` before publishing. Missing or mismatched keys block releases. This signature is independent of Windows Authenticode. Local packaging reads the same public key environment variable. Standalone builds, builds without a key and unsigned releases offer manual downloads only. Automatic installation requires Windows PowerShell 5.1.
 
 To build the frontend separately:
 

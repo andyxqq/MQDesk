@@ -73,6 +73,26 @@
   color: var(--mute);
 }
 
+.update-notes {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  max-height: 34vh;
+  overflow: auto;
+  padding: 12px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+}
+.update-dialog p, .update-notes, .update-progress {
+  margin-top: 14px;
+  font-size: 13px;
+  line-height: 1.6;
+}
+.update-progress progress {
+  width: 100%;
+  accent-color: var(--blue);
+}
+.update-dialog footer { flex-wrap: wrap; }
+
 .settings-repository {
   display: inline-flex;
   align-items: center;

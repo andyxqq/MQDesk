@@ -86,6 +86,7 @@ begin
     DeleteFile(DB + '-wal');
     DeleteFile(DB + '-shm');
     DeleteFile(DB + '-journal');
+    DeleteFile(DB + '.pre-update');
   end;
   if FileExists(DB) or FileExists(DB + '-wal') or FileExists(DB + '-shm') or FileExists(DB + '-journal') then
     MsgBox(FmtMessage(CustomMessage('DeleteFailed'), [ExtractFileDir(DB)]), mbError, MB_OK);

@@ -56,7 +56,7 @@ MQDesk 是一款桌面 MQTT 调试工具，用于连接 MQTT Broker、管理订�
 
 首版发布前请从源码构建。发布后可从 [GitHub Releases](https://github.com/andyxqq/MQDesk/releases) 下载 Windows 10/11 x64 版本。两种版本都需要 [WebView2 Runtime](https://developer.microsoft.com/microsoft-edge/webview2/)。
 
-- **Setup-x64.exe** 推荐当前用户安装。升级前从托盘退出 MQDesk，再运行新安装包。
+- **Setup-x64.exe** 推荐当前用户安装。在设置页检查更新。点击「立即更新」后会下载并验证安装包，随后退出、静默安装并重启。请先保存工作，MQTT 连接会中断。自动安装前会在数据目录保留最近一次数据库快照 `mqdesk.sqlite3.pre-update`，需预留约一个数据库大小的空间。手动安装前从托盘退出 MQDesk。
 - **Standalone-x64.zip** 解压后运行 `MQDesk.exe`。两种版本默认共用 `%LOCALAPPDATA%\MQDesk` 中的数据库。跨设备迁移请使用加密备份。
 - 下载后用 PowerShell 的 `Get-FileHash <文件路径> -Algorithm SHA256` 与 `SHA256SUMS.txt` 比对。未签名的程序可能触发 SmartScreen 提示。
 
@@ -124,6 +124,20 @@ powershell -NoProfile -File build.ps1
 ```
 
 产物位于 `build/release/`。版本取自 `frontend/package.json` 的 `version`（三段数字）。推送匹配的 `vX.Y.Z` 标签会运行 Windows CI，测试通过后自动发布 GitHub Release。
+
+### 配置升级签名
+
+首次发布前，用 OpenSSL 3 在仓库外生成一次 Ed25519 密钥。妥善离线备份私钥，后续版本沿用同一密钥，避免旧客户端无法验证新版本。
+
+```sh
+umask 077
+openssl genpkey -algorithm ED25519 -out mqdesk-update.pem
+openssl pkey -in mqdesk-update.pem -pubout -outform DER | openssl base64 -A
+```
+
+在 GitHub 仓库 Settings → Secrets and variables → Actions 中，将输出的单行公钥设为变量 `MQDESK_UPDATE_PUBLIC_KEY`，将完整 PEM 私钥（含首尾行）设为机密 `MQDESK_UPDATE_PRIVATE_KEY`。限制发布标签的创建权限。发布时公钥编入客户端，发布任务签署 `SHA256SUMS.txt` 并验签，缺少密钥或不匹配会阻止发布。此签名用于应用内验证，与 Windows Authenticode 独立。
+
+本地打包可通过同名环境变量传入公钥。未嵌入公钥、免安装版或缺少签名的 Release 仅提供手动下载。自动安装使用 Windows PowerShell 5.1。
 
 单独构建前端：
 

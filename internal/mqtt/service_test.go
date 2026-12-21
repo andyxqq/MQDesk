@@ -12,6 +12,33 @@ import (
 	"github.com/eclipse/paho.mqtt.golang/packets"
 )
 
+func TestDisconnectAll(t *testing.T) {
+	var service Service
+	ctx, cancel := context.WithTimeout(t.Context(), time.Second)
+	defer cancel()
+	ready := make(chan struct{})
+	done := make(chan error, 1)
+	go func() {
+		done <- service.Run(ctx, "", "update", Config{Host: "127.0.0.1", Port: 1883, ClientID: "update-test", Timeout: 1}, nil, func(Event) error {
+			close(ready)
+			s, _ := service.sessions.Load("update")
+			<-s.(*session).ctx.Done()
+			return s.(*session).ctx.Err()
+		})
+	}()
+	select {
+	case <-ready:
+	case err := <-done:
+		t.Fatal(err)
+	case <-ctx.Done():
+		t.Fatal(ctx.Err())
+	}
+	service.DisconnectAll(ctx)
+	if err := <-done; err != context.Canceled {
+		t.Fatal(err)
+	}
+}
+
 func TestConnectionEvents(t *testing.T) {
 	broker, err := net.ListenTCP("tcp4", &net.TCPAddr{IP: net.IPv4(127, 0, 0, 1)})
 	if err != nil {
