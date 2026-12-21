@@ -1,0 +1,27 @@
+name: Feature request · 功能建议
+description: Suggest an improvement · 提出改进建议
+title: "[Feature] "
+body:
+  - type: markdown
+    attributes:
+      value: |
+        For vulnerabilities, follow [SECURITY.md](https://github.com/andyxqq/MQDesk/blob/main/SECURITY.md). Never include credentials, real broker addresses, private payloads, databases or backups.
+        漏洞请按安全指南私下报告。请勿上传凭据、真实 Broker 地址、私密消息、数据库或备份。
+  - type: textarea
+    id: problem
+    attributes:
+      label: "What are you trying to do? · 使用场景及遇到的问题"
+    validations:
+      required: true
+  - type: textarea
+    id: proposal
+    attributes:
+      label: "How should MQDesk behave? · 期望的操作流程和结果"
+    validations:
+      required: true
+  - type: textarea
+    id: alternatives
+    attributes:
+      label: "Workarounds you have tried · 尝试过的替代方案"
+    validations:
+      required: false

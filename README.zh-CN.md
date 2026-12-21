@@ -12,7 +12,15 @@
 
 <p align="center">
   <a href="README.md">English</a> ·
-  <a href="LICENSE">MIT License</a>
+  <a href="CONTRIBUTING.md">参与贡献</a> ·
+  <a href="SECURITY.md">安全报告</a> ·
+  <a href="CHANGELOG.md">更新日志</a>
+</p>
+
+<p align="center">
+  <a href="https://github.com/andyxqq/MQDesk/actions/workflows/ci.yml"><img alt="Windows CI" src="https://github.com/andyxqq/MQDesk/actions/workflows/ci.yml/badge.svg?branch=main"></a>
+  <img alt="Windows 10/11 x64" src="https://img.shields.io/badge/Windows-10%2F11%20x64-0078D4">
+  <a href="LICENSE"><img alt="MIT License" src="https://img.shields.io/badge/license-MIT-238636"></a>
 </p>
 
 # MQDesk
@@ -56,13 +64,12 @@ MQDesk 是一款桌面 MQTT 调试工具，用于连接 MQTT Broker、管理订�
 
 ## 快速开始
 
-1. 下载并启动 `MQDesk.exe`。
-2. 点击「新建连接」。
-3. 填写 Broker 主机、端口和独立的 Client ID。
-4. 连接 Broker 并添加订阅。
-5. 在发布消息编辑器中发送消息。
+1. 启动 `MQDesk.exe`，点击「新建连接」。
+2. 填写自己的 Broker 地址、端口和唯一的客户端 ID，建立连接。
+3. 订阅 `mqdesk/demo/your-id`，将 `your-id` 换成随机字符串，等待订阅成功。
+4. 向同一主题发布 `{"hello":"MQDesk"}`，保持默认订阅选项。消息列表中应出现一条发送记录和一条内容相同的接收记录。
 
-可以使用 `broker.emqx.io:1883` 快速验证功能。该 Broker 是公共明文 TCP 服务，请使用合成的 Topic 和消息，不要发送凭据或隐私数据。
+没有自己的 Broker 时，可用 `broker.emqx.io:1883` 测试。该公共服务使用明文 TCP，其他人可以读取或发布消息。仅使用模拟数据，不要发送凭据或隐私信息。
 
 ## 连接方式
 
@@ -160,7 +167,9 @@ pnpm run test:desktop -- --measure
 
 ## 项目状态
 
-MQDesk 仍在积极开发中。首个稳定版本发布前，接口、备份格式和平台支持范围可能发生变化。版本变化请查看 Git 历史和 GitHub Releases。
+MQDesk 仍在积极开发中。首个稳定版本发布前，接口、备份格式和平台支持范围可能发生变化。详见[更新日志](CHANGELOG.md)。
+
+欢迎[反馈问题或提出建议](https://github.com/andyxqq/MQDesk/issues/new/choose)。提交代码前请阅读[贡献指南](CONTRIBUTING.md)。发现漏洞请按[安全指南](SECURITY.md)私下报告。
 
 ## License
 

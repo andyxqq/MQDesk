@@ -12,7 +12,15 @@
 
 <p align="center">
   <a href="README.zh-CN.md">简体中文</a> ·
-  <a href="LICENSE">MIT License</a>
+  <a href="CONTRIBUTING.md">Contributing</a> ·
+  <a href="SECURITY.md">Security</a> ·
+  <a href="CHANGELOG.md">Changelog</a>
+</p>
+
+<p align="center">
+  <a href="https://github.com/andyxqq/MQDesk/actions/workflows/ci.yml"><img alt="Windows CI" src="https://github.com/andyxqq/MQDesk/actions/workflows/ci.yml/badge.svg?branch=main"></a>
+  <img alt="Windows 10/11 x64" src="https://img.shields.io/badge/Windows-10%2F11%20x64-0078D4">
+  <a href="LICENSE"><img alt="MIT License" src="https://img.shields.io/badge/license-MIT-238636"></a>
 </p>
 
 # MQDesk
@@ -56,13 +64,12 @@ Uninstall keeps data by default. Confirming deletion twice removes the default d
 
 ## Quick start
 
-1. Download and start `MQDesk.exe`.
-2. Select **New connection**.
-3. Enter the broker host, port, and a unique client ID.
-4. Connect and add a subscription.
-5. Publish a message from the message editor.
+1. Start `MQDesk.exe` and select **New connection**.
+2. Enter your broker host, port and a unique client ID, then connect.
+3. Subscribe to `mqdesk/demo/your-id`, replacing `your-id` with a random string. Wait for the subscription to succeed.
+4. Publish `{"hello":"MQDesk"}` to that same topic. With default subscription options, you should see both a sent message and a received copy in the message list.
 
-For a quick test, you can use `broker.emqx.io:1883`. This is a public, unencrypted TCP broker. Use synthetic topics and messages, and do not send credentials or private data.
+For a quick test without your own broker, try `broker.emqx.io:1883`. This public broker uses unencrypted TCP. Others can read and publish messages. Use synthetic data and never send credentials or private information.
 
 ## Connection support
 
@@ -160,7 +167,9 @@ pnpm run test:desktop -- --measure
 
 ## Project status
 
-MQDesk is under active development. APIs, backup formats, and platform support may change before the first stable release. See the repository history and GitHub Releases for version-specific changes.
+MQDesk is under active development. APIs, backup formats, and platform support may change before the first stable release. See the [changelog](CHANGELOG.md).
+
+[Report a bug or suggest a feature](https://github.com/andyxqq/MQDesk/issues/new/choose), or read the [contribution guide](CONTRIBUTING.md) to submit a patch. Follow the [security policy](SECURITY.md) to report vulnerabilities privately.
 
 ## License
 
