@@ -35,9 +35,11 @@ try {
     & $Compiler "/DAppVersion=$version" 'packaging/windows/MQDesk.iss'
     if ($LASTEXITCODE -or !(Test-Path $setup)) { throw 'Building installer failed.' }
     Compress-Archive -Path @('build/MQDesk.exe', 'LICENSE', 'THIRD_PARTY_NOTICES.md') -DestinationPath $zip -Force
-    Get-FileHash -Algorithm SHA256 -Path $setup,$zip | ForEach-Object {
+    $checksums = Get-FileHash -Algorithm SHA256 -Path $setup,$zip | ForEach-Object {
         '{0}  {1}' -f $_.Hash.ToLowerInvariant(), (Split-Path -Leaf $_.Path)
-    } | Set-Content -Encoding ascii "$out/SHA256SUMS.txt"
+    }
+    # Use LF so Unix checksum tools don't include CR in the filenames.
+    Set-Content -Encoding ascii -NoNewline -Path "$out/SHA256SUMS.txt" -Value (($checksums -join "`n") + "`n")
 } finally {
     Pop-Location
 }
