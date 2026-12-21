@@ -92,8 +92,8 @@ Connection backups can include groups, subscriptions, variables, Last Will setti
 ### Requirements
 
 - Windows for the desktop build and runtime
-- Go 1.27.3
-- Node.js with Corepack
+- Go 1.27.5
+- Node.js 24 or later with Corepack installed
 - pnpm 10.34.10
 - Windows WebView2 Runtime for desktop execution
 
@@ -116,20 +116,18 @@ pnpm run build
 
 ## Testing
 
-Run Go tests from the repository root:
-
-```powershell
-go test ./...
-```
-
-Run frontend tests and the production build:
+Start at the repository root. `pnpm test` runs unit tests, builds the frontend, then runs browser tests using Edge on Windows or Chrome on macOS. Build the frontend before running Go tests because Go embeds `frontend/dist/index.html`.
 
 ```powershell
 cd frontend
 pnpm install --frozen-lockfile
 pnpm test
-pnpm run build
+cd ..
+go test ./...
+go vet ./...
 ```
+
+Run the following commands from `frontend/`. Use `pnpm run test:unit` for unit tests alone.
 
 Desktop regression tests use a built executable and WebView2. Some scenarios use a local MQTT broker or the public EMQX broker:
 
@@ -155,3 +153,5 @@ MQDesk is under active development. APIs, backup formats, and platform support m
 ## License
 
 MQDesk is licensed under the [MIT License](LICENSE).
+
+Include the [third-party notices](THIRD_PARTY_NOTICES.md) with Windows distributions.

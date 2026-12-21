@@ -6,7 +6,8 @@
   "scripts": {
     "dev": "vite",
     "build": "tsc --noEmit && vite build",
-    "test": "node test.mjs",
+    "test": "pnpm run test:unit && pnpm run build && node test.mjs",
+    "test:unit": "node --test payload.test.mjs profileTransfer.test.mjs",
     "test:desktop": "node desktop-test.mjs"
   },
   "packageManager": "pnpm@10.34.10",
@@ -27,7 +28,7 @@
     "@tailwindcss/vite": "^4.3.5",
     "@types/react": "^19.3.4",
     "@types/react-dom": "^19.3.0",
-    "aedes": "1.0.2",
+    "aedes": "1.1.1",
     "playwright-core": "^1.66.1",
     "prettier": "^3.10.3",
     "tailwindcss": "^4.3.5",

@@ -707,6 +707,7 @@ function serializeBackup(
       theme: extras.preferences.theme,
       closeToTray: extras.preferences.closeToTray,
       historyLimit: extras.preferences.historyLimit,
+      language: extras.preferences.language,
     };
   return JSON.stringify(backup, null, 2) + "\n";
 }

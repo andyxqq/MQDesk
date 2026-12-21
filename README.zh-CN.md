@@ -92,8 +92,8 @@ MQTT 3.1.1 使用 Clean Session 控制会话行为。MQTT 5.0 使用 Clean Start
 ### 环境要求
 
 - Windows 桌面构建和运行环境
-- Go 1.27.3
-- 带 Corepack 的 Node.js
+- Go 1.27.5
+- Node.js 24 或更高版本，需安装 Corepack
 - pnpm 10.34.10
 - Windows WebView2 Runtime
 
@@ -116,20 +116,18 @@ pnpm run build
 
 ## 测试
 
-在仓库根目录运行 Go 测试：
-
-```powershell
-go test ./...
-```
-
-运行前端测试和生产构建：
+从仓库根目录执行。`pnpm test` 先运行单元测试，再构建前端并执行浏览器测试（Windows 需要 Edge，macOS 需要 Chrome）。Go 会嵌入 `frontend/dist/index.html`，所以请先完成前端构建。
 
 ```powershell
 cd frontend
 pnpm install --frozen-lockfile
 pnpm test
-pnpm run build
+cd ..
+go test ./...
+go vet ./...
 ```
+
+以下命令在 `frontend/` 目录执行。仅运行单元测试可用 `pnpm run test:unit`。
 
 桌面回归测试使用已构建的 EXE 和 WebView2。部分场景使用本地 MQTT Broker 或 EMQX 公共 Broker：
 
@@ -155,3 +153,5 @@ MQDesk 仍在积极开发中。首个稳定版本发布前，接口、备份格�
 ## License
 
 MQDesk 使用 [MIT License](LICENSE)。
+
+分发 Windows 版本时请附上[第三方许可证声明](THIRD_PARTY_NOTICES.md)。

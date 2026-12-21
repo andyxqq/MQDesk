@@ -1,18 +1,7 @@
 import assert from "node:assert/strict";
-import { registerHooks } from "node:module";
 import test from "node:test";
+import "./testImports.mjs";
 
-// Resolve extensionless TypeScript imports when running directly under Node.
-registerHooks({
-  resolve(specifier, context, next) {
-    return next(
-      specifier.startsWith("./") && !specifier.endsWith(".ts")
-        ? `${specifier}.ts`
-        : specifier,
-      context,
-    );
-  },
-});
 const {
   parseProfileBackup,
   parseProfiles,
@@ -176,7 +165,7 @@ test("extended backup preserves selected extras and remaps profile references", 
       updatedAt: 30,
     },
   ];
-  const preferences = { theme: "dark", closeToTray: true, historyLimit: 123 };
+  const preferences = { theme: "dark", closeToTray: true, historyLimit: 123, language: "en-US" };
   const extras = { favorites, scheduledTasks, preferences };
   const text = serializeProfiles([profile], ["A/B"], extras);
   const data = JSON.parse(text);
@@ -193,6 +182,12 @@ test("extended backup preserves selected extras and remaps profile references", 
   assert.deepEqual(parsed.favorites, favorites);
   assert.deepEqual(parsed.scheduledTasks, scheduledTasks);
   assert.deepEqual(parsed.preferences, preferences);
+  const withoutLanguage = structuredClone(data);
+  delete withoutLanguage.preferences.language;
+  assert.equal(
+    parseProfileBackup(JSON.stringify(withoutLanguage)).preferences.language,
+    "zh-CN",
+  );
   assert.equal(parsed.profiles[0].quickCommands[0].name, "快发");
 
   const selected = JSON.parse(

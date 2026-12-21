@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { appendLiveMessages, countMessages } from './payload.ts';
+import './testImports.mjs';
+const { appendLiveMessages, countMessages } = await import('./payload.ts');
 
 const text = (value) => ({ topic: 'a', text: value, sent: false });
 

@@ -121,7 +121,7 @@ try {
     assert.equal(exported.format, 'mqdesk-backup');
     assert.equal(exported.favorites[0].name, '收藏一');
     assert.equal(exported.scheduledTasks[0].name, '定时一');
-    assert.deepEqual(exported.preferences, {theme: 'dark', closeToTray: false, historyLimit: 123});
+    assert.deepEqual(exported.preferences, {theme: 'dark', closeToTray: false, historyLimit: 123, language: 'zh-CN'});
     assert.equal(exported.records.find(record => record.name === 'extras-demo').mqdeskQuickCommands, undefined);
     const legacyDownload = view.waitForEvent('download');
     await view.getByRole('button', {name: '导出连接', exact: true}).click();
