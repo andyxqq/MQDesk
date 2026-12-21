@@ -4,8 +4,48 @@ package storage
 
 import (
 	"bytes"
+	"os"
+	"path/filepath"
 	"testing"
 )
+
+func TestMacPasswordKeyMigration(t *testing.T) {
+	dir := t.TempDir()
+	s, err := Open(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	path := filepath.Join(dir, "profile.key")
+	info, err := os.Stat(path)
+	if err != nil || info.Mode().Perm() != 0600 {
+		t.Fatalf("key permissions: %v %v", info, err)
+	}
+	if err = s.SaveProfile(Settings{ID: "test"}, "secret"); err != nil {
+		t.Fatal(err)
+	}
+	old := s.passwordKey
+	if err = os.Remove(path); err != nil {
+		t.Fatal(err)
+	}
+	if err = s.loadPasswordKey(dir, func() ([]byte, error) { return make([]byte, 32), nil }); err == nil {
+		t.Fatal("accepted wrong key")
+	}
+	if err = s.loadPasswordKey(dir, func() ([]byte, error) { return old, nil }); err != nil {
+		t.Fatal(err)
+	}
+	if err = s.Close(); err != nil {
+		t.Fatal(err)
+	}
+	reopened, err := Open(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer reopened.Close()
+	profiles, err := reopened.Profiles()
+	if err != nil || len(profiles) != 1 || profiles[0].Password != "secret" {
+		t.Fatalf("reopen: %v", err)
+	}
+}
 
 func TestMacPasswordEncryption(t *testing.T) {
 	key := make([]byte, 32)

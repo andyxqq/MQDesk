@@ -4,7 +4,9 @@ package storage
 
 import "errors"
 
-func protectPassword(data []byte, _ bool) ([]byte, error) {
+func (*Store) initPasswordKey(string) error { return nil }
+
+func (*Store) protectPassword(data []byte, _ bool) ([]byte, error) {
 	if len(data) == 0 {
 		return nil, nil
 	}

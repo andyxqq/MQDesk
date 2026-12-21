@@ -160,7 +160,7 @@ pnpm run test:desktop -- --measure
 ## 数据和安全
 
 - Windows 连接密码使用 Windows DPAPI 保护。
-- macOS 源码构建使用系统钥匙串保存加密密钥。
+- macOS 将 AES-256-GCM 密钥保存在 `mqdesk.sqlite3` 同目录的 `profile.key`（权限 `0600`）。迁移旧密码时可能需要一次钥匙串授权。请妥善备份这两个文件，能读取两者的人可以解密已保存的密码。
 - TLS 连接验证证书链和主机名。
 - 连接备份和消息导出可能包含敏感信息。
 - 请勿提交凭据、私钥、真实 Broker 数据、数据库文件或连接备份。

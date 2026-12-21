@@ -57,6 +57,7 @@ type Profile struct {
 }
 
 type Store struct {
+	passwordKey []byte
 	db          *sql.DB
 	variablesMu sync.RWMutex
 	messageMu   sync.RWMutex
@@ -105,6 +106,10 @@ func Open(dir string) (*Store, error) {
 		return nil, err
 	}
 	s := &Store{db: db}
+	if err := s.initPasswordKey(dir); err != nil {
+		db.Close()
+		return nil, err
+	}
 	if err := s.openMessages(); err != nil {
 		db.Close()
 		return nil, err
@@ -316,7 +321,7 @@ func (s *Store) Profiles() ([]Profile, error) {
 		if err := json.Unmarshal(subscriptions, &profile.Subscriptions); err != nil {
 			return nil, err
 		}
-		decoded, err := protectPassword(password, false)
+		decoded, err := s.protectPassword(password, false)
 		if err != nil {
 			return nil, fmt.Errorf("无法读取连接 %q 的密码: %w", profile.Name, err)
 		}
@@ -351,7 +356,7 @@ func (s *Store) SaveProfile(settings Settings, password string) error {
 	if err != nil {
 		return err
 	}
-	protected, err := protectPassword([]byte(password), true)
+	protected, err := s.protectPassword([]byte(password), true)
 	if err != nil {
 		return fmt.Errorf("无法保存连接密码: %w", err)
 	}

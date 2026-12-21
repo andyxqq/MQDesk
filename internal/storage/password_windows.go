@@ -6,7 +6,9 @@ import (
 	"golang.org/x/sys/windows"
 )
 
-func protectPassword(data []byte, encrypt bool) ([]byte, error) {
+func (*Store) initPasswordKey(string) error { return nil }
+
+func (*Store) protectPassword(data []byte, encrypt bool) ([]byte, error) {
 	if len(data) == 0 {
 		return nil, nil
 	}

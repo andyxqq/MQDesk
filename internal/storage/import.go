@@ -32,7 +32,7 @@ func (s *Store) ImportProfiles(profiles []Profile) error {
 		if err != nil {
 			return err
 		}
-		password, err := protectPassword([]byte(profile.Password), true)
+		password, err := s.protectPassword([]byte(profile.Password), true)
 		if err != nil {
 			return fmt.Errorf("无法保存连接 %q 的密码: %w", profile.Name, err)
 		}

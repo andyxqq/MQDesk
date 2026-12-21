@@ -160,7 +160,7 @@ pnpm run test:desktop -- --measure
 ## Data and security
 
 - Windows connection passwords are protected with Windows DPAPI.
-- macOS source builds use the system Keychain for the encryption key.
+- On macOS, MQDesk stores its AES-256-GCM key in `profile.key` (mode `0600`) beside `mqdesk.sqlite3`. Migration may require one Keychain approval. Back up both files securely. Anyone who can read both can decrypt saved passwords.
 - TLS connections validate certificate chains and host names.
 - Connection backups and message exports may contain sensitive information.
 - Never commit credentials, private keys, real broker data, database files, or connection backups.
