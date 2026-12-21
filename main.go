@@ -323,7 +323,17 @@ func main() {
 	}
 	startupLog("scheduler")
 	defer scheduled.Close()
-	mygo.Bind(Desktop{mqtt: mqttService, store: store, scheduler: scheduled})
+	desktop := Desktop{mqtt: mqttService, store: store, scheduler: scheduled}
+	mygo.Bind(desktop)
+	var sessionEnding bool
+	mygo.App.OnWillQuit(func(e *mygo.QuitEvent) { sessionEnding = e.SessionEnding })
+	mygo.App.OnQuit(func() {
+		if !sessionEnding {
+			if err := desktop.installOnExit(); err != nil {
+				log.Printf("update on exit: %v", err)
+			}
+		}
+	})
 	mygo.App.WhenReady(func() {
 		startupLog("app-ready")
 		url := "/"

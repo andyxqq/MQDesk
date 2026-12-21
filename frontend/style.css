@@ -111,6 +111,16 @@ h2 {
   padding-right: var(--mygo-titlebar-inset-right, 0px);
   user-select: none;
 }
+.update-status {
+  --app-region: no-drag;
+  align-self: center;
+  margin-left: auto;
+  margin-right: 8px;
+  min-width: 0;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
 .titlebar-brand {
   display: flex;
   align-items: center;

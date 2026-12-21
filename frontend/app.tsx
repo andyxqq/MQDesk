@@ -1563,12 +1563,13 @@ function App() {
           }),
         ]);
       })
+      .then(() => { if (active) signalReady(); })
       .catch((error) => {
         if (active)
           tell(tr("读取连接配置失败：{{error}}", { error: String(error) }));
       })
       .finally(() => {
-        if (active) setProfilesReady(true);
+        if (active) setProfilesReady(true); // Allow recovery even if profile loading failed.
       });
     return () => {
       active = false;
@@ -1627,9 +1628,7 @@ function App() {
     dark.addEventListener("change", apply);
     return () => dark.removeEventListener("change", apply);
   }, [preferences.theme]);
-  useEffect(() => {
-    if (profilesReady) signalReady();
-  }, [profilesReady]);
+
   useEffect(() => {
     if (!isDesktop || !profilesReady) return;
     let active = true;
@@ -1905,7 +1904,7 @@ function App() {
           (drawer ? "drawer" : "")
         }
       >
-        {isDesktop && <TitleBar onError={tell} />}
+        {isDesktop && <TitleBar onError={tell}>{updates.status}</TitleBar>}
         {updates.dialog}
         <button
           className="shade"

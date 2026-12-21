@@ -99,12 +99,13 @@ function WindowControls({ onError }: { onError: (message: string) => void }) {
   );
 }
 
-export function TitleBar({ onError }: { onError: (message: string) => void }) {
+export function TitleBar({ onError, children }: { onError: (message: string) => void; children?: React.ReactNode }) {
   return (
     <header className="titlebar">
       <span className="titlebar-brand">
         <BrandMark /> MQ Desk
       </span>
+      {children}
       {desktopWindow && <WindowControls onError={onError} />}
     </header>
   );

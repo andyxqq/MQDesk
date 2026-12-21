@@ -61,7 +61,7 @@ export async function saveFile(
 
 export const isDesktop = !!desktop;
 export const isWindows = desktop?.platform === "win32";
-export function updateChannel(receive: (p: { bytes: number; speed: number }) => void) {
+export function updateChannel(receive: (p: { bytes: number; speed: number; retry: number }) => void) {
   return desktop!.channel(receive);
 }
 export const isMac = desktop?.platform === "darwin";

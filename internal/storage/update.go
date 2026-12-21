@@ -6,6 +6,10 @@ import (
 	"path/filepath"
 )
 
+func (s *Store) DatabasePath() (string, error) {
+	return filepath.Abs(filepath.Join(s.dir, "mqdesk.sqlite3"))
+}
+
 // BackupBeforeUpdate snapshots SQLite including committed WAL changes. Keep
 // the previous snapshot until its replacement is complete.
 func (s *Store) BackupBeforeUpdate(ctx context.Context) error {

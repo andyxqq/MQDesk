@@ -34,8 +34,11 @@ func installedDesktop() bool {
 //go:embed packaging/windows/update.ps1
 var installScript string
 
-func startInstaller(path, digest string) error {
-	if !installedDesktop() {
+func startInstaller(path, digest, dbPath string, portable bool) error {
+	if !filepath.IsAbs(dbPath) {
+		return errors.New("absolute database path required")
+	}
+	if portable == installedDesktop() {
 		return errors.New("installation directory changed")
 	}
 	exe, err := os.Executable()
@@ -49,7 +52,9 @@ func startInstaller(path, digest string) error {
 	cmd := exec.Command(filepath.Join(system, `WindowsPowerShell\v1.0\powershell.exe`), "-NoProfile", "-NonInteractive", "-WindowStyle", "Hidden", "-Command", installScript)
 	cmd.Dir = system
 	cmd.SysProcAttr = &syscall.SysProcAttr{HideWindow: true}
-	cmd.Env = append(os.Environ(), "MQDESK_SETUP="+path, "MQDESK_APP="+exe, "MQDESK_PARENT="+strconv.Itoa(os.Getpid()), "MQDESK_HASH="+digest)
+	cmd.Env = append(os.Environ(),
+		"MQDESK_DATA_DIR="+filepath.Dir(dbPath), "MQDESK_SETUP="+path, "MQDESK_APP="+exe, "MQDESK_PARENT="+strconv.Itoa(os.Getpid()),
+		"MQDESK_HASH="+digest, "MQDESK_DB="+dbPath, "MQDESK_PORTABLE="+strconv.FormatBool(portable))
 	if err = cmd.Start(); err != nil {
 		return err
 	}

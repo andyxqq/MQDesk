@@ -3,18 +3,17 @@ package main
 import (
 	"context"
 	"crypto/ed25519"
-	"crypto/sha256"
 	"crypto/x509"
 	_ "embed"
 	"encoding/base64"
 	"encoding/hex"
 	"encoding/json"
 	"errors"
-	"fmt"
 	"io"
 	"net/http"
 	"os"
 	"path/filepath"
+	"runtime"
 	"slices"
 	"strconv"
 	"strings"
@@ -44,6 +43,7 @@ type UpdateInfo struct {
 	Version     string `json:"version"`
 	Notes       string `json:"notes"`
 	Size        int64  `json:"size"`
+	Portable    bool   `json:"portable"`
 	Installable bool   `json:"installable"`
 }
 
@@ -65,27 +65,19 @@ func versionParts(v string) []int {
 
 func setupName(version string) string { return "MQDesk-" + version + "-Setup-x64.exe" }
 
-func getUpdate(ctx context.Context, url string) (io.ReadCloser, error) {
-	req, err := http.NewRequestWithContext(ctx, http.MethodGet, url, nil)
-	if err != nil {
-		return nil, err
+func assetName(version string, portable bool) string {
+	if portable {
+		return "MQDesk-" + version + "-Standalone-x64.zip"
 	}
-	res, err := http.DefaultClient.Do(req)
-	if err != nil {
-		return nil, err
-	}
-	if res.StatusCode != http.StatusOK || res.Request.URL.Scheme != "https" {
-		res.Body.Close()
-		return nil, fmt.Errorf("GitHub: %s", res.Status)
-	}
-	return res.Body, nil
+	return setupName(version)
 }
 
 func readUpdate(ctx context.Context, url string, limit int64) ([]byte, error) {
-	body, err := getUpdate(ctx, url)
+	res, err := openAsset(ctx, http.DefaultClient, url, 0, 0)
 	if err != nil {
 		return nil, err
 	}
+	body := res.Body
 	defer body.Close()
 	b, err := io.ReadAll(io.LimitReader(body, limit+1))
 	if int64(len(b)) > limit {
@@ -127,9 +119,10 @@ func (Desktop) CheckUpdate(ctx context.Context) (UpdateInfo, error) {
 	for _, a := range release.Assets {
 		assets[a.Name] = a.Size
 	}
-	size := assets[setupName(version)]
-	ok := size > 0 && size <= 512<<20 && assets["SHA256SUMS.txt"] > 0 && assets["SHA256SUMS.txt.sig"] == ed25519.SignatureSize && publicKey() != nil && installedDesktop()
-	return UpdateInfo{version, release.Body, size, ok}, nil
+	portable := !installedDesktop()
+	size := assets[assetName(version, portable)]
+	ok := size > 0 && size <= 512<<20 && assets["SHA256SUMS.txt"] > 0 && assets["SHA256SUMS.txt.sig"] == ed25519.SignatureSize && publicKey() != nil && runtime.GOOS == "windows" && runtime.GOARCH == "amd64"
+	return UpdateInfo{version, release.Body, size, portable, ok}, nil
 }
 
 func signedDigest(key ed25519.PublicKey, sums, sig []byte, name string) (string, error) {
@@ -145,51 +138,68 @@ func signedDigest(key ed25519.PublicKey, sums, sig []byte, name string) (string,
 	return "", errors.New("missing installer checksum")
 }
 
-type UpdateProgress struct {
-	Bytes int64 `json:"bytes"`
-	Speed int64 `json:"speed"`
+func (d Desktop) InstallUpdate(version string, onExit bool) error {
+	download.Lock()
+	u := download.ready
+	if u == nil || u.version != version {
+		download.Unlock()
+		return errors.New("no verified update")
+	}
+	u.onExit = true
+	download.Unlock()
+	if !onExit {
+		d.Quit()
+	}
+	return nil
 }
 
-func copyInstaller(ctx context.Context, dst io.Writer, src io.Reader, size int64, digest string, report func(UpdateProgress) error) error {
-	h := sha256.New()
-	out := io.MultiWriter(dst, h)
-	buf := make([]byte, 64<<10)
-	last := time.Now()
-	var total, previous int64
-	for {
-		if err := ctx.Err(); err != nil {
-			return err
-		}
-		n, err := src.Read(buf)
-		total += int64(n)
-		if total > size {
-			return errors.New("installer exceeds expected size")
-		}
-		if _, e := out.Write(buf[:n]); e != nil {
-			return e
-		}
-		if elapsed := time.Since(last); elapsed >= 200*time.Millisecond || err == io.EOF {
-			if e := report(UpdateProgress{total, int64(float64(total-previous) / elapsed.Seconds())}); e != nil {
-				return e
-			}
-			previous, last = total, time.Now()
-		}
-		if err == io.EOF {
-			break
-		}
-		if err != nil {
-			return err
-		}
+func (d Desktop) installOnExit() error {
+	download.Lock()
+	if download.cancel != nil {
+		download.cancel()
 	}
-	if total != size || hex.EncodeToString(h.Sum(nil)) != digest {
-		return errors.New("installer checksum mismatch")
+	u := download.ready
+	download.ready = nil
+	download.Unlock()
+	if u == nil || !u.onExit {
+		return nil
 	}
-	return ctx.Err()
+	f, err := os.Open(u.path)
+	if err != nil {
+		return err
+	}
+	err = verifyAsset(f, u.size, u.digest)
+	f.Close()
+	if err != nil {
+		return err
+	}
+	db, err := d.store.DatabasePath()
+	if err != nil {
+		return err
+	}
+	d.scheduler.Close()
+	ctx, stop := context.WithTimeout(context.Background(), 5*time.Second)
+	defer stop()
+	d.mqtt.DisconnectAll(ctx)
+	if err = ctx.Err(); err != nil {
+		return err
+	}
+	if err = d.store.BackupBeforeUpdate(context.Background()); err != nil {
+		return err
+	}
+	return startInstaller(u.path, u.digest, db, u.portable)
+}
+
+type pendingUpdate struct {
+	path, digest, version string
+	size                  int64
+	portable, onExit      bool
 }
 
 var download struct {
 	sync.Mutex
 	cancel context.CancelFunc
+	ready  *pendingUpdate
 }
 
 func (Desktop) CancelUpdate() {
@@ -198,11 +208,12 @@ func (Desktop) CancelUpdate() {
 	if download.cancel != nil {
 		download.cancel()
 	}
+	download.ready = nil
 }
 
-func (d Desktop) InstallUpdate(ctx context.Context, version string, ch *mygo.Channel[UpdateProgress]) error {
+func (d Desktop) DownloadUpdate(ctx context.Context, version string, ch *mygo.Channel[UpdateProgress]) error {
 	download.Lock()
-	if download.cancel != nil {
+	if download.cancel != nil || download.ready != nil {
 		download.Unlock()
 		return errors.New("update already running")
 	}
@@ -210,71 +221,69 @@ func (d Desktop) InstallUpdate(ctx context.Context, version string, ch *mygo.Cha
 	download.cancel = cancel
 	download.Unlock()
 	defer func() { cancel(); download.Lock(); download.cancel = nil; download.Unlock() }()
-	info, err := d.CheckUpdate(ctx)
-	if err != nil {
-		return err
-	}
-	if !info.Installable || info.Version != version {
-		return errors.New("release changed or unavailable")
-	}
-	base := releasesURL + "/download/v" + version + "/"
-	name := setupName(version)
-	sums, err := readUpdate(ctx, base+"SHA256SUMS.txt", 16384)
-	if err != nil {
-		return err
-	}
-	sig, err := readUpdate(ctx, base+"SHA256SUMS.txt.sig", 64)
-	if err != nil {
-		return err
-	}
-	digest, err := signedDigest(publicKey(), sums, sig, name)
-	if err != nil {
-		return err
-	}
-	body, err := getUpdate(ctx, base+name)
-	if err != nil {
-		return err
-	}
-	defer body.Close()
-	dir, err := os.MkdirTemp("", "MQDesk-update-")
-	if err != nil {
-		return err
-	}
-	started := false
-	defer func() {
-		if !started {
-			os.RemoveAll(dir)
+	var info UpdateInfo
+	var name, base, digest string
+	err := retryDownload(ctx, ch.Send, func() error {
+		var err error
+		info, err = d.CheckUpdate(ctx)
+		if err != nil {
+			return err
 		}
-	}()
-	path := filepath.Join(dir, name)
-	f, err := os.OpenFile(path, os.O_CREATE|os.O_EXCL|os.O_WRONLY, 0600)
+		if !info.Installable || info.Version != version {
+			return errors.New("release changed or unavailable")
+		}
+		base = releasesURL + "/download/v" + version + "/"
+		name = assetName(version, info.Portable)
+		meta, stop := context.WithTimeout(ctx, 30*time.Second)
+		defer stop()
+		sums, err := readUpdate(meta, base+"SHA256SUMS.txt", 16384)
+		if err != nil {
+			return err
+		}
+		sig, err := readUpdate(meta, base+"SHA256SUMS.txt.sig", 64)
+		if err != nil {
+			return err
+		}
+		digest, err = signedDigest(publicKey(), sums, sig, name)
+		return err
+	})
 	if err != nil {
 		return err
 	}
-	err = copyInstaller(ctx, f, body, info.Size, digest, ch.Send)
+	cache, err := os.UserCacheDir()
+	if err != nil {
+		return err
+	}
+	dir := filepath.Join(cache, "MQDesk", "updates", digest)
+	if err = os.MkdirAll(dir, 0700); err != nil {
+		return err
+	}
+	root, err := os.OpenRoot(dir)
+	if err != nil {
+		return err
+	}
+	defer root.Close()
+	f, err := root.OpenFile(name, os.O_CREATE|os.O_RDWR, 0600)
+	if err != nil {
+		return err
+	}
+	client := &http.Client{Timeout: 5 * time.Minute}
+	err = retryDownload(ctx, ch.Send, func() error { return resumeAsset(ctx, client, base+name, f, info.Size, digest, ch.Send) })
 	closeErr := f.Close()
 	if err != nil {
+		if errors.Is(err, errDigest) {
+			_ = root.Remove(name)
+		}
 		return err
 	}
 	if closeErr != nil {
 		return closeErr
 	}
-	if err := d.store.BackupBeforeUpdate(ctx); err != nil {
-		return fmt.Errorf("backup before update: %w", err)
-	}
 	download.Lock()
-	err = ctx.Err()
-	if err == nil {
-		err = startInstaller(path, digest)
-	}
-	download.Unlock()
-	if err != nil {
+	defer download.Unlock()
+	if err = ctx.Err(); err != nil {
 		return err
 	}
-	started = true
-	shutdown, stop := context.WithTimeout(context.Background(), 5*time.Second)
-	defer stop()
-	d.mqtt.DisconnectAll(shutdown)
-	d.Quit()
+	download.ready = &pendingUpdate{path: filepath.Join(dir, name), digest: digest, version: version, size: info.Size, portable: info.Portable}
 	return nil
 }

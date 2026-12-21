@@ -24,10 +24,15 @@ export function useUpdates() {
   const [message, setMessage] = useState("");
   const [error, setError] = useState("");
   const [progress, setProgress] = useState<{ bytes: number; speed: number }>();
+  const [hidden, setHidden] = useState(false);
+  const [retry, setRetry] = useState(0);
+  const [ready, setReady] = useState(false);
+  const [scheduled, setScheduled] = useState(false);
+  const [busy, setBusy] = useState(false);
   const cancelling = useRef(false);
   const pending = useRef(false);
   async function check(manual: boolean) {
-    if (pending.current) return;
+    if (pending.current || release) return;
     pending.current = true;
     setChecking(true);
     setMessage("");
@@ -60,32 +65,83 @@ export function useUpdates() {
     }, 1500);
     return () => clearTimeout(timer);
   }, [auto]);
-  async function install(info: Release) {
+  async function download(info: Release) {
     cancelling.current = false;
     setError("");
     setProgress({ bytes: 0, speed: 0 });
-    const channel = updateChannel(setProgress);
+    const channel = updateChannel((value) => {
+      setRetry(value.retry);
+      if (!value.retry) setProgress(value);
+    });
     try {
-      await desktopCall("InstallUpdate", info.version, channel);
+      await desktopCall("DownloadUpdate", info.version, channel);
+      if (!cancelling.current) setReady(true);
     } catch {
       if (!cancelling.current) setError("update.installFailed");
-      setProgress(undefined);
     } finally {
+      setProgress(undefined);
+      setRetry(0);
       channel.close();
     }
   }
+  async function cancel() {
+    cancelling.current = true;
+    setBusy(true);
+    try {
+      await desktopCall("CancelUpdate");
+      setReady(false);
+      setScheduled(false);
+      setError("");
+      setHidden(false);
+      setRelease(undefined);
+    } catch {
+      cancelling.current = false;
+      setError("update.cancelFailed");
+    } finally {
+      setBusy(false);
+    }
+  }
+  async function install(onExit: boolean) {
+    setBusy(true);
+    try {
+      await desktopCall("InstallUpdate", release!.version, onExit);
+      setScheduled(onExit);
+      setHidden(onExit);
+      setError("");
+    } catch {
+      setError("update.installFailed");
+    } finally {
+      setBusy(false);
+    }
+  }
   function close() {
-    if (progress) {
-      if (progress.bytes === release?.size) return;
-      cancelling.current = true;
-      void desktopCall("CancelUpdate").catch(() =>
-        setError("update.cancelFailed"),
-      );
+    if (busy) return;
+    if (progress || ready) {
+      setHidden(true);
       return;
     }
     setRelease(undefined);
+    setHidden(false);
     setError("");
   }
+  const percent =
+    progress && release ? Math.floor((progress.bytes * 100) / release.size) : 0;
+  const label = scheduled
+    ? t("update.scheduled")
+    : ready
+      ? t("update.ready")
+      : retry
+        ? t("update.retrying", { count: retry })
+        : progress
+          ? t("update.downloading") + " " + percent + "%"
+          : error
+            ? t("update.failedShort")
+            : t("update.available");
+  const status = hidden && release && (
+    <button className="btn update-status" onClick={() => setHidden(false)}>
+      {label}
+    </button>
+  );
   const manual = (
     <button
       className="btn"
@@ -116,9 +172,9 @@ export function useUpdates() {
         <button
           className="btn"
           disabled={checking}
-          onClick={() => void check(true)}
+          onClick={() => (release ? setHidden(false) : void check(true))}
         >
-          {t(checking ? "update.checking" : "update.check")}
+          {release ? label : t(checking ? "update.checking" : "update.check")}
         </button>
         {message === "update.failed" && manual}
       </div>
@@ -128,18 +184,8 @@ export function useUpdates() {
       </p>
     </section>
   );
-  const dialog = release && (
-    <Modal
-      title={t(
-        !progress
-          ? "update.available"
-          : progress.bytes === release.size
-            ? "update.preparing"
-            : "update.downloading",
-      )}
-      close={close}
-      className="update-dialog"
-    >
+  const dialog = release && !hidden && (
+    <Modal title={label} close={close} className="update-dialog">
       <strong>
         v{version} → v{release.version}
       </strong>
@@ -151,8 +197,8 @@ export function useUpdates() {
             value={progress.bytes}
           />
           <div>
-            {Math.floor((progress.bytes * 100) / release.size)}% ·{" "}
-            {mb(progress.bytes)} / {mb(release.size)} · {mb(progress.speed)}/s
+            {percent}% · {mb(progress.bytes)} / {mb(release.size)} ·{" "}
+            {mb(progress.speed)}/s
           </div>
         </div>
       ) : (
@@ -161,17 +207,50 @@ export function useUpdates() {
           {release.notes && <div className="update-notes">{release.notes}</div>}
         </>
       )}
-      <p>{t(release.installable ? "update.warning" : "update.manual")}</p>
+      <p>
+        {t(
+          !release.installable
+            ? "update.manual"
+            : ready
+              ? "update.warning"
+              : "update.backgroundHint",
+        )}
+      </p>
       {error && <p role="alert">{t(error)}</p>}
       <footer>
-        {progress ? (
-          <button
-            className="btn"
-            disabled={progress.bytes === release.size}
-            onClick={close}
-          >
-            {t("update.cancel")}
-          </button>
+        {ready || progress ? (
+          <>
+            <button
+              className="btn"
+              disabled={busy}
+              onClick={() => void cancel()}
+            >
+              {t(ready ? "update.discard" : "update.cancel")}
+            </button>
+            {!ready && (
+              <button className="btn primary" onClick={close}>
+                {t("update.background")}
+              </button>
+            )}
+            {ready && !scheduled && (
+              <button
+                className="btn"
+                disabled={busy}
+                onClick={() => void install(true)}
+              >
+                {t("update.onExit")}
+              </button>
+            )}
+            {ready && (
+              <button
+                className="btn primary"
+                disabled={busy}
+                onClick={() => void install(false)}
+              >
+                {t("update.install")}
+              </button>
+            )}
+          </>
         ) : (
           <>
             {error || !release.installable ? (
@@ -193,7 +272,7 @@ export function useUpdates() {
             {release.installable && (
               <button
                 className="btn primary"
-                onClick={() => void install(release)}
+                onClick={() => void download(release)}
               >
                 {t(error ? "update.retry" : "update.now")}
               </button>
@@ -203,5 +282,5 @@ export function useUpdates() {
       </footer>
     </Modal>
   );
-  return { settings, dialog };
+  return { settings, dialog, status };
 }

@@ -56,8 +56,12 @@ MQDesk is a desktop MQTT debugging tool for inspecting, publishing, and testing 
 
 Build from source until the first release. [GitHub Releases](https://github.com/andyxqq/MQDesk/releases) will provide two packages for Windows 10/11 x64. Both require [WebView2 Runtime](https://developer.microsoft.com/microsoft-edge/webview2/).
 
-- **Setup-x64.exe** installs for the current user. Check for updates in Settings. Save your work before selecting Update now. After verification MQDesk exits, installs silently and restarts, interrupting MQTT connections. Automatic updates keep one database snapshot named `mqdesk.sqlite3.pre-update` in the data directory. Allow space for one database copy. Exit from the tray before manual upgrades.
+- **Setup-x64.exe** installs for the current user. Exit from the tray before manual upgrades.
 - **Standalone-x64.zip** runs after extraction. Both editions share the database in `%LOCALAPPDATA%\MQDesk` by default. Use encrypted backups to migrate between devices.
+
+Both editions support updates in Settings. Close the download dialog to continue in the background and click progress in the title bar to reopen it. Transient network errors trigger up to three retries. Download the same release again to resume after interruption or restart. After verification, choose Install now or Install on exit. Minimizing to the tray does not trigger installation. Installation disconnects MQTT and restarts MQDesk. Standalone requires a writable application directory.
+
+Allow space for the package, previous application files and database snapshot (mqdesk.sqlite3.pre-update). If the new process exits before readiness or fails to become ready within 60 seconds, the updater attempts to restore the previous files and database. If files are busy, close other instances and check the backup location in the error dialog.
 - Compare the output of `Get-FileHash <path> -Algorithm SHA256` with `SHA256SUMS.txt`. Unsigned builds may trigger SmartScreen warnings.
 
 Uninstall keeps data by default. Confirming deletion twice removes the default database including connections, passwords and history for both editions. Custom data directories and exported backups are left intact.
@@ -135,7 +139,7 @@ openssl genpkey -algorithm ED25519 -out mqdesk-update.pem
 openssl pkey -in mqdesk-update.pem -pubout -outform DER | openssl base64 -A
 ```
 
-In GitHub Actions set repository variable `MQDESK_UPDATE_PUBLIC_KEY` to the single-line output and secret `MQDESK_UPDATE_PRIVATE_KEY` to the complete PEM including headers. CI embeds the public key and verifies the signature of `SHA256SUMS.txt` before publishing. Missing or mismatched keys block releases. This signature is independent of Windows Authenticode. Local packaging reads the same public key environment variable. Standalone builds, builds without a key and unsigned releases offer manual downloads only. Automatic installation requires Windows PowerShell 5.1.
+In GitHub Actions set repository variable `MQDESK_UPDATE_PUBLIC_KEY` to the single-line output and secret `MQDESK_UPDATE_PRIVATE_KEY` to the complete PEM including headers. CI embeds the public key and verifies the signature of `SHA256SUMS.txt` before publishing. Missing or mismatched keys block releases. This signature is independent of Windows Authenticode. Local packaging reads the same public key environment variable. Builds without a key and unsigned releases offer manual downloads only. Automatic installation requires Windows PowerShell 5.1.
 
 To build the frontend separately:
 
