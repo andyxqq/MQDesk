@@ -46,9 +46,13 @@ MQDesk is a desktop MQTT debugging tool for inspecting, publishing, and testing 
 
 ## Download
 
-Download the latest Windows build from [GitHub Releases](https://github.com/andyxqq/MQDesk/releases).
+Build from source until the first release. [GitHub Releases](https://github.com/andyxqq/MQDesk/releases) will provide two packages for Windows 10/11 x64. Both require [WebView2 Runtime](https://developer.microsoft.com/microsoft-edge/webview2/).
 
-MQDesk currently provides Windows x64 builds. Windows WebView2 Runtime is required to run the desktop application.
+- **Setup-x64.exe** installs for the current user. Exit MQDesk from the tray before running an upgrade.
+- **Standalone-x64.zip** runs after extraction. Both editions share the database in `%LOCALAPPDATA%\MQDesk` by default. Use encrypted backups to migrate between devices.
+- Compare the output of `Get-FileHash <path> -Algorithm SHA256` with `SHA256SUMS.txt`. Unsigned builds may trigger SmartScreen warnings.
+
+Uninstall keeps data by default. Confirming deletion twice removes the default database including connections, passwords and history for both editions. Custom data directories and exported backups are left intact.
 
 ## Quick start
 
@@ -105,6 +109,14 @@ powershell -NoProfile -File build.ps1
 ```
 
 The executable is written to `build/MQDesk.exe`.
+
+Use [Inno Setup 7.1.1](https://github.com/jrsoftware/issrc/releases/tag/is-7_1_1) for packaging. Add `ISCC.exe` to PATH or pass its full path with `-Compiler`.
+
+```powershell
+.\build.ps1 -Test -Package
+```
+
+Packages are written to `build/release/`. The three-part numeric version comes from `frontend/package.json`. Pushing a matching `vX.Y.Z` tag runs Windows CI and automatically publishes a GitHub Release after the checks pass.
 
 To build the frontend separately:
 

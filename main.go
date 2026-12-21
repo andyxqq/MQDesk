@@ -292,6 +292,7 @@ func enableCloseToTray(window *mygo.Window, store *storage.Store) {
 }
 
 func main() {
+	prepareDesktop()
 	startup := time.Now()
 	startupLog := func(phase string) {
 		if os.Getenv("MQDESK_STARTUP_LOG") != "" {

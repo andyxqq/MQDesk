@@ -46,9 +46,13 @@ MQDesk 是一款桌面 MQTT 调试工具，用于连接 MQTT Broker、管理订�
 
 ## 下载
 
-从 [GitHub Releases](https://github.com/andyxqq/MQDesk/releases) 下载最新 Windows 版本。
+首版发布前请从源码构建。发布后可从 [GitHub Releases](https://github.com/andyxqq/MQDesk/releases) 下载 Windows 10/11 x64 版本。两种版本都需要 [WebView2 Runtime](https://developer.microsoft.com/microsoft-edge/webview2/)。
 
-当前提供 Windows x64 版本。运行桌面应用需要 Windows WebView2 Runtime。
+- **Setup-x64.exe** 推荐当前用户安装。升级前从托盘退出 MQDesk，再运行新安装包。
+- **Standalone-x64.zip** 解压后运行 `MQDesk.exe`。两种版本默认共用 `%LOCALAPPDATA%\MQDesk` 中的数据库。跨设备迁移请使用加密备份。
+- 下载后用 PowerShell 的 `Get-FileHash <文件路径> -Algorithm SHA256` 与 `SHA256SUMS.txt` 比对。未签名的程序可能触发 SmartScreen 提示。
+
+卸载默认保留数据。若两次确认删除默认数据库，免安装版也会失去其中的连接、密码及消息。自定义数据目录和导出的备份不在清理范围内。
 
 ## 快速开始
 
@@ -105,6 +109,14 @@ powershell -NoProfile -File build.ps1
 ```
 
 可执行文件输出到 `build/MQDesk.exe`。
+
+使用 [Inno Setup 7.1.1](https://github.com/jrsoftware/issrc/releases/tag/is-7_1_1) 打包。将 `ISCC.exe` 加入 PATH，或用 `-Compiler` 指定其完整路径。
+
+```powershell
+.\build.ps1 -Test -Package
+```
+
+产物位于 `build/release/`。版本取自 `frontend/package.json` 的 `version`（三段数字）。推送匹配的 `vX.Y.Z` 标签会运行 Windows CI，测试通过后自动发布 GitHub Release。
 
 单独构建前端：
 
