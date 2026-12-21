@@ -73,6 +73,14 @@
   color: var(--mute);
 }
 
+.settings-repository {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  color: inherit;
+  text-underline-offset: 3px;
+}
+
 .settings-actions {
   display: flex;
   flex-wrap: wrap;

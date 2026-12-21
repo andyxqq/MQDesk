@@ -1,5 +1,5 @@
-import { useEffect, useRef, useState, type ChangeEvent } from "react";
-import { Download, Upload } from "lucide-react";
+import { useEffect, type RefObject, useState, type ChangeEvent } from "react";
+import { Download, ExternalLink, Upload } from "lucide-react";
 import i18n, { languages, tr } from "./i18n";
 import { useTranslation } from "react-i18next";
 import { Modal, dismissModal } from "./Modal";
@@ -15,6 +15,7 @@ import {
 import {
   MAX_HISTORY_LIMIT,
   MIN_HISTORY_LIMIT,
+  desktopCall,
   isDesktop,
   saveFile,
   type Favorite,
@@ -27,6 +28,7 @@ export type { SavedProfile } from "./profileTransfer";
 export type { Preferences } from "./desktop";
 
 export type SettingsProps = {
+  picker: RefObject<HTMLInputElement | null>;
   tolerant: boolean;
   onToleranceChange: (enabled: boolean) => void;
   preferences: Preferences;
@@ -66,10 +68,10 @@ export function Settings({
   scheduledTasks,
   onImport,
   tell,
+  picker,
   version,
 }: SettingsProps) {
   const { t } = useTranslation();
-  const picker = useRef<HTMLInputElement>(null);
   const [pending, setPending] = useState<
     "preferences" | "import" | "export" | null
   >(null);
@@ -526,6 +528,22 @@ export function Settings({
           </form>
         </Modal>
       )}
+      <div className="settings-row">
+        <span>GitHub</span>
+        <a
+          className="settings-repository"
+          href="https://github.com/andyxqq/MQDesk"
+          target="_blank"
+          rel="noopener noreferrer"
+          onClick={(event) => {
+            if (!isDesktop) return;
+            event.preventDefault();
+            void desktopCall<void>("OpenRepository").catch((error) => tell(String(error)));
+          }}
+        >
+          andyxqq/MQDesk <ExternalLink size={14} aria-hidden="true" />
+        </a>
+      </div>
       <div className="settings-row settings-version">
         <span>{tr("版本")}</span>
         <span>{version}</span>

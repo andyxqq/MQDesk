@@ -339,6 +339,7 @@ try {
   await page.reload();
   await page.locator('aside button[title="设置"]').click();
   const settings = page.locator('.workspace-page');
+  assert.equal(await settings.getByRole('link', { name: 'andyxqq/MQDesk' }).getAttribute('href'), 'https://github.com/andyxqq/MQDesk');
   for (const [width, height] of [[1320, 870], [390, 400]]) {
     await page.setViewportSize({ width, height });
     assert((await settings.boundingBox()).height > height * 0.8);
@@ -1004,7 +1005,7 @@ try {
     window.mygo = {
       channel: receive => ({ receive, close() {} }),
       async call(method, ...args) {
-        if (method === 'Desktop.Profiles') return [{ id: 'test', name: '延迟测试', version: '5.0', clean: false, sessionExpiry: 120, password: 'test-secret' }];
+        if (method === 'Desktop.Profiles') return sessionStorage.emptyDesktop ? [] : [{ id: 'second', name: '第二连接' }, { id: 'test', name: '延迟测试', version: '5.0', clean: false, sessionExpiry: 120, password: 'test-secret' }];
         if (method === 'Desktop.GetMessagePolicy') return { enabled: true, limit: 10000, days: 30 };
         if (method === 'Desktop.ClearMessages') { window.cleared = args[0]; return; }
         if (method === 'Desktop.Messages') {
@@ -1013,6 +1014,7 @@ try {
           return Array.from({length:501}, (_, i) => ({id:501-i, timestamp:1700000000000-i, sent:false, topic:i ? 'test' : 'unique', text:'=1+2,"hi"', size:9, qos:1, retain:true}))
             .filter(m => (!q.before || m.id < q.before) && m.topic.includes(q.topic)).slice(0,q.limit);
         }
+        if (method === 'Desktop.SaveProfile') { window.savedProfile = args[0]; return; }
         if (method === 'Desktop.Connect') {
           window.connectConfig = args[2];
           window.emitMQTT = args.at(-1).receive;
@@ -1037,8 +1039,28 @@ try {
       },
     };
   });
+  await page.evaluate(() => { sessionStorage.emptyDesktop = '1'; });
+  await page.reload();
+  await page.getByRole('heading', {name: '欢迎使用 MQDesk'}).waitFor();
+  const chooser = page.waitForEvent('filechooser');
+  await btn('导入连接').click();
+  await (await chooser).setFiles([]);
+  await btn('返回工作台').click();
+  await btn('新建连接').click();
+  await page.getByRole('dialog').waitFor();
+  const newProfile = page.getByRole('dialog');
+  await newProfile.getByLabel('连接名称').fill('离线配置');
+  await newProfile.getByLabel('主机地址').fill('127.0.0.1');
+  await newProfile.getByRole('button', {name:'仅保存'}).click();
+  await btn('离线配置').waitFor();
+  assert.equal(await page.evaluate(() => window.savedProfile.name), '离线配置');
+  assert.equal(await page.evaluate(() => window.connectConfig), undefined);
+  await btn('连接').waitFor();
+  await page.evaluate(() => { delete sessionStorage.emptyDesktop; });
   await page.reload();
   await btn('延迟测试').click();
+  assert.equal(await btn('工厂网关').count(), 0);
+  assert.equal(await btn('模拟推送').count(), 0);
   await btn('连接').click();
   await page.locator('.name i.connecting').waitFor();
   const config = await page.evaluate(() => window.connectConfig);
@@ -1087,7 +1109,7 @@ try {
   assert(!copied.includes('延迟失败'));
   await btn('复制单条日志').click();
   assert.equal(await page.evaluate(() => window.logCopy), copied);
-  await btn('工厂网关').click();
+  await btn('第二连接').click();
   await events.getByText('暂无连接日志').waitFor();
   await btn('延迟测试').click();
   await btn('复制全部日志').click();

@@ -1598,10 +1598,42 @@ main:has(> .workspace-page) {
   justify-content: flex-start;
   flex-wrap: wrap;
 }
-.workspace-page .empty {
-  display: grid;
-  justify-items: center;
+@media (width > 940px) {
+  .workspace-page > .welcome-header:not(:has(.desktop)) {
+    display: none;
+  }
+}
+.welcome {
+  margin: auto;
+  padding: 24px 20px 64px;
+  text-align: center;
+}
+.welcome > svg {
+  display: block;
+  margin: 0 auto;
+  width: 80px;
+  height: 80px;
+}
+.welcome h1 {
+  margin: 12px 0 8px;
+  font-size: 24px;
+  white-space: normal;
+}
+.welcome p {
+  color: var(--mute);
+  font-size: 14px;
+  line-height: 1.6;
+}
+.welcome-actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
   gap: 12px;
+  margin-top: 24px;
+}
+.welcome-actions .btn {
+  min-height: 40px;
+  padding: 0 18px;
 }
 
 .settings-panel .settings-row input[type="number"] {

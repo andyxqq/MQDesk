@@ -108,9 +108,14 @@ async function verifyMQTT(page, host, port, broker) {
   const prefix = `mqdesk/${randomUUID()}/device`;
   const subscriber = `A-${randomUUID().slice(0, 12)}`;
   const publisher = `B-${randomUUID().slice(0, 12)}`;
+  await page.getByText("欢迎使用 MQDesk", { exact: true }).waitFor();
+  await button(page, "新建").click();
+  await button(page, "新建分组").click();
+  await page.getByLabel("分组名称").fill("调试环境");
+  await button(page, "创建").click();
   async function connect(id) {
     await button(page, "新建").click();
-    await button(page, "新建连接").click();
+    await button(page.locator("#create-menu"), "新建连接").click();
     const form = page.getByRole("dialog");
     if (id === subscriber) {
       await form.getByLabel("分组").selectOption("调试环境");
@@ -244,7 +249,7 @@ try {
       await new Promise((resolve) => listener.close(resolve));
     }
   } else {
-    await run(0, async (page, pid) => {
+    await run("sample", async (page, pid) => {
       assert.equal(await total(page), "24");
       await bottom(page);
       await page.locator(".cm-content").press("Control+End");

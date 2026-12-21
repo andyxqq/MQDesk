@@ -40,6 +40,10 @@ func (d Desktop) Profiles() ([]storage.Profile, error) {
 	return d.store.Profiles()
 }
 
+func (d Desktop) OpenRepository() error {
+	return mygo.Shell.OpenExternal("https://github.com/andyxqq/MQDesk")
+}
+
 func (d Desktop) SaveProfile(settings storage.Settings, password string) error {
 	return d.store.SaveProfile(settings, password)
 }
@@ -324,7 +328,7 @@ func main() {
 		startupLog("app-ready")
 		url := "/"
 		switch rate := os.Getenv("MQDESK_BENCHMARK"); rate {
-		case "100", "1000":
+		case "sample", "100", "1000":
 			url += "?benchmark=" + rate
 		}
 		opts := mygo.WindowOptions{

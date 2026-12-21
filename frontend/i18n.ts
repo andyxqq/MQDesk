@@ -36,7 +36,8 @@ export const resources = {
       disconnected: "未连接",
       connect: "连接",
       connectionLog: "连接日志",
-      noConnections: "暂无连接",
+      welcome: "欢迎使用 MQDesk",
+      welcomeHint: "新建 MQTT 连接，或从备份导入已有连接。",
       ui: { subscriptions: "订阅", variables: "变量", messageHistory: "消息记录", publishMessage: "发布消息", history: "历史消息", clearRecords: "清空记录", time: "时间", direction: "方向", size: "大小", save: "保存", create: "创建", send: "发送", received: "接收" },
             backup: { title: "连接备份", encryptedHint: "检测到加密备份。输入导出时设置的密码，解密后将新增连接。", plainHint: "使用 MQTTX JSON 格式导入或导出分组、连接和订阅。导入时新增连接。", password: "备份密码", decryptImport: "解密并导入", importing: "导入中…", import: "导入连接", export: "导出连接", exportTitle: "导出连接", plain: "明文导出（不含密码）", encrypted: "加密导出（包含连接密码）", passwordPlaceholder: "设置备份密码（至少 8 个字符）", extras: "附加内容", all: "全部", favorites: "收藏", scheduledTasks: "定时任务", preferences: "偏好设置", quickCommands: "快捷指令", encryptedNotice: "整个文件将加密，仅供 MQDesk 导入。请妥善保存备份密码，遗忘后无法恢复。", plainNotice: "导出为未加密的 JSON，不含登录密码。连接和分组始终全部导出。", cancel: "取消", exporting: "导出中…", version: "版本" },
       log: {
@@ -87,7 +88,8 @@ export const resources = {
       disconnected: "Disconnected",
       connect: "Connect",
       connectionLog: "Connection log",
-      noConnections: "No connections",
+      welcome: "Welcome to MQDesk",
+      welcomeHint: "Create an MQTT connection or import connections from a backup.",
       ui: { subscriptions: "Subscriptions", variables: "Variables", messageHistory: "Message history", publishMessage: "Publish message", history: "Message history", clearRecords: "Clear records", time: "Time", direction: "Direction", size: "Size", save: "Save", create: "Create", send: "Send", received: "Received" },
       backup: { title: "Connection backup", encryptedHint: "Encrypted backup detected. Enter the export password to decrypt it and add the connections.", plainHint: "Import or export groups, connections, and subscriptions in MQTTX JSON format. Imported connections are added.", password: "Backup password", decryptImport: "Decrypt and import", importing: "Importing…", import: "Import connections", export: "Export connections", exportTitle: "Export connections", plain: "Plain export (without passwords)", encrypted: "Encrypted export (with connection passwords)", passwordPlaceholder: "Set backup password (at least 8 characters)", extras: "Additional content", all: "All", favorites: "Favorites", scheduledTasks: "Scheduled tasks", preferences: "Preferences", quickCommands: "Quick commands", encryptedNotice: "The entire file will be encrypted for import by MQDesk only. Keep the backup password safe because it cannot be recovered.", plainNotice: "The file will be exported as unencrypted JSON without login passwords. Connections and groups are always exported.", cancel: "Cancel", exporting: "Exporting…", version: "Version" },
       log: {

@@ -9,9 +9,11 @@ import {
   type ReactNode,
 } from "react";
 import { useRowSort } from "./useRowSort";
+import { flushSync } from "react-dom";
 import { createRoot } from "react-dom/client";
 import {
   ListFilter,
+  Download,
   Plus,
   PanelLeft,
   Power,
@@ -203,15 +205,16 @@ function sample(i: number) {
     ),
   };
 }
-const benchmark = Number(new URLSearchParams(location.search).get("benchmark"));
-const replayRate = benchmark === 100 || benchmark === 1000 ? benchmark : 0;
+const benchmark = new URLSearchParams(location.search).get("benchmark");
+const replayRate = benchmark === "100" || benchmark === "1000" ? Number(benchmark) : 0;
+const showDemos = !isDesktop || benchmark === "sample" || replayRate > 0;
 function resizePublish(bar: HTMLElement, delta: number) {
   const height = bar.nextElementSibling!.getBoundingClientRect().height - delta;
   bar.parentElement!.style.setProperty("--publish-height", `${height}px`);
 }
 
 const logLimit = replayRate ? 100_000 : liveMessageLimit;
-const seed = Array.from({ length: 24 }, (_, i) => sample(i)).reverse();
+const seed = Array.from({ length: showDemos ? 24 : 0 }, (_, i) => sample(i)).reverse();
 function connection(
   name: string,
   host: string,
@@ -349,7 +352,7 @@ function demoVariables(id: string): Variables {
     return {};
   }
 }
-const initial = [
+const initial: Connection[] = !showDemos ? [] : [
   connection(
     tr("工厂网关"),
     "192.168.1.100",
@@ -499,7 +502,7 @@ function App() {
     [query, search] = useState(""),
     [direction, show] = useState("全部"),
     [expanded, setExpanded] = useState(
-      () => new Set<string>([seed[seed.length - 1].id]),
+      () => new Set<string>(seed.slice(-1).map((message) => message.id)),
     ),
     [archiveOpen, setArchiveOpen] = useState(false),
     [showEvents, setShowEvents] = useState(false),
@@ -1189,6 +1192,7 @@ function App() {
     open(false);
     simulate(false);
   };
+  const backupPicker = useRef<HTMLInputElement>(null);
   function openSettings() {
     void flushDraft();
     open(false);
@@ -1569,6 +1573,7 @@ function App() {
     };
   }, []);
   useEffect(() => {
+    if (!showDemos) return;
     const localizeDemoLabels = () => {
       setConnections((prev) =>
         prev.map((item) => {
@@ -2393,8 +2398,10 @@ function App() {
                 <h2>{t("settings")}</h2>
               </header>
               <Settings
+                picker={backupPicker}
                 groups={groups.filter(
                   (group) =>
+                    !showDemos ||
                     createdGroups.includes(group) ||
                     !matchesSource(group, demoGroupSource),
                 )}
@@ -2426,7 +2433,7 @@ function App() {
             </section>
           ) : !connections.length ? (
             <section className="panel workspace-page">
-              <header>
+              <header className="welcome-header">
                 <button
                   className="mobile"
                   aria-label={tr("打开导航")}
@@ -2444,18 +2451,35 @@ function App() {
                   </button>
                 )}
               </header>
-              <div className="empty">
-                <p>{t("noConnections")}</p>
-                <button
-                  className="btn primary"
-                  disabled={!profilesReady}
-                  onClick={() => {
-                    setGroupTarget("");
-                    dialog("新建连接");
-                  }}
-                >
-                  <Plus />{t("newConnection")}</button>
-              </div>
+              {profilesReady && (
+                <div className="welcome">
+                  <BrandMark />
+                  <h1>{t("welcome")}</h1>
+                  <p>{t("welcomeHint")}</p>
+                  <div className="welcome-actions">
+                    <button
+                      className="btn primary"
+                      onClick={() => {
+                        setGroupTarget("");
+                        dialog("新建连接");
+                      }}
+                    >
+                      <Plus /> {t("newConnection")}
+                    </button>
+                    <button
+                      className="btn"
+                      onClick={() => {
+                        flushSync(openSettings);
+                        const picker = backupPicker.current;
+                        picker?.parentElement?.scrollIntoView({ block: "center" });
+                        picker?.click();
+                      }}
+                    >
+                      <Download /> {t("backup.import")}
+                    </button>
+                  </div>
+                </div>
+              )}
             </section>
           ) : (
             <>
@@ -3151,7 +3175,7 @@ function App() {
                 initialGroup={groupTarget}
                 current={modal === "连接设置" ? c : undefined}
                 saving={savingProfile}
-                save={async (v) => {
+                save={async (v, saveOnly) => {
                   if (
                     profileWrite.current ||
                     quickWrites.current.has(v.id) ||
@@ -3228,7 +3252,7 @@ function App() {
                   } else {
                     setConnections((prev) => [...prev, v]);
                     switchTo(v.id);
-                    if (v.real && supported(v)) start(v);
+                    if (!saveOnly && v.real && supported(v)) start(v);
                   }
                   close();
                 }}
@@ -3344,7 +3368,7 @@ function ConnectionForm({
   initialGroup: string;
   groups: string[];
   current?: Connection;
-  save: (v: Connection) => void;
+  save: (v: Connection, saveOnly: boolean) => void;
   saving: boolean;
   remove?: () => void;
 }) {
@@ -3382,13 +3406,15 @@ function ConnectionForm({
         } catch (err) {
           return setError((err as Error).message);
         }
+        const { submitter } = e.nativeEvent as SubmitEvent;
+        const saveOnly = submitter?.getAttribute("value") === "save-only";
         save({
           ...draft,
           path: ws ? draft.path : "/mqtt",
           caPem: tls ? draft.caPem.trim() : "",
           sessionExpiry: draft.version === "5.0" ? draft.sessionExpiry : 0,
           interval: draft.interval || "5",
-        });
+        }, saveOnly);
       }}
     >
       <div className="connection-fields">
@@ -3712,6 +3738,11 @@ function ConnectionForm({
         )}
         {remove && <div className="grow" />}
         <button type="button" className="btn" onClick={dismissModal}>{t("backup.cancel")}</button>
+        {!current && draft.real && supported(draft) && (
+          <button type="submit" value="save-only" className="btn" disabled={saving}>
+            {tr("仅保存")}
+          </button>
+        )}
         <button className="primary btn" disabled={saving}>
           {saving
             ? tr("保存中…")
