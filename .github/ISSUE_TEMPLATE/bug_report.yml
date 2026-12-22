@@ -16,7 +16,7 @@ body:
   - type: input
     id: environment
     attributes:
-      label: "Windows version and package type · Windows 版本及安装方式"
+      label: "OS version, architecture and package type · 操作系统版本、架构及安装方式"
     validations:
       required: true
   - type: input

@@ -1,5 +1,5 @@
 <p align="center">
-  <img src="branding/mqdesk-logo/mqdesk-logo-horizontal.svg" alt="MQDesk" width="360">
+  <img src="branding/mqdesk-logo-horizontal.svg" alt="MQDesk" width="360">
 </p>
 
 <p align="center">
@@ -20,6 +20,8 @@
 <p align="center">
   <a href="https://github.com/andyxqq/MQDesk/actions/workflows/ci.yml"><img alt="Desktop CI" src="https://github.com/andyxqq/MQDesk/actions/workflows/ci.yml/badge.svg?branch=main"></a>
   <img alt="Windows 10/11 x64" src="https://img.shields.io/badge/Windows-10%2F11%20x64-0078D4">
+  <img alt="macOS Apple Silicon" src="https://img.shields.io/badge/macOS-Apple%20Silicon-333333">
+  <img alt="Linux x64" src="https://img.shields.io/badge/Linux-x64-FCC624">
   <a href="LICENSE"><img alt="MIT License" src="https://img.shields.io/badge/license-MIT-238636"></a>
 </p>
 
@@ -30,11 +32,11 @@ MQDesk 是一款桌面 MQTT 调试工具，用于连接 MQTT Broker、管理订�
 > MQDesk 目前仍处于早期开发阶段，打包目标为 Windows x64、macOS arm64 和 Linux x64。
 
 <p align="center">
-  <img src="MQDesk.png" alt="MQDesk 消息工作区" width="920">
+  <img src="docs/images/workspace.png" alt="MQDesk 消息工作区" width="920">
 </p>
 
 <p align="center">
-  <img src="MQDesk-connection.png" alt="MQDesk 连接设置" width="720">
+  <img src="docs/images/connection.png" alt="MQDesk 连接设置" width="720">
 </p>
 
 ## 功能
@@ -53,6 +55,8 @@ MQDesk 是一款桌面 MQTT 调试工具，用于连接 MQTT Broker、管理订�
 - 支持简体中文和英文界面
 
 ## 下载
+
+在 [GitHub Releases](https://github.com/andyxqq/MQDesk/releases) 选择对应平台的安装包。若暂无可用版本，请[从源码构建](#从源码构建)。
 
 - macOS Apple Silicon 用户打开 `.dmg`，将 MQDesk 拖入「应用程序」，然后推出磁盘映像。应用仅使用临时签名，未经 Apple 公证。如果系统阻止首次启动，请先验证下载来源和文件完整性，确认可信后再前往「系统设置 → 隐私与安全性」选择「仍要打开」。
 - Linux x64 安装版（Ubuntu 24.04 或满足依赖的 Debian 系统）在下载目录执行 `sudo apt install ./MQDesk-*-Linux-x64.deb`，自动安装依赖和应用菜单入口。升级时指定新版文件，卸载用 `sudo apt remove mqdesk`。
@@ -74,7 +78,7 @@ install -Dm644 MQDesk.desktop "${XDG_DATA_HOME:-$HOME/.local/share}/applications
 
 ### Windows
 
-首版发布前请从源码构建。发布后可从 [GitHub Releases](https://github.com/andyxqq/MQDesk/releases) 下载 Windows 10/11 x64 版本。两种版本都需要 [WebView2 Runtime](https://developer.microsoft.com/microsoft-edge/webview2/)。
+Windows 10/11 x64 的安装版和免安装版都需要 [WebView2 Runtime](https://developer.microsoft.com/microsoft-edge/webview2/)。
 
 - **Setup-x64.exe** 安装到当前用户目录。手动安装前从托盘退出 MQDesk。
 - **Standalone-x64.zip** 解压后运行 `MQDesk.exe`。两种版本默认共用 `%LOCALAPPDATA%\MQDesk` 中的数据库。跨设备迁移请使用加密备份。
@@ -199,6 +203,8 @@ pnpm run test:desktop -- --public
 pnpm run test:desktop -- --measure
 ```
 
+浏览器测试截图保存在 `build/screenshots/`。Windows 升级测试见[验证清单](docs/testing/update-verification.md)。
+
 ## 数据和安全
 
 - Windows 连接密码使用 Windows DPAPI 保护。
@@ -217,4 +223,4 @@ MQDesk 仍在积极开发中。首个稳定版本发布前，接口、备份格�
 
 MQDesk 使用 [MIT License](LICENSE)。
 
-分发 Windows 版本时请附上[第三方许可证声明](THIRD_PARTY_NOTICES.md)。
+分发 MQDesk 时请附上[第三方许可证声明](THIRD_PARTY_NOTICES.md)。

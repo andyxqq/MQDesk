@@ -1,5 +1,5 @@
 <p align="center">
-  <img src="branding/mqdesk-logo/mqdesk-logo-horizontal.svg" alt="MQDesk" width="360">
+  <img src="branding/mqdesk-logo-horizontal.svg" alt="MQDesk" width="360">
 </p>
 
 <p align="center">
@@ -20,6 +20,8 @@
 <p align="center">
   <a href="https://github.com/andyxqq/MQDesk/actions/workflows/ci.yml"><img alt="Desktop CI" src="https://github.com/andyxqq/MQDesk/actions/workflows/ci.yml/badge.svg?branch=main"></a>
   <img alt="Windows 10/11 x64" src="https://img.shields.io/badge/Windows-10%2F11%20x64-0078D4">
+  <img alt="macOS Apple Silicon" src="https://img.shields.io/badge/macOS-Apple%20Silicon-333333">
+  <img alt="Linux x64" src="https://img.shields.io/badge/Linux-x64-FCC624">
   <a href="LICENSE"><img alt="MIT License" src="https://img.shields.io/badge/license-MIT-238636"></a>
 </p>
 
@@ -30,11 +32,11 @@ MQDesk is a desktop MQTT debugging tool for inspecting, publishing, and testing 
 > MQDesk is currently an early-stage project. Builds target Windows x64, macOS arm64 and Linux x64.
 
 <p align="center">
-  <img src="MQDesk.png" alt="MQDesk message workspace" width="920">
+  <img src="docs/images/workspace.png" alt="MQDesk message workspace" width="920">
 </p>
 
 <p align="center">
-  <img src="MQDesk-connection.png" alt="MQDesk connection settings" width="720">
+  <img src="docs/images/connection.png" alt="MQDesk connection settings" width="720">
 </p>
 
 ## Features
@@ -53,6 +55,8 @@ MQDesk is a desktop MQTT debugging tool for inspecting, publishing, and testing 
 - English and Simplified Chinese interface
 
 ## Download
+
+Choose a package from [GitHub Releases](https://github.com/andyxqq/MQDesk/releases). If none is available, [build from source](#build-from-source).
 
 - On Apple Silicon Macs, open the `.dmg`, drag MQDesk to Applications, then eject the disk image. The app is ad hoc signed and has not been notarized by Apple. If Gatekeeper blocks first launch, verify the download and its source before choosing **System Settings → Privacy & Security → Open Anyway**.
 - On Ubuntu 24.04 or compatible Debian-based x64 systems, run `sudo apt install ./MQDesk-*-Linux-x64.deb` in the download directory to install dependencies and the application menu entry. Specify the new file to upgrade. Uninstall with `sudo apt remove mqdesk`.
@@ -74,7 +78,7 @@ If macOS cannot verify the developer, check the download source and checksum fir
 
 ### Windows
 
-Build from source until the first release. [GitHub Releases](https://github.com/andyxqq/MQDesk/releases) will provide two packages for Windows 10/11 x64. Both require [WebView2 Runtime](https://developer.microsoft.com/microsoft-edge/webview2/).
+Both Windows 10/11 x64 packages require [WebView2 Runtime](https://developer.microsoft.com/microsoft-edge/webview2/).
 
 - **Setup-x64.exe** installs for the current user. Exit from the tray before manual upgrades.
 - **Standalone-x64.zip** runs after extraction. Both editions share the database in `%LOCALAPPDATA%\MQDesk` by default. Use encrypted backups to migrate between devices.
@@ -199,6 +203,8 @@ pnpm run test:desktop -- --public
 pnpm run test:desktop -- --measure
 ```
 
+Browser tests save screenshots in `build/screenshots/`. See the [Windows upgrade checklist (Chinese)](docs/testing/update-verification.md).
+
 ## Data and security
 
 - Windows connection passwords are protected with Windows DPAPI.
@@ -217,4 +223,4 @@ MQDesk is under active development. APIs, backup formats, and platform support m
 
 MQDesk is licensed under the [MIT License](LICENSE).
 
-Include the [third-party notices](THIRD_PARTY_NOTICES.md) with Windows distributions.
+Include the [third-party notices](THIRD_PARTY_NOTICES.md) with all distributions.

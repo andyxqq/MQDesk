@@ -393,7 +393,7 @@ try {
       .last()
       .evaluate((el) => el.classList.contains("expanded")),
   );
-  await page.screenshot({ path: "../MQDesk.png" });
+  await page.screenshot({ path: "../build/screenshots/workspace.png" });
   const entries = page.locator(".entry");
   await entries.nth(0).click();
   await entries.nth(1).click();
@@ -447,7 +447,7 @@ try {
   const group = page.getByRole("combobox", { name: "分组" });
   assert.equal(await group.inputValue(), "");
   await group.selectOption("测试分组");
-  await page.screenshot({ path: "../MQDesk-connection.png" });
+  await page.screenshot({ path: "../build/screenshots/connection.png" });
   const protocol = page.getByLabel('协议');
   for (const [scheme, port] of [['mqtts', '8883'], ['ws', '8083'], ['wss', '8084']]) {
     await protocol.selectOption(scheme);

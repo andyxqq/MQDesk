@@ -35,6 +35,10 @@ type Desktop struct {
 	scheduler *scheduler.Scheduler
 }
 
+func (d Desktop) ImportProfiles(profiles []storage.Profile) error {
+	return d.store.ImportProfiles(profiles)
+}
+
 func (d Desktop) MoveProfiles(groups map[string]string) error {
 	return d.store.MoveProfiles(groups)
 }

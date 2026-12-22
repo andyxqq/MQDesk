@@ -27,3 +27,13 @@ mqdesk-*-[0-9]*.csv
 .vscode/
 .env
 .env.*
+coverage/
+coverage.out
+*.test
+/go.work
+/go.work.sum
+*.jks
+*.keystore
+*.der
+Thumbs.db
+Desktop.ini
