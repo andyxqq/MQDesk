@@ -13,7 +13,7 @@ macOS 已通过 Go 47 项测试、`go vet ./...`、前端测试与构建、Windo
 
 使用一次性虚拟机、独立的 `MQDESK_DATA_DIR` 和测试连接。准备两个版本，旧版需包含第二阶段代码并嵌入能验证新版的公钥。CI 直接调用安装脚本，仍需验证从应用发起的完整流程。
 
-- [ ] **发布签名**。按 `README.zh-CN.md` 核对 Actions 变量 `MQDESK_UPDATE_PUBLIC_KEY` 和 Secret `MQDESK_UPDATE_PRIVATE_KEY` 是否已配置且匹配。核对发布物包含 Setup、Standalone ZIP、`SHA256SUMS.txt` 和 `SHA256SUMS.txt.sig`。用测试包验证签名或哈希不匹配时安装被阻止。不要记录私钥。
+- [ ] **发布签名**。按 `README.zh-CN.md` 核对 仓库公钥 `packaging/update-public-key.pem` 和 Secret `MQDESK_UPDATE_PRIVATE_KEY` 是否已配置且匹配。核对发布物包含 Setup、Standalone ZIP、`SHA256SUMS.txt` 和 `SHA256SUMS.txt.sig`。用测试包验证签名或哈希不匹配时安装被阻止。不要记录私钥。
 - [ ] **后台下载与续传**。保持 MQTT 收发，关闭弹窗后检查标题栏进度和重新打开功能。制造临时断网，检查最多重试 3 次。中途退出并重启，再次下载同一版本。服务端支持 Range 时从断点继续，返回 200 时从头下载。验证取消后不会安装。
 - [ ] **两种安装方式**。安装版和免安装版分别验证立即安装、退出时安装。最小化到托盘不能触发升级，真正退出后应备份数据库、安装并重启。核对版本号、启动路径、连接、草稿、消息和免安装目录中的无关文件。
 - [ ] **启动失败与超时**。在测试构建中分别模拟新版启动即退出、持续 60 秒不写入 `MQDESK_READY_FILE`。检查旧程序恢复并只重启一次，数据库与 `mqdesk.sqlite3.pre-update` 内容一致，旧 WAL 未混入。安装版另查卸载项版本与实际程序是否一致。

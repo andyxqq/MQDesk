@@ -155,17 +155,17 @@ powershell -NoProfile -File build.ps1
 
 ### 配置升级签名
 
-首次发布前，用 OpenSSL 3 在仓库外生成一次 Ed25519 密钥。妥善离线备份私钥，后续版本沿用同一密钥，避免旧客户端无法验证新版本。
+客户端和发布任务共用 `packaging/update-public-key.pem`。维护者只需在 GitHub Actions 仓库 Secrets 中配置 `MQDESK_UPDATE_PRIVATE_KEY`，值为匹配的完整 Ed25519 PEM 私钥。限制发布标签创建权限，离线备份私钥。已发布版本依赖原公钥，后续升级请沿用同一密钥对。
+
+仅在独立分支项目首次建立自己的签名密钥时，从仓库根目录使用 OpenSSL 3 执行以下命令。只提交公钥。
 
 ```sh
-umask 077
-openssl genpkey -algorithm ED25519 -out mqdesk-update.pem
-openssl pkey -in mqdesk-update.pem -pubout -outform DER | openssl base64 -A
+( set -C; umask 077; mkdir -p ~/.config/mqdesk &&
+  openssl genpkey -algorithm ED25519 > ~/.config/mqdesk/mqdesk-update.pem ) &&
+openssl pkey -in ~/.config/mqdesk/mqdesk-update.pem -pubout -out packaging/update-public-key.pem
 ```
 
-在 GitHub 仓库 Settings → Secrets and variables → Actions 中，将输出的单行公钥设为变量 `MQDESK_UPDATE_PUBLIC_KEY`，将完整 PEM 私钥（含首尾行）设为机密 `MQDESK_UPDATE_PRIVATE_KEY`。限制发布标签的创建权限。发布时公钥编入客户端，发布任务签署 `SHA256SUMS.txt` 并验签，缺少密钥或不匹配会阻止发布。此签名用于应用内验证，与 Windows Authenticode 独立。
-
-本地打包可通过同名环境变量传入公钥。未嵌入公钥或缺少签名的 Release 仅提供手动下载。自动安装使用 Windows PowerShell 5.1。
+发布任务签署并验证 `SHA256SUMS.txt`，密钥缺失或不匹配会阻止发布。此签名与 Windows Authenticode 独立。未签名版本仅支持手动下载。自动安装使用 Windows PowerShell 5.1。
 
 单独构建前端：
 

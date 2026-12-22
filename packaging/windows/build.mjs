@@ -29,11 +29,7 @@ try {
   execFileSync('go', ['run', 'github.com/josephspurrier/goversioninfo/cmd/goversioninfo@v1.7.0',
     '-64', '-arm=false', '-icon', 'packaging/windows/MQDesk.ico', '-manifest', 'packaging/windows/MQDesk.manifest',
     '-o', resource, 'build/versioninfo.json'], { stdio: 'inherit' });
-  const key = process.env.MQDESK_UPDATE_PUBLIC_KEY || '';
-  if ((key || process.env.GITHUB_REF_TYPE === 'tag') && !/^MCowBQYDK2VwAyEA[A-Za-z0-9+/]{42}[AEIMQUYcgkosw048]=$/.test(key)) {
-    throw new Error('Set MQDESK_UPDATE_PUBLIC_KEY to a base64 DER Ed25519 public key');
-  }
-  execFileSync('go', ['build', '-trimpath', '-ldflags', `-s -w -H=windowsgui -X main.updatePublicKey=${key}`, '-o', 'build/MQDesk.exe', '.'], {
+  execFileSync('go', ['build', '-trimpath', '-ldflags', '-s -w -H=windowsgui', '-o', 'build/MQDesk.exe', '.'], {
     stdio: 'inherit', env: { ...process.env, GOOS: 'windows', GOARCH: 'amd64', CGO_ENABLED: '0' },
   });
 } finally {

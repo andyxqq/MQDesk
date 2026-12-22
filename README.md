@@ -155,15 +155,17 @@ Packages are written to `build/release/`. The three-part numeric version comes f
 
 ### Update signing
 
-Before tagging, generate one Ed25519 key outside your checkout using OpenSSL 3. Protect release tags, back up the private key securely and reuse it across releases so existing clients can verify updates.
+The client and release workflow share `packaging/update-public-key.pem`. Set the GitHub Actions repository secret `MQDESK_UPDATE_PRIVATE_KEY` to the matching complete Ed25519 PEM private key. Protect release tags, back up the private key offline and reuse the pair so existing clients can verify updates.
+
+Only for a fork establishing its own signing identity, run these commands once from the repository root with OpenSSL 3. Commit only the public key.
 
 ```sh
-umask 077
-openssl genpkey -algorithm ED25519 -out mqdesk-update.pem
-openssl pkey -in mqdesk-update.pem -pubout -outform DER | openssl base64 -A
+( set -C; umask 077; mkdir -p ~/.config/mqdesk &&
+  openssl genpkey -algorithm ED25519 > ~/.config/mqdesk/mqdesk-update.pem ) &&
+openssl pkey -in ~/.config/mqdesk/mqdesk-update.pem -pubout -out packaging/update-public-key.pem
 ```
 
-In GitHub Actions set repository variable `MQDESK_UPDATE_PUBLIC_KEY` to the single-line output and secret `MQDESK_UPDATE_PRIVATE_KEY` to the complete PEM including headers. CI embeds the public key and verifies the signature of `SHA256SUMS.txt` before publishing. Missing or mismatched keys block releases. This signature is independent of Windows Authenticode. Local packaging reads the same public key environment variable. Builds without a key and unsigned releases offer manual downloads only. Automatic installation requires Windows PowerShell 5.1.
+The release job signs and verifies `SHA256SUMS.txt`. Missing or mismatched keys block publication. This signature is independent of Windows Authenticode. Unsigned releases offer manual downloads only. Automatic installation requires Windows PowerShell 5.1.
 
 To build the frontend separately:
 

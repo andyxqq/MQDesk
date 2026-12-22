@@ -16,6 +16,7 @@ mqdesk-export.json
 mqdesk-*-[0-9]*.json
 mqdesk-*-[0-9]*.csv
 *.pem
+!/packaging/update-public-key.pem
 *.key
 *.p12
 *.pfx

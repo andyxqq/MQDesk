@@ -15,6 +15,11 @@ jobs:
     permissions:
       contents: write
     steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          sparse-checkout: packaging/update-public-key.pem
+          sparse-checkout-cone-mode: false
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           merge-multiple: true
@@ -23,12 +28,10 @@ jobs:
       - name: Sign checksums and verify against desktop public key
         env:
           SIGNING_KEY: ${{ secrets.MQDESK_UPDATE_PRIVATE_KEY }}
-          PUBLIC_KEY: ${{ vars.MQDESK_UPDATE_PUBLIC_KEY }}
         run: |
           sha256sum --check SHA256SUMS.txt
           printf '%s' "$SIGNING_KEY" | openssl pkeyutl -sign -rawin -inkey /dev/stdin -in SHA256SUMS.txt -out SHA256SUMS.txt.sig
-          printf '%s' "$PUBLIC_KEY" | base64 -d > public.der
-          openssl pkeyutl -verify -rawin -pubin -keyform DER -inkey public.der -in SHA256SUMS.txt -sigfile SHA256SUMS.txt.sig
+          openssl pkeyutl -verify -rawin -pubin -inkey packaging/update-public-key.pem -in SHA256SUMS.txt -sigfile SHA256SUMS.txt.sig
       - name: Verify and publish tested files
         env:
           GH_TOKEN: ${{ github.token }}

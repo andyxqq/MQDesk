@@ -65,6 +65,12 @@ func TestUpdateVersion(t *testing.T) {
 	}
 }
 
+func TestEmbeddedUpdateKey(t *testing.T) {
+	if publicKey() == nil {
+		t.Fatal("packaging/update-public-key.pem must contain an Ed25519 public key")
+	}
+}
+
 func TestSignedInstaller(t *testing.T) {
 	key, priv, err := ed25519.GenerateKey(nil)
 	if err != nil {

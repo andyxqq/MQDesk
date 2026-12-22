@@ -5,9 +5,9 @@ import (
 	"crypto/ed25519"
 	"crypto/x509"
 	_ "embed"
-	"encoding/base64"
 	"encoding/hex"
 	"encoding/json"
+	"encoding/pem"
 	"errors"
 	"io"
 	"net/http"
@@ -29,12 +29,15 @@ const latestURL = "https://api.github.com/repos/andyxqq/MQDesk/releases/latest"
 //go:embed frontend/package.json
 var packageJSON []byte
 
-// Base64 DER SubjectPublicKeyInfo supplied by the release build.
-var updatePublicKey string
+//go:embed packaging/update-public-key.pem
+var updatePublicKey []byte
 
 func publicKey() ed25519.PublicKey {
-	der, _ := base64.StdEncoding.DecodeString(updatePublicKey)
-	k, _ := x509.ParsePKIXPublicKey(der)
+	block, _ := pem.Decode(updatePublicKey)
+	if block == nil || block.Type != "PUBLIC KEY" {
+		return nil
+	}
+	k, _ := x509.ParsePKIXPublicKey(block.Bytes)
 	key, _ := k.(ed25519.PublicKey)
 	return key
 }
