@@ -181,7 +181,7 @@
   .topic,
   select,
   dialog textarea[name="topic"],
-  :is(dialog, .message-archive) input:not([type="checkbox"], [type="radio"]),
+  dialog input:not([type="checkbox"], [type="radio"]),
   dialog .session-options input[type="number"] {
     background: var(--field);
     border-color: var(--line);
@@ -189,7 +189,7 @@
 
   select,
   dialog textarea[name="topic"],
-  :is(dialog, .message-archive) input:not([type="checkbox"], [type="radio"]) {
+  dialog input:not([type="checkbox"], [type="radio"]) {
     color: var(--text);
   }
 

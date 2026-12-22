@@ -230,7 +230,7 @@ func (s *Store) ClearLiveMessages(profileID string) error {
 }
 
 func (s *Store) Messages(profileID string, q MessageQuery) ([]Message, error) {
-	if q.Limit < 1 || q.Limit > 500 || q.Before < 0 {
+	if q.Limit < 1 || q.Limit > 501 || q.Before < 0 {
 		return nil, errors.New("消息分页参数无效")
 	}
 	query := `SELECT id,timestamp,sent,topic,qos,retain,payload FROM messages WHERE profile_id=?`
@@ -240,8 +240,8 @@ func (s *Store) Messages(profileID string, q MessageQuery) ([]Message, error) {
 		args = append(args, profileID)
 	}
 	if q.Topic != "" {
-		query += ` AND instr(topic,?)>0`
-		args = append(args, q.Topic)
+		query += ` AND (instr(topic,?)>0 OR instr(payload,CAST(? AS BLOB))>0)`
+		args = append(args, q.Topic, q.Topic)
 	}
 	if q.From != 0 {
 		query += ` AND timestamp>=?`

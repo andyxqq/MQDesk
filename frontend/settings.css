@@ -15,6 +15,21 @@
   gap: 8px;
 }
 
+.settings-archive-form {
+  display: grid;
+  gap: 8px;
+}
+
+.settings-archive-form input[type="number"] {
+  width: 112px;
+  min-height: 34px;
+  padding: 6px 8px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: var(--field, #fff);
+  color: inherit;
+}
+
 .settings-section h3 {
   font-size: 13px;
   font-weight: 650;

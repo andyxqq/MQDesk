@@ -1,81 +1,88 @@
-import { useTranslation } from "react-i18next";
 import { useEffect, useState } from "react";
+import {
+  ArrowDownLeft,
+  ArrowUpRight,
+  ChevronRight,
+  RotateCcw,
+  Search,
+  Trash2,
+} from "lucide-react";
 import { Modal } from "./Modal";
+import { DateTimePicker } from "./DateTimePicker";
+import { MessageDetail } from "./MessageList";
 import type { Message } from "./desktop";
+import {
+  displayPayload,
+  messageSize,
+  views,
+  viewLabel,
+  type View,
+} from "./payload";
 import {
   clearMessages,
   exportMessages,
-  loadMessagePolicy,
   readMessages,
-  saveMessagePolicy,
   type ArchiveMessage,
-  type MessagePolicy,
   type MessageQuery,
 } from "./archive";
 import "./archive.css";
 import i18n, { tr } from "./i18n";
 
-const pageSize = 50;
-const all: MessageQuery = {
-  topic: "",
-  from: 0,
-  to: 0,
-  direction: "all",
-  before: 0,
-  limit: pageSize + 1,
-};
+const pageSizes = [50, 200, 500] as const;
+
+const directionTabs: { key: MessageQuery["direction"]; label: string }[] = [
+  { key: "all", label: "全部" },
+  { key: "rx", label: "接收" },
+  { key: "tx", label: "发送" },
+];
 
 export function MessageArchive({
   profileId,
   name,
   real,
   logs,
+  defaultView,
+  tolerant,
   tell,
 }: {
   profileId: string;
   name: string;
   real: boolean;
   logs: Message[];
+  defaultView: View;
+  tolerant: boolean;
   tell: (text: string) => void;
 }) {
-  const { t } = useTranslation();
   const demo = real ? undefined : logs;
   const [topic, setTopic] = useState("");
   const [from, setFrom] = useState("");
   const [to, setTo] = useState("");
   const [direction, setDirection] = useState<MessageQuery["direction"]>("all");
+  const [view, setView] = useState<View>(defaultView);
+  const [pageSize, setPageSize] = useState<number>(50);
   const [pages, setPages] = useState([0]);
   const [rows, setRows] = useState<ArchiveMessage[]>([]);
+  const [openIds, setOpenIds] = useState<Set<number>>(() => new Set());
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
   const [format, setFormat] = useState<"json" | "csv">("json");
-  const [policy, setPolicy] = useState<MessagePolicy | null>();
   const [notice, setNotice] = useState("");
   const [confirming, setConfirming] = useState(false);
   const [busy, setBusy] = useState(false);
   const start = from ? Date.parse(from) : 0;
   const end = to ? Date.parse(to) + 59999 : 0;
-  const invalid = !!to && start > end;
+  const invalid = !!to && !!from && start > end;
   const before = pages[pages.length - 1];
+  const hasFilters = !!(topic || from || to || direction !== "all");
 
-  useEffect(() => {
-    if (!real) return;
-    let active = true;
-    loadMessagePolicy().then(
-      (value) => {
-        if (active) setPolicy(value);
-      },
-      (reason) => {
-        if (active) {
-          setPolicy(null);
-          tell(tr("读取归档设置失败：{{error}}", { error: String(reason) }));
-        }
-      },
-    );
-    return () => {
-      active = false;
-    };
-  }, [real]);
+  const baseQuery: MessageQuery = {
+    topic: "",
+    from: 0,
+    to: 0,
+    direction: "all",
+    before: 0,
+    limit: pageSize + 1,
+  };
 
   useEffect(() => {
     if (invalid) return;
@@ -87,7 +94,7 @@ export function MessageArchive({
         try {
           const result = await readMessages(
             profileId,
-            { ...all, topic, from: start, to: end, direction, before },
+            { ...baseQuery, topic, from: start, to: end, direction, before },
             demo,
           );
           if (active) setRows(result);
@@ -104,7 +111,7 @@ export function MessageArchive({
       active = false;
       window.clearTimeout(timer);
     };
-  }, [profileId, topic, start, end, direction, pages, demo, invalid]);
+  }, [profileId, topic, start, end, direction, pages, pageSize, demo, invalid]);
 
   async function run(action: () => Promise<string>) {
     setBusy(true);
@@ -134,218 +141,281 @@ export function MessageArchive({
     });
   }
 
+  function resetFilters() {
+    setTopic("");
+    setFrom("");
+    setTo("");
+    setDirection("all");
+    setPages([0]);
+  }
+
+  function toggleRow(id: number, isOpen: boolean) {
+    setOpenIds((prev) => {
+      if (prev.has(id) === isOpen) return prev;
+      const next = new Set(prev);
+      if (isOpen) next.add(id);
+      else next.delete(id);
+      return next;
+    });
+  }
+
   return (
-    <section className="message-archive" aria-label={tr("消息历史 · {{name}}", { name })}>
-      {real ? (
-        <details className="archive-policy">
-          <summary>{tr("全局归档设置")}</summary>
-          <p>
-            {tr("条数按连接计算。缩短保留期限或减少条数会删除超出限制的历史消息。")}
-          </p>
-          {policy ? (
-            <form
-              onSubmit={(event) => {
-                event.preventDefault();
-                const fields = new FormData(event.currentTarget);
-                run(async () => {
-                  await saveMessagePolicy({
-                    enabled: fields.has("enabled"),
-                    limit: Number(fields.get("limit")),
-                    days: Number(fields.get("days")),
-                  });
-                  setPages([0]);
-                  return tr("归档设置已保存");
-                });
+    <section
+      className="log message-archive"
+      aria-label={tr("消息历史 · {{name}}", { name })}
+    >
+      <header className="archive-header">
+        <div className="tabs">
+          {directionTabs.map((tab) => (
+            <button
+              key={tab.key}
+              aria-pressed={direction === tab.key}
+              className={direction === tab.key ? "picked" : ""}
+              onClick={() => {
+                setDirection(tab.key);
+                setPages([0]);
               }}
             >
-              <label className="archive-toggle">
-                <input
-                  type="checkbox"
-                  name="enabled"
-                  defaultChecked={policy.enabled}
-                />
-                {tr("启用消息归档")}
-              </label>
-              <label>
-                {tr("保留条数")}
-                <input
-                  type="number"
-                  name="limit"
-                  required
-                  min={1}
-                  max={100000}
-                  defaultValue={policy.limit}
-                />
-              </label>
-              <label>
-                {tr("保留天数（0 为不限）")}
-                <input
-                  type="number"
-                  name="days"
-                  required
-                  min={0}
-                  max={3650}
-                  defaultValue={policy.days}
-                />
-              </label>
-              <button className="btn" disabled={busy}>
-                {tr("保存设置")}
-              </button>
-            </form>
-          ) : (
-            <p>
-              {policy === null
-                ? tr("读取设置失败，请重新打开消息历史")
-                : tr("正在读取设置…")}
-            </p>
-          )}
-        </details>
-      ) : (
-        <p>{tr("演示连接仅显示当前实时消息。")}</p>
-      )}
-      <div className="archive-filters" onChange={() => setPages([0])}>
-        <label>
-          {tr("主题")}
+              {tr(tab.label)}
+            </button>
+          ))}
+        </div>
+        <div className="grow" />
+        <div className="archive-range">
+          <DateTimePicker
+            label={tr("开始时间")}
+            value={from}
+            defaultTime={[0, 0]}
+            onChange={(next) => {
+              setFrom(next);
+              setPages([0]);
+            }}
+          />
+          <span className="archive-range-sep" aria-hidden="true">
+            –
+          </span>
+          <DateTimePicker
+            label={tr("结束时间")}
+            value={to}
+            defaultTime={[23, 59]}
+            onChange={(next) => {
+              setTo(next);
+              setPages([0]);
+            }}
+          />
+        </div>
+        <select
+          aria-label={tr("显示格式")}
+          title={tr("显示格式")}
+          value={view}
+          onChange={(e) => setView(e.target.value as View)}
+        >
+          {views.map((v) => (
+            <option key={v} value={v}>
+              {viewLabel(v)}
+            </option>
+          ))}
+        </select>
+        <label className="search">
+          <Search />
           <input
             type="search"
-            placeholder={tr("全部主题")}
+            placeholder={tr("搜索主题或消息")}
             value={topic}
-            onChange={(e) => setTopic(e.target.value)}
+            onChange={(e) => {
+              setTopic(e.target.value);
+              setPages([0]);
+            }}
           />
-        </label>
-        <label>
-          {tr("开始时间")}
-          <input
-            type="datetime-local"
-            value={from}
-            onChange={(e) => setFrom(e.target.value)}
-          />
-        </label>
-        <label>
-          {tr("结束时间")}
-          <input
-            type="datetime-local"
-            value={to}
-            onChange={(e) => setTo(e.target.value)}
-          />
-        </label>
-        <label>
-          {tr("方向")}
-          <select
-            value={direction}
-            onChange={(e) =>
-              setDirection(e.target.value as MessageQuery["direction"])
-            }
-          >
-            <option value="all">{tr("全部")}</option>
-            <option value="rx">{tr("接收")}</option>
-            <option value="tx">{tr("发送")}</option>
-          </select>
         </label>
         <button
-          className="btn"
-          onClick={() => {
-            setTopic("");
-            setFrom("");
-            setTo("");
-            setDirection("all");
-            setPages([0]);
-          }}
+          className="icon"
+          title={tr("重置")}
+          aria-label={tr("重置")}
+          disabled={!hasFilters}
+          onClick={resetFilters}
         >
-          {tr("重置")}
+          <RotateCcw />
         </button>
+        {real && (
+          <button
+            className="icon"
+            title={tr("清空归档")}
+            aria-label={tr("清空归档")}
+            disabled={busy}
+            onClick={() => setConfirming(true)}
+          >
+            <Trash2 />
+          </button>
+        )}
+      </header>
+      {!real && (
+        <p className="archive-demo-note">{tr("演示连接仅显示当前实时消息。")}</p>
+      )}
+      <div className="gridrow headings archive-grid">
+        <span>{tr("时间")}</span>
+        <span>{tr("方向")}</span>
+        <span>{tr("主题 / 消息内容")}</span>
+        <span>QoS</span>
+        <span>{tr("大小")}</span>
+        <span />
       </div>
-      <section className="archive-results" aria-label={tr("历史消息")} key={before}>
+      <div
+        className="messages archive-results"
+        aria-label={tr("历史消息")}
+        key={before}
+      >
         {invalid ? (
-          <p role="alert">{tr("结束时间不能早于开始时间")}</p>
+          <div className="empty" role="alert">
+            {tr("结束时间不能早于开始时间")}
+          </div>
         ) : error ? (
-          <p role="alert">{error}</p>
+          <div className="empty" role="alert">
+            {error}
+          </div>
         ) : loading ? (
-          <p role="status">{tr("正在读取消息…")}</p>
+          <div className="empty" role="status">
+            {tr("正在读取消息…")}
+          </div>
         ) : !rows.length ? (
-          <p role="status">{tr("暂无匹配消息")}</p>
+          <div className="empty" role="status">
+            {tr("暂无匹配消息")}
+          </div>
         ) : (
           rows.slice(0, pageSize).map((m) => {
-            const payload = m.binary || m.text || tr("（空消息）");
+            const stamp = new Date(m.timestamp).toLocaleString(
+              i18n.language === "en-US" ? "en-US" : "zh-CN",
+              {
+                month: "2-digit",
+                day: "2-digit",
+                hour: "2-digit",
+                minute: "2-digit",
+                second: "2-digit",
+                hour12: false,
+              },
+            );
+            const msg: Message = {
+              id: `archive-${m.id}`,
+              stamp,
+              sent: m.sent,
+              topic: m.topic,
+              qos: m.qos,
+              retain: m.retain,
+              text: m.text,
+              binary: m.binary,
+              size: m.size,
+            };
+            const initialView = m.sent ? (m.binary ? "Hex" : "Text") : view;
+            const active = openIds.has(m.id);
+            const preview =
+              displayPayload(msg, initialView) || tr("（空消息）");
             return (
-              <details key={m.id}>
-                <summary>
-                  <time>
-                    {new Date(m.timestamp).toLocaleString(
-                      i18n.language === "en-US" ? "en-US" : "zh-CN",
-                      {
-                      hour12: false,
-                    })}
-                  </time>
-                  <strong>{m.sent ? tr("发送") : tr("接收")}</strong>
-                  <code>{m.topic}</code>
-                  <span>{payload.slice(0, 120)}</span>
+              <details
+                key={m.id}
+                onToggle={(e) => toggleRow(m.id, e.currentTarget.open)}
+              >
+                <summary className="gridrow entry archive-grid">
+                  <time>{stamp}</time>
+                  <span className={m.sent ? "tx" : "rx"}>
+                    {m.sent ? <ArrowUpRight /> : <ArrowDownLeft />}
+                    {m.sent ? tr("发送") : tr("接收")}
+                  </span>
+                  <div className="payload">
+                    <strong title={m.topic}>
+                      {m.retain && <small className="retain-flag">Retain</small>}
+                      <code>{m.topic}</code>
+                    </strong>
+                    {!active && <p>{preview}</p>}
+                  </div>
+                  <span>{m.qos}</span>
+                  <span>{messageSize(msg)} B</span>
+                  <ChevronRight />
                 </summary>
-                <p>
-                  {m.topic} · QoS {m.qos} ·{" "}
-                  {m.retain ? tr("保留") : tr("不保留")}
-                  {m.size != null && ` · ${m.size} B`}
-                  {m.binary && " · Base64"}
-                </p>
-                <pre>{payload}</pre>
+                {active && (
+                  <MessageDetail
+                    key={initialView}
+                    initialView={initialView}
+                    m={msg}
+                    tolerant={tolerant}
+                    tell={tell}
+                  />
+                )}
               </details>
             );
           })
         )}
-      </section>
-      <div className="archive-pages">
-        <button className="btn" onClick={() => setPages([0])}>
-          {tr("刷新")}
-        </button>
-        <span role="status">
-          {tr("第 {{page}} 页", { page: pages.length })}
-        </span>
-        <button
-          className="btn"
-          disabled={pages.length === 1}
-          onClick={() => setPages(pages.slice(0, -1))}
-        >
-          {tr("上一页")}
-        </button>
-        <button
-          className="btn"
-          disabled={invalid || loading || !!error || rows.length <= pageSize}
-          onClick={() => setPages([...pages, rows[pageSize - 1].id])}
-        >
-          {tr("下一页")}
-        </button>
       </div>
-      <footer>
-        {real && (
-          <button
-            className="btn archive-clear"
-            disabled={busy}
-            onClick={() => setConfirming(true)}
-          >
-            {tr("清空归档")}
+      <footer className="archive-footer">
+        <div className="archive-pages">
+          <button className="btn" onClick={() => setPages([0])}>
+            {tr("刷新")}
           </button>
-        )}
-        <p role="status">{notice}</p>
-        <select
-          aria-label={tr("导出格式")}
-          value={format}
-          onChange={(e) => setFormat(e.target.value as typeof format)}
-        >
-          <option value="json">JSON</option>
-          <option value="csv">CSV</option>
-        </select>
-        <button className="btn" disabled={busy} onClick={() => download(all)}>
-          {tr("导出全部")}
-        </button>
-        <button
-          className="btn primary"
-          disabled={busy || invalid}
-          onClick={() =>
-            download({ ...all, topic, from: start, to: end, direction })
-          }
-        >
-          {tr("导出筛选结果")}
-        </button>
+          <select
+            aria-label={tr("每页条数")}
+            title={tr("每页条数")}
+            value={pageSize}
+            onChange={(e) => {
+              setPageSize(Number(e.target.value));
+              setPages([0]);
+            }}
+          >
+            {pageSizes.map((size) => (
+              <option key={size} value={size}>
+                {tr("{{count}} 条/页", { count: size })}
+              </option>
+            ))}
+          </select>
+          <span role="status">
+            {tr("第 {{page}} 页", { page: pages.length })}
+          </span>
+          <button
+            className="btn"
+            disabled={pages.length === 1}
+            onClick={() => setPages(pages.slice(0, -1))}
+          >
+            {tr("上一页")}
+          </button>
+          <button
+            className="btn"
+            disabled={invalid || loading || !!error || rows.length <= pageSize}
+            onClick={() => setPages([...pages, rows[pageSize - 1].id])}
+          >
+            {tr("下一页")}
+          </button>
+        </div>
+        <div className="archive-export">
+          <p role="status">{notice}</p>
+          <select
+            aria-label={tr("导出格式")}
+            value={format}
+            onChange={(e) => setFormat(e.target.value as typeof format)}
+          >
+            <option value="json">JSON</option>
+            <option value="csv">CSV</option>
+          </select>
+          <button
+            className="btn"
+            disabled={busy}
+            onClick={() => download(baseQuery)}
+          >
+            {tr("导出全部")}
+          </button>
+          <button
+            className="btn primary"
+            disabled={busy || invalid}
+            onClick={() =>
+              download({
+                ...baseQuery,
+                topic,
+                from: start,
+                to: end,
+                direction,
+              })
+            }
+          >
+            {tr("导出筛选结果")}
+          </button>
+        </div>
       </footer>
       {confirming && real && (
         <Modal title={tr("清空归档")} close={() => setConfirming(false)}>

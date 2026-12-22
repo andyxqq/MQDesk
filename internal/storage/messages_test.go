@@ -77,6 +77,8 @@ func TestMessages(t *testing.T) {
 	}
 	read("a", MessageQuery{Limit: 5, Topic: "%", Direction: "tx", From: m.Timestamp, To: m.Timestamp}, 1)
 	read("a", MessageQuery{Limit: 5, Topic: "%"}, 1)
+	read("a", MessageQuery{Limit: 5, Topic: "你好"}, 1)
+	read("a", MessageQuery{Limit: 5, Topic: "A"}, 1)
 	read("a", MessageQuery{Limit: 5, From: m.Timestamp + 1}, 0)
 	read("a", MessageQuery{Limit: 5, To: rows[1].Timestamp - 1}, 0)
 	prev := read("a", MessageQuery{Limit: 5, Before: m.ID}, 1)[0]

@@ -1153,7 +1153,7 @@ try {
   const archived = JSON.parse(await downloadArchive('导出全部'));
   assert.equal(archived.length, 501);
   assert.equal(archived.at(-1).topic, 'test');
-  await page.getByPlaceholder('全部主题').fill('unique');
+  await page.getByPlaceholder('搜索主题或消息').fill('unique');
   await page.locator('.archive-results code').filter({hasText:'unique'}).waitFor();
   await page.getByLabel('导出格式').selectOption('csv');
   const csv = await downloadArchive('导出筛选结果');

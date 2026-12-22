@@ -1208,6 +1208,8 @@ function App() {
       event.preventDefault();
       if (settingsOpen) setSettingsOpen(false);
       else setMessagePage("live");
+      if (document.activeElement instanceof HTMLElement)
+        document.activeElement.blur();
     }
     window.addEventListener("keydown", onEscape);
     return () => window.removeEventListener("keydown", onEscape);
@@ -2633,7 +2635,8 @@ function App() {
                 </nav>
               {messagePage === "archive" ? (
                 <MessageArchive key={c.id} profileId={c.id} name={c.name}
-                  real={c.real} logs={c.logs} tell={tell} />
+                  real={c.real} logs={c.logs} defaultView={receiveView}
+                  tolerant={tolerant} tell={tell} />
               ) : messagePage === "events" ? (
                 <ConnectionLog
                   key={c.id}

@@ -37,10 +37,31 @@ function CopyButton({
     return () => clearTimeout(timer);
   }, [copied]);
   async function copy() {
+    // Strip NUL bytes because Windows CF_UNICODETEXT truncates silently at \0.
+    const value = text.replace(/\0/g, "");
     try {
-      await navigator.clipboard.writeText(text);
+      await navigator.clipboard.writeText(value);
       setCopied((n) => n + 1);
+      return;
     } catch {
+      // Fallback for WebView environments where Clipboard API rejects.
+      try {
+        const area = document.createElement("textarea");
+        area.value = value;
+        area.setAttribute("readonly", "");
+        area.style.position = "fixed";
+        area.style.opacity = "0";
+        document.body.appendChild(area);
+        area.select();
+        const ok = document.execCommand("copy");
+        area.remove();
+        if (ok) {
+          setCopied((n) => n + 1);
+          return;
+        }
+      } catch {
+        /* Report manual-copy hint below. */
+      }
       setCopied(0);
       tell(tr("请选中文本手动复制"));
     }
@@ -85,7 +106,6 @@ export function MessageList({
     getScrollElement: () => list.current,
     getItemKey: useCallback((index: number) => messages[index].id, [messages]),
     estimateSize: () => 65,
-    anchorTo: "end",
     overscan: 8,
   });
   const totalSize = virtualizer.getTotalSize();
@@ -180,7 +200,7 @@ export function MessageList({
   );
 }
 
-function MessageDetail({
+export function MessageDetail({
   initialView,
   m,
   tolerant,
@@ -190,7 +210,7 @@ function MessageDetail({
   initialView: View;
   m: Message;
   tolerant: boolean;
-  favorite: (message: Message) => void;
+  favorite?: (message: Message) => void;
   tell: (text: string) => void;
 }) {
   const { t } = useTranslation();
@@ -210,9 +230,11 @@ function MessageDetail({
         <CopyButton label={tr("复制内容")} text={text} tell={tell} />
         <CopyButton label={tr("复制 Topic")} text={m.topic} tell={tell} />
         <CopyButton label={tr("复制全部")} text={`${m.topic}\n${text}`} tell={tell} />
-        <button onClick={() => favorite(m)}>
-          <Star /> {tr("收藏")}
-        </button>
+        {favorite && (
+          <button onClick={() => favorite(m)}>
+            <Star /> {tr("收藏")}
+          </button>
+        )}
       </div>
       {formatted?.warning && /[\[{]/.test(text) && (
         <small>{formatted.warning}</small>

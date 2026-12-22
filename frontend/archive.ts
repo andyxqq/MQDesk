@@ -46,7 +46,9 @@ export async function readMessages(
   ) {
     const m = demo[id - 1];
     if (
-      !m.topic.includes(query.topic) ||
+      (query.topic &&
+        !m.topic.includes(query.topic) &&
+        !m.text.includes(query.topic)) ||
       (query.direction !== "all" && query.direction !== (m.sent ? "tx" : "rx"))
     )
       continue;

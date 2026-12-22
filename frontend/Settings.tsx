@@ -22,6 +22,11 @@ import {
   type Preferences,
   type ScheduledPublish,
 } from "./desktop";
+import {
+  loadMessagePolicy,
+  saveMessagePolicy,
+  type MessagePolicy,
+} from "./archive";
 import "./settings.css";
 
 export type { SavedProfile } from "./profileTransfer";
@@ -101,10 +106,31 @@ export function Settings({
   const [historyLimit, setHistoryLimit] = useState(
     String(preferences.historyLimit),
   );
+  const [policy, setPolicy] = useState<MessagePolicy | null>();
+  const [policyBusy, setPolicyBusy] = useState(false);
 
   useEffect(() => {
     setHistoryLimit(String(preferences.historyLimit));
   }, [preferences.historyLimit]);
+
+  useEffect(() => {
+    if (!isDesktop) return;
+    let active = true;
+    loadMessagePolicy().then(
+      (value) => {
+        if (active) setPolicy(value);
+      },
+      (reason) => {
+        if (active) {
+          setPolicy(null);
+          tell(tr("读取归档设置失败：{{error}}", { error: String(reason) }));
+        }
+      },
+    );
+    return () => {
+      active = false;
+    };
+  }, [tell]);
 
   async function commitHistoryLimit() {
     const parsed = Math.round(Number(historyLimit));
@@ -344,6 +370,81 @@ export function Settings({
           />
         </label>
       </section>
+      {isDesktop && (
+        <section className="settings-section">
+          <h3>{tr("全局归档设置")}</h3>
+          <p>
+            {tr("条数按连接计算。缩短保留期限或减少条数会删除超出限制的历史消息。")}
+          </p>
+          {policy ? (
+            <form
+              className="settings-archive-form"
+              onSubmit={async (event) => {
+                event.preventDefault();
+                const fields = new FormData(event.currentTarget);
+                const next: MessagePolicy = {
+                  enabled: fields.has("enabled"),
+                  limit: Number(fields.get("limit")),
+                  days: Number(fields.get("days")),
+                };
+                setPolicyBusy(true);
+                try {
+                  await saveMessagePolicy(next);
+                  setPolicy(next);
+                  tell(tr("归档设置已保存"));
+                } catch (reason) {
+                  tell(tr("操作失败：{{error}}", { error: String(reason) }));
+                } finally {
+                  setPolicyBusy(false);
+                }
+              }}
+            >
+              <label className="settings-row">
+                <span>{tr("启用消息归档")}</span>
+                <input
+                  type="checkbox"
+                  role="switch"
+                  name="enabled"
+                  defaultChecked={policy.enabled}
+                />
+              </label>
+              <label className="settings-row">
+                <span>{tr("保留条数")}</span>
+                <input
+                  type="number"
+                  name="limit"
+                  required
+                  min={1}
+                  max={100000}
+                  defaultValue={policy.limit}
+                />
+              </label>
+              <label className="settings-row">
+                <span>{tr("保留天数（0 为不限）")}</span>
+                <input
+                  type="number"
+                  name="days"
+                  required
+                  min={0}
+                  max={3650}
+                  defaultValue={policy.days}
+                />
+              </label>
+              <div className="settings-actions">
+                <button className="btn primary" disabled={policyBusy}>
+                  {tr("保存设置")}
+                </button>
+              </div>
+            </form>
+          ) : (
+            <p>
+              {policy === null
+                ? tr("读取设置失败，请重新打开消息历史")
+                : tr("正在读取设置…")}
+            </p>
+          )}
+        </section>
+      )}
       <section className="settings-section">
         <h3>{t("backup.title")}</h3>
         <p>
