@@ -396,6 +396,9 @@ func (s *Store) DeleteProfile(id string) error {
 	if _, err := tx.Exec(`DELETE FROM scheduled_publishes WHERE profile_id = ?`, id); err != nil {
 		return err
 	}
+	if _, err := tx.Exec(`DELETE FROM live_message_clear WHERE profile_id = ?`, id); err != nil {
+		return err
+	}
 	if _, err := tx.Exec(`DELETE FROM messages WHERE profile_id = ?`, id); err != nil {
 		return err
 	}

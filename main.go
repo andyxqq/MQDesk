@@ -73,6 +73,10 @@ func (d Desktop) Messages(profileID string, query storage.MessageQuery) ([]stora
 	return d.store.Messages(profileID, query)
 }
 
+func (d Desktop) ClearLiveMessages(profileID string) error {
+	return d.store.ClearLiveMessages(profileID)
+}
+
 func (d Desktop) ClearMessages(profileID string) error { return d.store.ClearMessages(profileID) }
 
 func (d Desktop) GetMessagePolicy() (storage.MessagePolicy, error) { return d.store.GetMessagePolicy() }
@@ -263,11 +267,16 @@ func enableCloseToTray(window *mygo.Window, store *storage.Store) {
 			tray = nil
 		}
 	}
+	openWindow := func() {
+		window.Show()
+		if window.IsMinimized() {
+			window.Restore()
+		}
+		window.Focus()
+		removeTray()
+	}
 	menu := mygo.NewMenu([]*mygo.MenuItem{
-		{Label: "打开 MQ Desk", Click: func(*mygo.MenuItem, *mygo.Window) {
-			window.Show()
-			removeTray()
-		}},
+		{Label: "打开 MQ Desk", Click: func(*mygo.MenuItem, *mygo.Window) { openWindow() }},
 		{Label: "退出", Click: func(*mygo.MenuItem, *mygo.Window) { mygo.App.Quit() }},
 	})
 	window.OnClosed(removeTray)
@@ -289,6 +298,15 @@ func enableCloseToTray(window *mygo.Window, store *storage.Store) {
 				log.Printf("create tray: %v", err)
 				return
 			}
+			var lastClick time.Time
+			tray.OnClick(func() {
+				now := time.Now()
+				if now.Sub(lastClick) <= 500*time.Millisecond {
+					openWindow()
+					return
+				}
+				lastClick = now
+			})
 		}
 		event.PreventDefault()
 		window.Hide()

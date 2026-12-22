@@ -1,13 +1,20 @@
-dialog.message-archive {
-  width: min(980px, 94vw);
+.message-archive {
+  overflow: auto;
   overflow-wrap: anywhere;
+  padding: 12px 16px;
+  gap: 10px;
+  font-size: 13px;
 }
-.message-archive[open] {
-  display: flex;
+.message-archive label {
   flex-direction: column;
-  gap: 14px;
+  align-items: stretch;
+  min-width: 0;
+  gap: 4px;
 }
-.message-archive > header,
+.message-archive :is(input:not([type="checkbox"]), select) {
+  min-width: 0;
+  height: 34px;
+}
 .message-archive > footer,
 .message-archive label,
 .message-archive p {
@@ -54,7 +61,7 @@ dialog.message-archive {
   min-height: 38px;
 }
 .archive-results {
-  height: min(44vh, 480px);
+  flex: 1 0 150px;
   min-height: 150px;
   overflow: auto;
   border-block: 1px solid var(--line);

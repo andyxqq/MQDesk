@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { ArrowLeft, Copy, Search, Trash2 } from "lucide-react";
+import { Copy, Search, Trash2 } from "lucide-react";
 import { useTranslation } from "react-i18next";
 import type { LogEntry } from "./connectionEvents";
 import { tr } from "./i18n";
@@ -10,12 +10,10 @@ function format(entry: LogEntry) {
 
 export function ConnectionLog({
   entries,
-  back,
   copy,
   clear,
 }: {
   entries: LogEntry[];
-  back: () => void;
   copy: (text: string) => void;
   clear: () => void;
 }) {
@@ -35,12 +33,8 @@ export function ConnectionLog({
   const copyLabel =
     visible.length === entries.length ? t("log.copyAll") : t("log.copyFiltered");
   return (
-    <section className="panel connection-log" aria-label={t("connectionLog")}>
+    <section className="connection-log" aria-label={t("connectionLog")}>
       <header>
-        <button className="icon" title={t("log.back")} onClick={back}>
-          <ArrowLeft />
-        </button>
-        <h2>{t("connectionLog")}</h2>
         <select
           aria-label={t("log.level")}
           value={level}

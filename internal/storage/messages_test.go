@@ -56,6 +56,18 @@ func TestMessages(t *testing.T) {
 		return rows
 	}
 	all := MessageQuery{Limit: 500, Direction: "all"}
+	live := MessageQuery{Limit: 500, Live: true}
+	read("a", live, 2)
+	check(s.ClearLiveMessages("a"))
+	check(s.Close())
+	s, err = Open(dir)
+	check(err)
+	read("a", live, 0)
+	read("b", live, 1)
+	s.RecordMessage("b", mqtt.Message{Topic: "before"})
+	check(s.ClearLiveMessages("b"))
+	s.RecordMessage("b", mqtt.Message{Topic: "other"})
+	read("b", live, 1)
 	rows := read("a", all, 2)
 	m := rows[0]
 	data, err := json.Marshal(m)

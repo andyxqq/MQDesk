@@ -3,7 +3,10 @@ import { tr } from "./i18n";
 
 export const formats = ["JSON", "Text", "Hex", "Base64"] as const;
 export type PayloadFormat = (typeof formats)[number];
-export type View = "Text" | "ASCII" | "Hex" | "Base64";
+export const views = ["Text", "GBK", "ASCII", "Hex", "Base64"] as const;
+export type View = (typeof views)[number];
+export const viewLabel = (view: View) =>
+  view === "Text" ? "UTF-8" : view === "Hex" ? "HEX" : view;
 const encoder = new TextEncoder();
 const hex = Array.from({ length: 256 }, (_, i) =>
   i.toString(16).padStart(2, "0").toUpperCase(),
@@ -52,6 +55,7 @@ export function displayPayload(
   const data = m.binary
     ? Uint8Array.from(atob(m.binary), (c) => c.charCodeAt(0))
     : encoder.encode(m.text);
+  if (view === "GBK") return new TextDecoder("gbk").decode(data);
   if (view === "Text")
     return new TextDecoder("utf-8", { ignoreBOM: true }).decode(data);
   if (view === "Hex") return Array.from(data, (b) => hex[b]).join(" ");

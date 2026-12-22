@@ -617,13 +617,33 @@ em {
   background: #f7f8fb;
   border-block: 1px solid #edf0f5;
 }
-.open-events {
-  padding: 6px;
-  gap: 4px;
+.message-panel > section {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  flex: 1;
+}
+.message-pages {
+  display: flex;
+  gap: clamp(8px, 2vw, 24px);
+  padding: 0 16px;
+  border-bottom: 1px solid var(--line);
+  overflow-x: auto;
+  flex: none;
+}
+.message-pages button {
+  padding: 10px 2px;
+  border-radius: 0;
+  border-bottom: 2px solid transparent;
   font-size: 13px;
 }
-@media (max-width: 1120px) {
-  .open-events span { display: none; }
+.message-pages button[aria-pressed="true"] {
+  border-color: var(--blue);
+  color: var(--blue);
+  font-weight: 600;
+}
+.message-panel .log > header {
+  flex-wrap: wrap;
 }
 .connection-log header {
   flex-wrap: wrap;
@@ -846,7 +866,7 @@ main:has(.quick-commands) {
 .topic,
 select,
 dialog textarea[name="topic"],
-dialog input:not([type="checkbox"], [type="radio"]) {
+:is(dialog, .message-archive) input:not([type="checkbox"], [type="radio"]) {
   padding: 6px 9px;
   border-radius: 8px;
   background: #f4f6f9;

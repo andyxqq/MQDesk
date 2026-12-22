@@ -30,14 +30,12 @@ export function MessageArchive({
   name,
   real,
   logs,
-  close,
   tell,
 }: {
   profileId: string;
   name: string;
   real: boolean;
   logs: Message[];
-  close: () => void;
   tell: (text: string) => void;
 }) {
   const { t } = useTranslation();
@@ -137,11 +135,7 @@ export function MessageArchive({
   }
 
   return (
-    <Modal
-      className="message-archive"
-      title={tr("消息历史 · {{name}}", { name })}
-      close={close}
-    >
+    <section className="message-archive" aria-label={tr("消息历史 · {{name}}", { name })}>
       {real ? (
         <details className="archive-policy">
           <summary>{tr("全局归档设置")}</summary>
@@ -382,6 +376,6 @@ export function MessageArchive({
           </footer>
         </Modal>
       )}
-    </Modal>
+    </section>
   );
 }

@@ -17,7 +17,7 @@ import {
 } from "lucide-react";
 import { formatPayload } from "./formatPayload";
 import type { Message } from "./desktop";
-import { displayPayload, messageSize, type View } from "./payload";
+import { displayPayload, messageSize, views, viewLabel, type View } from "./payload";
 import { tr } from "./i18n";
 
 function CopyButton({
@@ -55,6 +55,7 @@ function CopyButton({
 
 export function MessageList({
   messages,
+  receiveView,
   hasLogs,
   paused,
   tolerant,
@@ -65,6 +66,7 @@ export function MessageList({
   tell,
 }: {
   messages: Message[];
+  receiveView: View;
   hasLogs: boolean;
   paused: boolean;
   tolerant: boolean;
@@ -113,6 +115,7 @@ export function MessageList({
       >
         {rows.map(({ index, start }) => {
           const m = messages[index];
+          const initialView = m.sent ? (m.binary ? "Hex" : "Text") : receiveView;
           const active = expanded.has(m.id);
           return (
             <article
@@ -153,7 +156,7 @@ export function MessageList({
                     {m.retain && <small className="retain-flag">Retain</small>}
                     {m.topic}
                   </strong>
-                  {!active && <p>{displayPayload(m)}</p>}
+                  {!active && <p>{displayPayload(m, initialView)}</p>}
                 </div>
                 <span>{m.qos}</span>
                 <span>{messageSize(m)} B</span>
@@ -161,6 +164,8 @@ export function MessageList({
               </button>
               {active && (
                 <MessageDetail
+                  key={initialView}
+                  initialView={initialView}
                   m={m}
                   tolerant={tolerant}
                   favorite={favorite}
@@ -176,20 +181,22 @@ export function MessageList({
 }
 
 function MessageDetail({
+  initialView,
   m,
   tolerant,
   favorite,
   tell,
 }: {
+  initialView: View;
   m: Message;
   tolerant: boolean;
   favorite: (message: Message) => void;
   tell: (text: string) => void;
 }) {
   const { t } = useTranslation();
-  const [view, setView] = useState<View>(m.binary ? "Hex" : "Text");
+  const [view, setView] = useState<View>(initialView);
   const text = displayPayload(m, view);
-  const formatted = view === "Text" ? formatPayload(text, tolerant) : undefined;
+  const formatted = view === "Text" || view === "GBK" ? formatPayload(text, tolerant) : undefined;
   return (
     <div className="detail">
       <div className="detail-actions" role="group" aria-label={tr("消息操作")}>
@@ -198,10 +205,7 @@ function MessageDetail({
           value={view}
           onChange={(e) => setView(e.target.value as View)}
         >
-          <option value="Text">UTF-8</option>
-          <option>ASCII</option>
-          <option value="Hex">HEX</option>
-          <option>Base64</option>
+          {views.map((v) => <option key={v} value={v}>{viewLabel(v)}</option>)}
         </select>
         <CopyButton label={tr("复制内容")} text={text} tell={tell} />
         <CopyButton label={tr("复制 Topic")} text={m.topic} tell={tell} />

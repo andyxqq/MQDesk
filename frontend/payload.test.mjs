@@ -1,7 +1,15 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import './testImports.mjs';
-const { appendLiveMessages, countMessages } = await import('./payload.ts');
+const { appendLiveMessages, countMessages, displayPayload } = await import('./payload.ts');
+
+test('receive views decode the same bytes without changing the message', () => {
+  const message = { binary: '1tDOxA==', text: '' };
+  assert.equal(displayPayload(message, 'GBK'), '中文');
+  assert.equal(displayPayload(message, 'Hex'), 'D6 D0 CE C4');
+  assert.equal(displayPayload(message, 'Base64'), message.binary);
+  assert.equal(displayPayload({ text: '中文' }, 'Text'), '中文');
+});
 
 const text = (value) => ({ topic: 'a', text: value, sent: false });
 

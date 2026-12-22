@@ -12,7 +12,6 @@ import { useRowSort } from "./useRowSort";
 import { flushSync } from "react-dom";
 import { createRoot } from "react-dom/client";
 import {
-  ListFilter,
   Download,
   Plus,
   PanelLeft,
@@ -59,12 +58,16 @@ import { ConnectionLog } from "./ConnectionLog";
 import {
   appendLiveMessages,
   liveMessageLimit,
+  views,
+  viewLabel,
+  type View,
   countMessages,
   displayPayload,
   inputSize,
   simulatedPayload,
   type PayloadFormat,
 } from "./payload";
+import { readMessages, clearLiveMessages } from "./archive";
 import { MessageArchive } from "./MessageArchive";
 import { MessageList } from "./MessageList";
 import { formatPayload } from "./formatPayload";
@@ -486,7 +489,11 @@ function Icon({
     </button>
   );
 }
+const receiveViewKey = "mqdesk.receiveView";
 function App() {
+  const [receiveView, setReceiveView] = useState<View>(() =>
+    views.find((v) => v === localStorage.getItem(receiveViewKey)) ?? "Text",
+  );
   const updates = useUpdates();
   const { t } = useTranslation();
   const [connections, setConnections] = useState(() =>
@@ -506,8 +513,7 @@ function App() {
     [expanded, setExpanded] = useState(
       () => new Set<string>(seed.slice(-1).map((message) => message.id)),
     ),
-    [archiveOpen, setArchiveOpen] = useState(false),
-    [showEvents, setShowEvents] = useState(false),
+    [messagePage, setMessagePage] = useState<"live" | "archive" | "events">("live"),
     [paused, pause] = useState(false),
     [modal, dialog] = useState(""),
     [editing, edit] = useState(-1),
@@ -1194,6 +1200,18 @@ function App() {
     open(false);
     simulate(false);
   };
+  useEffect(() => {
+    if (!settingsOpen && messagePage === "live") return;
+    function onEscape(event: KeyboardEvent) {
+      if (event.key !== "Escape" || event.repeat || event.isComposing || event.defaultPrevented ||
+          document.querySelector("dialog[open], :popover-open, .subscription-menu")) return;
+      event.preventDefault();
+      if (settingsOpen) setSettingsOpen(false);
+      else setMessagePage("live");
+    }
+    window.addEventListener("keydown", onEscape);
+    return () => window.removeEventListener("keydown", onEscape);
+  }, [settingsOpen, messagePage]);
   const backupPicker = useRef<HTMLInputElement>(null);
   function openSettings() {
     void flushDraft();
@@ -1415,9 +1433,9 @@ function App() {
         (!filter || (actualFilter && matches(actualFilter, m.topic))) &&
         (direction === "全部" || m.sent === (direction === "发送")) &&
         (!term ||
-          (m.topic + " " + displayPayload(m)).toLowerCase().includes(term)),
+          (m.topic + " " + displayPayload(m, m.sent ? undefined : receiveView)).toLowerCase().includes(term)),
     );
-  }, [c.logs, filter, actualFilter, direction, query]);
+  }, [c.logs, filter, actualFilter, direction, query, receiveView]);
   const simulationTopic = (
     actualSubs.find(
       (s) => s.enabled && (!filter || s.topic === actualFilter),
@@ -1536,15 +1554,34 @@ function App() {
           tell(tr("读取草稿失败：{{error}}", { error: String(error) }));
         }
         if (!active) return;
+        const restored = new Map<string, Message[]>();
+        for (const { id } of profiles) {
+          if (!active) return;
+          try {
+            const rows = await readMessages(id, {
+              live: true, direction: "all", topic: "", from: 0, to: 0,
+              before: 0, limit: liveMessageLimit,
+            });
+            restored.set(id, rows.reverse().map(({ id, timestamp, ...message }) => ({
+              ...message, id: `archive-${id}`, stamp: time(new Date(timestamp)),
+            })));
+          } catch (error) {
+            tell(tr("读取消息失败：{{error}}", { error: String(error) }));
+          }
+        }
+        if (!active) return;
         const draftMap = new Map(
           drafts.map((draft) => [draft.profileId, draft]),
         );
         setConnections((prev) => [
           ...prev,
           ...profiles.map((profile) => {
+            const logs = restored.get(profile.id) ?? [];
             const base = {
               ...connection("", ""),
               ...profile,
+              logs,
+              totals: countMessages(logs),
               quickCommands: profile.quickCommands ?? [],
               variables: profile.variables ?? {},
               real: true,
@@ -2193,7 +2230,7 @@ function App() {
                             : s.topic
                         }
                         onClick={() => {
-                          setShowEvents(false);
+                          setMessagePage("live");
                           filterBy(filter === s.topic ? "" : s.topic);
                           open(false);
                         }}
@@ -2585,18 +2622,28 @@ function App() {
                         : tr("连接")}
                 </button>
               </header>
-              {showEvents ? (
+              <section className="panel message-panel">
+                <nav className="message-pages">
+                  {(["live", "archive", "events"] as const).map((page) => (
+                    <button key={page} aria-pressed={messagePage === page}
+                      onClick={() => setMessagePage(page)}>
+                      {page === "live" ? t("ui.messageHistory") : page === "archive" ? t("ui.history") : t("connectionLog")}
+                    </button>
+                  ))}
+                </nav>
+              {messagePage === "archive" ? (
+                <MessageArchive key={c.id} profileId={c.id} name={c.name}
+                  real={c.real} logs={c.logs} tell={tell} />
+              ) : messagePage === "events" ? (
                 <ConnectionLog
                   key={c.id}
                   entries={c.events}
-                  back={() => setShowEvents(false)}
                   copy={copyAddress}
                   clear={() => patch({ events: [] })}
                 />
               ) : (
-                <section className="panel log">
+                <section className="log">
                   <header>
-                    <h2>{t("ui.messageHistory")}</h2>
                     <div className="tabs">
                       {["全部", "接收", "发送"].map((name) => (
                         <button
@@ -2610,6 +2657,18 @@ function App() {
                       ))}
                     </div>
                     <div className="grow" />
+                    <select
+                      aria-label={t("receiveEncoding")}
+                      title={t("receiveEncoding")}
+                      value={receiveView}
+                      onChange={(e) => {
+                        const view = e.target.value as View;
+                        setReceiveView(view);
+                        localStorage.setItem(receiveViewKey, view);
+                      }}
+                    >
+                      {views.map((v) => <option key={v} value={v}>{viewLabel(v)}</option>)}
+                    </select>
                     <label className="search">
                       <Search />
                       <input
@@ -2628,23 +2687,6 @@ function App() {
                     >
                       {paused ? <Play /> : <Pause />}
                     </Icon>
-                    <button
-                      className="open-events"
-                      title={tr("历史消息与导出")}
-                      aria-label={tr("历史消息与导出")}
-                      onClick={() => setArchiveOpen(true)}
-                    >
-                      <History />
-                      <span>{t("ui.history")}</span>
-                    </button>
-                    <button
-                      className="open-events"
-                      title={t("connectionLog")}
-                      onClick={() => setShowEvents(true)}
-                    >
-                      <ListFilter />
-                      <span>{t("connectionLog")}</span>
-                    </button>
                     <Icon title={t("ui.clearRecords")} onClick={() => dialog("清空记录")}>
                       <Trash2 />
                     </Icon>
@@ -2665,6 +2707,7 @@ function App() {
                   </div>
                   <MessageList
                     messages={visible}
+                    receiveView={receiveView}
                     hasLogs={c.logs.length > 0}
                     paused={paused}
                     tolerant={tolerant}
@@ -2679,6 +2722,7 @@ function App() {
                   />
                 </section>
               )}
+              </section>
               <div
                 className="panel-splitter"
                 role="separator"
@@ -2998,7 +3042,13 @@ function App() {
                   <button className="btn" onClick={dismissModal}>{t("backup.cancel")}</button>
                   <button
                     className="btn danger"
-                    onClick={() => {
+                    onClick={async () => {
+                      try {
+                        if (c.real) await clearLiveMessages(c.id);
+                      } catch (error) {
+                        tell(tr("操作失败：{{error}}", { error: String(error) }));
+                        return;
+                      }
                       setExpanded(new Set());
                       patch({ logs: [], totals: countMessages([]) });
                       close();
@@ -3266,17 +3316,6 @@ function App() {
             )}
             {note}
           </Modal>
-        )}
-        {archiveOpen && (
-          <MessageArchive
-            key={c.id}
-            profileId={c.id}
-            name={c.name}
-            real={c.real}
-            logs={c.logs}
-            close={() => setArchiveOpen(false)}
-            tell={tell}
-          />
         )}
         {favoritesOpen && (
           <FavoritesDialog

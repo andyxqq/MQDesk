@@ -357,14 +357,16 @@ try {
   await theme.selectOption('dark');
   await page.waitForSelector('[data-theme="dark"]');
   await theme.selectOption('light');
-  await btn('返回工作台').click();
+  await page.keyboard.press('Escape');
+  await settings.waitFor({state:'detached'});
   for (const action of ['禁用订阅', '启用订阅']) {
     await page.locator('.subscription').first().click({button: 'right'});
     await page.locator('.subscription-menu').getByText(action).click();
   }
   await btn('连接日志').click();
   await page.locator('.event-row', { hasText: '取消订阅成功' }).waitFor();
-  await btn('返回消息记录').click();
+  await page.keyboard.press('Escape');
+  await page.locator('.messages').waitFor();
   const list = page.locator(".messages");
   const atBottom = () =>
     list.evaluate((el) => el.scrollHeight - el.clientHeight - el.scrollTop < 2);
@@ -989,13 +991,14 @@ try {
     await btn(label).click();
     return readFile(await (await file).path(), 'utf8');
   }
-  await btn('历史消息与导出').click();
+  await btn('历史消息').click();
+  assert.equal(await page.locator('dialog[open]').count(), 0);
   await page.locator('.archive-results details').nth(1).waitFor();
   const binaryRows = JSON.parse(await downloadArchive('导出全部'));
   assert.equal(binaryRows.length, 2);
   assert.equal(binaryRows[0].payload, 'AP9B');
   assert.equal(binaryRows[0].encoding, 'base64');
-  await page.locator('.message-archive > header button').click();
+  await page.keyboard.press('Escape');
   await page.locator('.message-archive').waitFor({state:'detached'});
 
   // Control completion order without requiring the native host or a broker.
@@ -1008,7 +1011,9 @@ try {
         if (method === 'Desktop.Profiles') return sessionStorage.emptyDesktop ? [] : [{ id: 'second', name: '第二连接' }, { id: 'test', name: '延迟测试', version: '5.0', clean: false, sessionExpiry: 120, password: 'test-secret' }];
         if (method === 'Desktop.GetMessagePolicy') return { enabled: true, limit: 10000, days: 30 };
         if (method === 'Desktop.ClearMessages') { window.cleared = args[0]; return; }
+        if (method === 'Desktop.ClearLiveMessages') { sessionStorage.liveCleared = args[0]; return; }
         if (method === 'Desktop.Messages') {
+          if (args[1].live && sessionStorage.liveCleared === args[0]) return [];
           if (window.cleared) return [];
           const q = args[1];
           return Array.from({length:501}, (_, i) => ({id:501-i, timestamp:1700000000000-i, sent:false, topic:i ? 'test' : 'unique', text:'=1+2,"hi"', size:9, qos:1, retain:true}))
@@ -1061,6 +1066,18 @@ try {
   await btn('延迟测试').click();
   assert.equal(await btn('工厂网关').count(), 0);
   assert.equal(await btn('模拟推送').count(), 0);
+  await page.locator('.messages[data-message-count="500"]').waitFor();
+  const encoding = page.getByLabel('接收消息默认编码');
+  assert.equal(await encoding.inputValue(), 'Text');
+  await encoding.selectOption('Hex');
+  await page.locator('.messages p').filter({hasText:'3D 31 2B'}).first().waitFor();
+  await btn('清空记录').click();
+  await btn('确认清空').click();
+  await page.locator('.messages[data-message-count="0"]').waitFor();
+  await page.reload();
+  await btn('延迟测试').click();
+  assert.equal(await encoding.inputValue(), 'Hex');
+  assert.equal(await page.locator('.messages').getAttribute('data-message-count'), '0');
   await btn('连接').click();
   await page.locator('.name i.connecting').waitFor();
   const config = await page.evaluate(() => window.connectConfig);
@@ -1116,7 +1133,7 @@ try {
   assert.match(await page.evaluate(() => window.logCopy), /延迟失败/);
   await btn('清空连接日志').click();
   await events.getByText('暂无连接日志').waitFor();
-  await btn('返回消息记录').click();
+  await btn('消息记录').click();
   assert.equal(await page.locator('.messages article').count(), 1);
 
   await btn('连接').click();
@@ -1130,7 +1147,7 @@ try {
   });
   await page.locator('.messages[data-message-count="500"]').waitFor();
   assert.match(await page.locator('.stats').textContent(), /接收\s*501\s*1503 B\s*发送\s*1\s*2 B/);
-  await btn('历史消息与导出').click();
+  await btn('历史消息').click();
   await btn('下一页').click();
   await page.getByText('第 2 页', {exact:true}).waitFor();
   const archived = JSON.parse(await downloadArchive('导出全部'));
@@ -1142,6 +1159,9 @@ try {
   const csv = await downloadArchive('导出筛选结果');
   assert.equal(csv.trim().split('\n').length, 2);
   assert(csv.includes(`"'=1+2,""hi"""`));
+  await btn('清空归档').click();
+  await page.keyboard.press('Escape');
+  await page.locator('dialog[open]').waitFor({state:'detached'});
   await btn('清空归档').click();
   await btn('确认清空').click();
   await page.getByText('暂无匹配消息').waitFor();

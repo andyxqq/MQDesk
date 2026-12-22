@@ -16,6 +16,7 @@ type MessagePolicy struct {
 }
 
 type MessageQuery struct {
+	Live      bool   `json:"live"`
 	Topic     string `json:"topic"`
 	From      int64  `json:"from"`
 	To        int64  `json:"to"`
@@ -47,6 +48,7 @@ func (s *Store) openMessages() error {
 	_, err := s.db.Exec(`CREATE TABLE IF NOT EXISTS message_policy (
  id INTEGER PRIMARY KEY CHECK(id=1), enabled BOOLEAN NOT NULL, max_rows INTEGER NOT NULL, days INTEGER NOT NULL);
  INSERT OR IGNORE INTO message_policy VALUES(1,1,10000,30);
+ CREATE TABLE IF NOT EXISTS live_message_clear (profile_id TEXT PRIMARY KEY, last_id INTEGER NOT NULL);
  CREATE TABLE IF NOT EXISTS messages (
  id INTEGER PRIMARY KEY AUTOINCREMENT, profile_id TEXT NOT NULL, timestamp INTEGER NOT NULL,
  sent BOOLEAN NOT NULL, topic TEXT NOT NULL, qos INTEGER NOT NULL, retain BOOLEAN NOT NULL, payload BLOB NOT NULL);
@@ -216,12 +218,27 @@ func (s *Store) ClearMessages(profileID string) error {
 	return err
 }
 
+func (s *Store) ClearLiveMessages(profileID string) error {
+	s.messageMu.Lock()
+	defer s.messageMu.Unlock()
+	if err := s.flushMessages(); err != nil {
+		return err
+	}
+	_, err := s.db.Exec(`INSERT OR REPLACE INTO live_message_clear(profile_id,last_id)
+ SELECT ?,COALESCE(MAX(id),0) FROM messages WHERE profile_id=?`, profileID, profileID)
+	return err
+}
+
 func (s *Store) Messages(profileID string, q MessageQuery) ([]Message, error) {
 	if q.Limit < 1 || q.Limit > 500 || q.Before < 0 {
 		return nil, errors.New("消息分页参数无效")
 	}
 	query := `SELECT id,timestamp,sent,topic,qos,retain,payload FROM messages WHERE profile_id=?`
 	args := []any{profileID}
+	if q.Live {
+		query += ` AND id>COALESCE((SELECT last_id FROM live_message_clear WHERE profile_id=?),0)`
+		args = append(args, profileID)
+	}
 	if q.Topic != "" {
 		query += ` AND instr(topic,?)>0`
 		args = append(args, q.Topic)
@@ -259,6 +276,7 @@ func (s *Store) Messages(profileID string, q MessageQuery) ([]Message, error) {
 		return nil, err
 	}
 	defer rows.Close()
+	remaining := 16 << 20 // Same byte budget as appendLiveMessages.
 	result := []Message{}
 	for rows.Next() {
 		var m Message
@@ -273,6 +291,13 @@ func (s *Store) Messages(profileID string, q MessageQuery) ([]Message, error) {
 			m.Binary = v
 		}
 		m.Size = len(m.Text) + len(m.Binary)
+		if q.Live && m.Size+len(m.Topic) > remaining {
+			if m.Size+len(m.Topic) > 16<<20 {
+				continue
+			}
+			break
+		}
+		remaining -= m.Size + len(m.Topic)
 		result = append(result, m)
 	}
 	return result, rows.Err()

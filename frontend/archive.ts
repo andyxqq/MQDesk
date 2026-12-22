@@ -10,6 +10,7 @@ export type MessageQuery = {
   from: number;
   to: number;
   direction: "all" | "rx" | "tx";
+  live?: boolean;
   before: number;
   limit: number;
 };
@@ -18,6 +19,8 @@ export const loadMessagePolicy = () =>
   desktopCall<MessagePolicy>("GetMessagePolicy");
 export const saveMessagePolicy = (policy: MessagePolicy) =>
   desktopCall<void>("SaveMessagePolicy", policy);
+export const clearLiveMessages = (profileId: string) =>
+  desktopCall<void>("ClearLiveMessages", profileId);
 export const clearMessages = (profileId: string) =>
   desktopCall<void>("ClearMessages", profileId);
 
