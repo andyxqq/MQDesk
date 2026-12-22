@@ -3,7 +3,7 @@
 </p>
 
 <p align="center">
-  A lightweight desktop MQTT debugging tool for Windows
+  A lightweight desktop MQTT debugging tool
 </p>
 
 <p align="center">
@@ -18,7 +18,7 @@
 </p>
 
 <p align="center">
-  <a href="https://github.com/andyxqq/MQDesk/actions/workflows/ci.yml"><img alt="Windows CI" src="https://github.com/andyxqq/MQDesk/actions/workflows/ci.yml/badge.svg?branch=main"></a>
+  <a href="https://github.com/andyxqq/MQDesk/actions/workflows/ci.yml"><img alt="Desktop CI" src="https://github.com/andyxqq/MQDesk/actions/workflows/ci.yml/badge.svg?branch=main"></a>
   <img alt="Windows 10/11 x64" src="https://img.shields.io/badge/Windows-10%2F11%20x64-0078D4">
   <a href="LICENSE"><img alt="MIT License" src="https://img.shields.io/badge/license-MIT-238636"></a>
 </p>
@@ -27,7 +27,7 @@
 
 MQDesk is a desktop MQTT debugging tool for inspecting, publishing, and testing MQTT messages. It provides a focused workspace for connecting to MQTT brokers, managing subscriptions, reviewing message history, and working with text or binary payloads.
 
-> MQDesk is currently an early-stage project. The first release targets Windows x64.
+> MQDesk is currently an early-stage project. Builds target Windows x64, macOS arm64 and Linux x64.
 
 <p align="center">
   <img src="MQDesk.png" alt="MQDesk message workspace" width="920">
@@ -53,6 +53,16 @@ MQDesk is a desktop MQTT debugging tool for inspecting, publishing, and testing 
 - English and Simplified Chinese interface
 
 ## Download
+
+- On Apple Silicon Macs, unzip `.app.zip` and drag MQDesk.app to Applications. Gatekeeper may block this ad hoc signed, unnotarized app.
+- On Linux x64, extract `.tar.gz` and run `./MQDesk/MQDesk`. Requires GTK 4.14+ and WebKitGTK 6.0 (`libgtk-4-1 libwebkitgtk-6.0-4` on Ubuntu 24.04).
+- Update manually on both platforms. Compare `shasum -a 256 <file>` with `SHA256SUMS.txt`.
+
+### First launch on macOS
+
+If macOS cannot verify the developer, check the download source and checksum first. If you trust the app, try opening MQDesk in Finder, then go to System Settings → Privacy & Security, select Open Anyway for MQDesk and authenticate. Stop if macOS reports malware or a damaged app.
+
+### Windows
 
 Build from source until the first release. [GitHub Releases](https://github.com/andyxqq/MQDesk/releases) will provide two packages for Windows 10/11 x64. Both require [WebView2 Runtime](https://developer.microsoft.com/microsoft-edge/webview2/).
 
@@ -104,7 +114,11 @@ Connection backups can include groups, subscriptions, variables, Last Will setti
 
 ## Build from source
 
-### Requirements
+### macOS and Linux
+
+Install Go and Node.js as listed below. Run `./build.sh` from the repository root to package the host architecture in `build/release/`. macOS requires Xcode Command Line Tools and CGO enabled. Linux requires `shasum` (`libdigest-sha-perl` on Ubuntu).
+
+### Windows requirements
 
 - Windows for the desktop build and runtime
 - Go 1.27.5
@@ -127,7 +141,7 @@ Use [Inno Setup 7.1.1](https://github.com/jrsoftware/issrc/releases/tag/is-7_1_1
 .\build.ps1 -Test -Package
 ```
 
-Packages are written to `build/release/`. The three-part numeric version comes from `frontend/package.json`. Pushing a matching `vX.Y.Z` tag runs Windows CI and automatically publishes a GitHub Release after the checks pass.
+Packages are written to `build/release/`. The three-part numeric version comes from `frontend/package.json`. Pushing a matching `vX.Y.Z` tag runs CI on all three platforms and automatically publishes a GitHub Release after the checks pass.
 
 ### Update signing
 
@@ -176,7 +190,7 @@ pnpm run test:desktop -- --measure
 ## Data and security
 
 - Windows connection passwords are protected with Windows DPAPI.
-- On macOS, MQDesk stores its AES-256-GCM key in `profile.key` (mode `0600`) beside `mqdesk.sqlite3`. Migration may require one Keychain approval. Back up both files securely. Anyone who can read both can decrypt saved passwords.
+- On macOS and Linux, MQDesk stores its AES-256-GCM key in `profile.key` (mode `0600`) beside `mqdesk.sqlite3`. Migration on macOS may require one Keychain approval. Back up both files securely. Anyone who can read both can decrypt saved passwords.
 - TLS connections validate certificate chains and host names.
 - Connection backups and message exports may contain sensitive information.
 - Never commit credentials, private keys, real broker data, database files, or connection backups.

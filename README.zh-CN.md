@@ -3,7 +3,7 @@
 </p>
 
 <p align="center">
-  面向 Windows 的轻量级桌面 MQTT 调试工具
+  轻量级桌面 MQTT 调试工具
 </p>
 
 <p align="center">
@@ -18,7 +18,7 @@
 </p>
 
 <p align="center">
-  <a href="https://github.com/andyxqq/MQDesk/actions/workflows/ci.yml"><img alt="Windows CI" src="https://github.com/andyxqq/MQDesk/actions/workflows/ci.yml/badge.svg?branch=main"></a>
+  <a href="https://github.com/andyxqq/MQDesk/actions/workflows/ci.yml"><img alt="Desktop CI" src="https://github.com/andyxqq/MQDesk/actions/workflows/ci.yml/badge.svg?branch=main"></a>
   <img alt="Windows 10/11 x64" src="https://img.shields.io/badge/Windows-10%2F11%20x64-0078D4">
   <a href="LICENSE"><img alt="MIT License" src="https://img.shields.io/badge/license-MIT-238636"></a>
 </p>
@@ -27,7 +27,7 @@
 
 MQDesk 是一款桌面 MQTT 调试工具，用于连接 MQTT Broker、管理订阅、查看和发布消息、检查文本或二进制 Payload，并保留本地消息记录。
 
-> MQDesk 目前仍处于早期开发阶段，首个版本面向 Windows x64。
+> MQDesk 目前仍处于早期开发阶段，打包目标为 Windows x64、macOS arm64 和 Linux x64。
 
 <p align="center">
   <img src="MQDesk.png" alt="MQDesk 消息工作区" width="920">
@@ -53,6 +53,16 @@ MQDesk 是一款桌面 MQTT 调试工具，用于连接 MQTT Broker、管理订�
 - 支持简体中文和英文界面
 
 ## 下载
+
+- macOS Apple Silicon 用户解压 `.app.zip` 后，将 MQDesk.app 拖入「应用程序」。仅使用临时签名，未经 Apple 公证，系统可能阻止打开。
+- Linux x64 用户解压 `.tar.gz` 后运行 `./MQDesk/MQDesk`。需要 GTK 4.14+ 和 WebKitGTK 6.0（Ubuntu 24.04 可安装 `libgtk-4-1 libwebkitgtk-6.0-4`）。
+- 两个平台均需手动更新，可用 `shasum -a 256 文件名` 对照 `SHA256SUMS.txt`。
+
+### macOS 首次打开
+
+如果系统提示无法验证开发者，请先核对下载来源和校验值。确认可信后，在 Finder 中尝试打开 MQDesk，再到「系统设置 → 隐私与安全性」找到 MQDesk，点「仍要打开」并按提示验证身份。如果系统提示应用有恶意软件或已损坏，请停止运行。
+
+### Windows
 
 首版发布前请从源码构建。发布后可从 [GitHub Releases](https://github.com/andyxqq/MQDesk/releases) 下载 Windows 10/11 x64 版本。两种版本都需要 [WebView2 Runtime](https://developer.microsoft.com/microsoft-edge/webview2/)。
 
@@ -104,7 +114,11 @@ MQTT 3.1.1 使用 Clean Session 控制会话行为。MQTT 5.0 使用 Clean Start
 
 ## 从源码构建
 
-### 环境要求
+### macOS 和 Linux
+
+安装下方列出的 Go 和 Node.js，在仓库根目录运行 `./build.sh`，按当前架构打包到 `build/release/`。macOS 需要 Xcode 命令行工具并启用 CGO。Linux 需要 `shasum`（Ubuntu 的 `libdigest-sha-perl`）。
+
+### Windows 环境要求
 
 - Windows 桌面构建和运行环境
 - Go 1.27.5
@@ -127,7 +141,7 @@ powershell -NoProfile -File build.ps1
 .\build.ps1 -Test -Package
 ```
 
-产物位于 `build/release/`。版本取自 `frontend/package.json` 的 `version`（三段数字）。推送匹配的 `vX.Y.Z` 标签会运行 Windows CI，测试通过后自动发布 GitHub Release。
+产物位于 `build/release/`。版本取自 `frontend/package.json` 的 `version`（三段数字）。推送匹配的 `vX.Y.Z` 标签会运行三个平台的 CI，测试通过后自动发布 GitHub Release。
 
 ### 配置升级签名
 
@@ -178,7 +192,7 @@ pnpm run test:desktop -- --measure
 ## 数据和安全
 
 - Windows 连接密码使用 Windows DPAPI 保护。
-- macOS 将 AES-256-GCM 密钥保存在 `mqdesk.sqlite3` 同目录的 `profile.key`（权限 `0600`）。迁移旧密码时可能需要一次钥匙串授权。请妥善备份这两个文件，能读取两者的人可以解密已保存的密码。
+- macOS 和 Linux 将 AES-256-GCM 密钥保存在 `mqdesk.sqlite3` 同目录的 `profile.key`（权限 `0600`）。macOS 迁移旧密码时可能需要一次钥匙串授权。请妥善备份这两个文件，能读取两者的人可以解密已保存的密码。
 - TLS 连接验证证书链和主机名。
 - 连接备份和消息导出可能包含敏感信息。
 - 请勿提交凭据、私钥、真实 Broker 数据、数据库文件或连接备份。

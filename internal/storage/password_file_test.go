@@ -1,4 +1,4 @@
-//go:build darwin && cgo
+//go:build linux || (darwin && cgo)
 
 package storage
 
@@ -9,7 +9,7 @@ import (
 	"testing"
 )
 
-func TestMacPasswordKeyMigration(t *testing.T) {
+func TestFilePasswordKeyMigration(t *testing.T) {
 	dir := t.TempDir()
 	s, err := Open(dir)
 	if err != nil {
@@ -23,9 +23,22 @@ func TestMacPasswordKeyMigration(t *testing.T) {
 	if err = s.SaveProfile(Settings{ID: "test"}, "secret"); err != nil {
 		t.Fatal(err)
 	}
+	if err = s.Close(); err != nil {
+		t.Fatal(err)
+	}
+	s, err = Open(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
 	old := s.passwordKey
 	if err = os.Remove(path); err != nil {
 		t.Fatal(err)
+	}
+	if err = s.loadPasswordKey(dir, nil); err == nil {
+		t.Fatal("replaced missing key with encrypted profiles present")
+	}
+	if _, err = os.Stat(path); !os.IsNotExist(err) {
+		t.Fatal("unexpected key file", err)
 	}
 	if err = s.loadPasswordKey(dir, func() ([]byte, error) { return make([]byte, 32), nil }); err == nil {
 		t.Fatal("accepted wrong key")
@@ -47,7 +60,7 @@ func TestMacPasswordKeyMigration(t *testing.T) {
 	}
 }
 
-func TestMacPasswordEncryption(t *testing.T) {
+func TestFilePasswordEncryption(t *testing.T) {
 	key := make([]byte, 32)
 	plain := []byte("测试 password")
 	encrypted, err := cryptPassword(key, plain, true)
