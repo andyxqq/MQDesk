@@ -198,7 +198,10 @@ async function verifyRestoredProfile(
   await button(page, "连接").waitFor();
   await page.locator(".subscription").getByText(topic).waitFor();
   assert.match(await page.locator(".subscription").innerText(), /QoS 1/);
-  assert.equal(await total(page), "0");
+  assert.equal(await total(page), "2");
+  for (const value of ["received-before-drop", "received-after-drop"]) {
+    await page.locator("article", { hasText: value }).locator(".rx").waitFor();
+  }
   await button(page, "连接设置").click();
   const form = page.getByRole("dialog");
   assert.equal(await form.getByLabel("分组").inputValue(), "调试环境");
