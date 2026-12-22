@@ -58,6 +58,15 @@ MQDesk 是一款桌面 MQTT 调试工具，用于连接 MQTT Broker、管理订�
 - Linux x64 用户解压 `.tar.gz` 后运行 `./MQDesk/MQDesk`。需要 GTK 4.14+ 和 WebKitGTK 6.0（Ubuntu 24.04 可安装 `libgtk-4-1 libwebkitgtk-6.0-4`）。
 - 两个平台均需手动更新，可用 `shasum -a 256 文件名` 对照 `SHA256SUMS.txt`。
 
+如需在 Linux 应用菜单中显示 MQDesk，解压后执行以下命令，并确保桌面会话的 `PATH` 包含 `~/.local/bin`。
+
+```sh
+cd MQDesk
+install -Dm755 MQDesk ~/.local/bin/MQDesk
+install -Dm644 MQDesk.png "${XDG_DATA_HOME:-$HOME/.local/share}/icons/hicolor/512x512/apps/MQDesk.png"
+install -Dm644 MQDesk.desktop "${XDG_DATA_HOME:-$HOME/.local/share}/applications/MQDesk.desktop"
+```
+
 ### macOS 首次打开
 
 如果系统提示无法验证开发者，请先核对下载来源和校验值。确认可信后，在 Finder 中尝试打开 MQDesk，再到「系统设置 → 隐私与安全性」找到 MQDesk，点「仍要打开」并按提示验证身份。如果系统提示应用有恶意软件或已损坏，请停止运行。

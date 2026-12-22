@@ -28,12 +28,7 @@ case "$os" in
     mkdir -p "$app/Contents/"{MacOS,Resources}
     go build -trimpath -ldflags='-s -w' -o "$app/Contents/MacOS/MQDesk" .
     cp LICENSE THIRD_PARTY_NOTICES.md "$app/Contents/Resources/"
-    mkdir "$stage/MQDesk.iconset"
-    for size in 16 32 128 256; do
-      sips -s format png -z "$size" "$size" packaging/windows/MQDesk.ico \
-        --out "$stage/MQDesk.iconset/icon_${size}x${size}.png" >/dev/null
-    done
-    iconutil -c icns "$stage/MQDesk.iconset" -o "$app/Contents/Resources/MQDesk.icns"
+    cp packaging/macos/MQDesk.icns "$app/Contents/Resources/"
     cat > "$app/Contents/Info.plist" <<EOF
 <?xml version="1.0" encoding="UTF-8"?>
 <plist version="1.0"><dict>
@@ -55,7 +50,7 @@ EOF
   linux)
     mkdir "$stage/MQDesk"
     go build -trimpath -ldflags='-s -w' -o "$stage/MQDesk/MQDesk" .
-    cp LICENSE THIRD_PARTY_NOTICES.md "$stage/MQDesk/"
+    cp LICENSE THIRD_PARTY_NOTICES.md packaging/linux/MQDesk.{desktop,png} "$stage/MQDesk/"
     file="MQDesk-$version-Linux-$arch.tar.gz"
     tar -czf "$out/$file" -C "$stage" MQDesk
     ;;

@@ -26,6 +26,9 @@ import (
 //go:embed frontend/dist/index.html
 var assets embed.FS
 
+//go:embed packaging/linux/MQDesk.png
+var linuxIcon []byte
+
 type Desktop struct {
 	mqtt      *mqtt.Service
 	store     *storage.Store
@@ -366,6 +369,11 @@ func main() {
 			HideWindowButtons: runtime.GOOS == "windows" || runtime.GOOS == "darwin",
 		}
 		window := mygo.NewWindow(opts)
+		if runtime.GOOS == "linux" {
+			if err := window.SetIcon(linuxIcon); err != nil {
+				log.Printf("set window icon: %v", err)
+			}
+		}
 		startupLog("window-created")
 		enableCloseToTray(window, store)
 	})

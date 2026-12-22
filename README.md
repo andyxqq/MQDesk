@@ -58,6 +58,15 @@ MQDesk is a desktop MQTT debugging tool for inspecting, publishing, and testing 
 - On Linux x64, extract `.tar.gz` and run `./MQDesk/MQDesk`. Requires GTK 4.14+ and WebKitGTK 6.0 (`libgtk-4-1 libwebkitgtk-6.0-4` on Ubuntu 24.04).
 - Update manually on both platforms. Compare `shasum -a 256 <file>` with `SHA256SUMS.txt`.
 
+For an optional Linux application menu entry, run these commands after extraction. Ensure `~/.local/bin` is on your desktop session’s `PATH`.
+
+```sh
+cd MQDesk
+install -Dm755 MQDesk ~/.local/bin/MQDesk
+install -Dm644 MQDesk.png "${XDG_DATA_HOME:-$HOME/.local/share}/icons/hicolor/512x512/apps/MQDesk.png"
+install -Dm644 MQDesk.desktop "${XDG_DATA_HOME:-$HOME/.local/share}/applications/MQDesk.desktop"
+```
+
 ### First launch on macOS
 
 If macOS cannot verify the developer, check the download source and checksum first. If you trust the app, try opening MQDesk in Finder, then go to System Settings → Privacy & Security, select Open Anyway for MQDesk and authenticate. Stop if macOS reports malware or a damaged app.

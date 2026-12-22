@@ -1,0 +1,10 @@
+[Desktop Entry]
+Type=Application
+Name=MQDesk
+Comment=MQTT desktop client
+Comment[zh_CN]=MQTT 桌面客户端
+Exec=MQDesk
+Icon=MQDesk
+Terminal=false
+Categories=Development;Network;
+StartupWMClass=MQDesk
