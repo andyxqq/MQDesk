@@ -56,6 +56,7 @@ jobs:
           if ($LASTEXITCODE) { throw 'Desktop tests failed' }
           node desktop-test.mjs --mqtt
       - name: Verify standalone package, upgrade and uninstall
+        timeout-minutes: 5
         env:
           RUNNER_KIND: ${{ runner.environment }}
         run: |

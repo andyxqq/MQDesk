@@ -14,6 +14,7 @@ foreach ($path in $key, $db, $dir) {
     if (Test-Path $path) { throw "Unexpected existing install or database at $path" }
 }
 function Invoke-Installer($Path, $Options) {
+    Write-Host "Running $Path"
     $result = Start-Process -FilePath $Path -Wait -PassThru -ArgumentList "/VERYSILENT /SUPPRESSMSGBOXES /NORESTART $Options"
     if ($result.ExitCode) { throw "$Path failed with exit code $($result.ExitCode)" }
 }
@@ -40,8 +41,9 @@ $env:MQDESK_DATA_DIR = "$env:RUNNER_TEMP/Update test data"
 New-Item -ItemType Directory $env:MQDESK_DATA_DIR | Out-Null
 $env:MQDESK_DB = Join-Path $env:MQDESK_DATA_DIR 'mqdesk.sqlite3'
 $env:MQDESK_UPDATE_TEST = '1'
-$script = Get-Content -Raw packaging/windows/update.ps1
+$updateScript = (Resolve-Path packaging/windows/update.ps1).Path
 function Invoke-Update($Folder, $Payload, $ExpectedError = '') {
+    Write-Host "Testing update from $Payload in $Folder (expected error: '$ExpectedError')"
     $staging = New-Item -ItemType Directory -Path "$env:RUNNER_TEMP/Update staging"
     $env:MQDESK_SETUP = (Copy-Item $Payload $staging -PassThru).FullName
     $env:MQDESK_HASH = (Get-FileHash $env:MQDESK_SETUP).Hash.ToLowerInvariant()
@@ -49,13 +51,24 @@ function Invoke-Update($Folder, $Payload, $ExpectedError = '') {
     $env:MQDESK_PORTABLE = [IO.Path]::GetExtension($Payload) -eq '.zip'
     $parent = Start-Process powershell.exe -ArgumentList '-NoProfile -Command Start-Sleep -Seconds 2' -PassThru
     $env:MQDESK_PARENT = $parent.Id
-    $output = & powershell.exe -NoProfile -NonInteractive -Command $script 2>&1
+    # Wait only for PowerShell. The restarted desktop must stay alive for the check below.
+    $log = Join-Path $env:RUNNER_TEMP "update-$($parent.Id)"
+    $updater = Start-Process powershell.exe -PassThru `
+        -ArgumentList "-NoProfile -NonInteractive -ExecutionPolicy Bypass -File `"$updateScript`"" `
+        -RedirectStandardOutput "$log.out" -RedirectStandardError "$log.err"
+    if (!$updater.WaitForExit(120000)) {
+        $updater.Kill($true)
+        Get-Content "$log.out", "$log.err"
+        throw "Update timed out after 120 seconds: $Payload"
+    }
+    $output = Get-Content "$log.out", "$log.err"
     if (!$parent.HasExited -or (Test-Path $staging)) { throw 'Update handoff failed' }
     if ($ExpectedError) {
-        if (!$LASTEXITCODE -or (($output -join ' ') -replace '\s+', ' ') -notmatch $ExpectedError) { throw "Unexpected result: $output" }
+        if (!$updater.ExitCode -or (($output -join ' ') -replace '\s+', ' ') -notmatch $ExpectedError) { throw "Unexpected result: $output" }
         return
     }
-    if ($LASTEXITCODE) { throw "Update failed: $output" }
+    if ($updater.ExitCode) { throw "Update failed: $output" }
+    Write-Host "Checking restart of $env:MQDESK_APP"
     $desktop = Get-Process MQDesk | Where-Object Path -eq $env:MQDESK_APP
     if (!$desktop) { throw 'Updated desktop did not restart from the install directory' }
     $desktop.Kill()
