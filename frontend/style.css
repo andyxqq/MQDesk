@@ -625,14 +625,14 @@ em {
 }
 .message-pages {
   display: flex;
-  gap: clamp(8px, 2vw, 24px);
-  padding: 0 16px;
+  gap: 4px;
+  padding: 0 6px;
   border-bottom: 1px solid var(--line);
   overflow-x: auto;
   flex: none;
 }
 .message-pages button {
-  padding: 10px 2px;
+  padding: 10px 12px;
   border-radius: 0;
   border-bottom: 2px solid transparent;
   font-size: 13px;
