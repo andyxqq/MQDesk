@@ -63,7 +63,11 @@ try {
   $snapshot = [IO.File]::OpenRead($db + '.pre-update')
   $lock = [IO.File]::OpenRead($file)
   try {
-    if ((Get-FileHash -InputStream $lock -Algorithm SHA256).Hash -ne $env:MQDESK_HASH) { throw 'Checksum mismatch' }
+    # Get-FileHash may be unavailable in the Windows PowerShell child process.
+    $sha256 = [Security.Cryptography.SHA256]::Create()
+    try { $hash = [BitConverter]::ToString($sha256.ComputeHash($lock)).Replace('-', '') }
+    finally { $sha256.Dispose() }
+    if ($hash -ne $env:MQDESK_HASH) { throw 'Checksum mismatch' }
     [IO.Directory]::CreateDirectory($work) | Out-Null
     if ($portable) {
       Add-Type -AssemblyName System.IO.Compression.FileSystem

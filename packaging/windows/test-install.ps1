@@ -42,11 +42,12 @@ New-Item -ItemType Directory $env:MQDESK_DATA_DIR | Out-Null
 $env:MQDESK_DB = Join-Path $env:MQDESK_DATA_DIR 'mqdesk.sqlite3'
 $env:MQDESK_UPDATE_TEST = '1'
 $updateScript = (Resolve-Path packaging/windows/update.ps1).Path
-function Invoke-Update($Folder, $Payload, $ExpectedError = '') {
+function Invoke-Update($Folder, $Payload, $ExpectedError = '', [switch]$Tamper) {
     Write-Host "Testing update from $Payload in $Folder (expected error: '$ExpectedError')"
     $staging = New-Item -ItemType Directory -Path "$env:RUNNER_TEMP/Update staging"
     $env:MQDESK_SETUP = (Copy-Item $Payload $staging -PassThru).FullName
     $env:MQDESK_HASH = (Get-FileHash $env:MQDESK_SETUP).Hash.ToLowerInvariant()
+    if ($Tamper) { [IO.File]::AppendAllText($env:MQDESK_SETUP, 'tampered') }
     $env:MQDESK_APP = Join-Path $Folder 'MQDesk.exe'
     $env:MQDESK_PORTABLE = [IO.Path]::GetExtension($Payload) -eq '.zip'
     $parent = Start-Process powershell.exe -ArgumentList '-NoProfile -Command Start-Sleep -Seconds 2' -PassThru
@@ -107,6 +108,7 @@ $before = Get-ChildItem -File $standalone | Get-FileHash
 Set-Content "$fixture/keep.txt" 'unexpected'
 $extra = "$env:RUNNER_TEMP/extra.zip"
 Compress-Archive "$fixture/*" $extra
+Invoke-Update $standalone $extra 'Checksum mismatch' -Tamper
 Invoke-Update $standalone $extra 'Unexpected standalone contents'
 Set-Content $env:MQDESK_DB 'failed'
 Set-Content "$env:MQDESK_DB-wal" 'wal'
