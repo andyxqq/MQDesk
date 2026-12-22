@@ -54,8 +54,9 @@ MQDesk is a desktop MQTT debugging tool for inspecting, publishing, and testing 
 
 ## Download
 
-- On Apple Silicon Macs, unzip `.app.zip` and drag MQDesk.app to Applications. Gatekeeper may block this ad hoc signed, unnotarized app.
-- On Linux x64, extract `.tar.gz` and run `./MQDesk/MQDesk`. Requires GTK 4.14+ and WebKitGTK 6.0 (`libgtk-4-1 libwebkitgtk-6.0-4` on Ubuntu 24.04).
+- On Apple Silicon Macs, open the `.dmg`, drag MQDesk to Applications, then eject the disk image. The app is ad hoc signed and has not been notarized by Apple. If Gatekeeper blocks first launch, verify the download and its source before choosing **System Settings → Privacy & Security → Open Anyway**.
+- On Ubuntu 24.04 or compatible Debian-based x64 systems, run `sudo apt install ./MQDesk-*-Linux-x64.deb` in the download directory to install dependencies and the application menu entry. Specify the new file to upgrade. Uninstall with `sudo apt remove mqdesk`.
+- For the portable Linux x64 build, extract `.tar.gz` and run `./MQDesk/MQDesk`. Requires GTK 4.14+ and WebKitGTK 6.0 (`libgtk-4-1 libwebkitgtk-6.0-4` on Ubuntu 24.04).
 - Update manually on both platforms. Compare `shasum -a 256 <file>` with `SHA256SUMS.txt`.
 
 For an optional Linux application menu entry, run these commands after extraction. Ensure `~/.local/bin` is on your desktop session’s `PATH`.
@@ -125,7 +126,7 @@ Connection backups can include groups, subscriptions, variables, Last Will setti
 
 ### macOS and Linux
 
-Install Go and Node.js as listed below. Run `./build.sh` from the repository root to package the host architecture in `build/release/`. macOS requires Xcode Command Line Tools and CGO enabled. Linux requires `shasum` (`libdigest-sha-perl` on Ubuntu).
+Install Go and Node.js as listed below. Run `./build.sh` from the repository root to package the host architecture in `build/release/`. macOS requires Xcode Command Line Tools, CGO enabled and `create-dmg` (`brew install create-dmg`). Allow Terminal to control Finder if prompted to arrange the DMG window. Linux requires `shasum` (`libdigest-sha-perl` on Ubuntu). On Linux x64, install `dpkg` to build both `.deb` and `.tar.gz`. Without `dpkg-deb`, only the portable archive is built.
 
 ### Windows requirements
 

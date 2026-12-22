@@ -88,8 +88,27 @@ jobs:
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: 24
+      - name: Install create-dmg
+        if: runner.os == 'macOS'
+        run: brew install create-dmg
       - name: Build and package
         run: ./build.sh
+      - name: Test Debian package installation and removal
+        if: runner.os == 'Linux'
+        run: |
+          cd build/release
+          shasum -a 256 -c MQDesk-*-Linux-x64.deb.sha256
+          sudo apt-get update
+          sudo apt-get install -y ./MQDesk-*-Linux-x64.deb desktop-file-utils
+          desktop=/usr/share/applications/MQDesk.desktop
+          icon=/usr/share/icons/hicolor/512x512/apps/MQDesk.png
+          test -x /usr/bin/MQDesk
+          desktop-file-validate "$desktop"
+          cmp "$icon" ../../packaging/linux/MQDesk.png
+          sudo apt-get remove -y mqdesk
+          test ! -e /usr/bin/MQDesk
+          test ! -e "$desktop"
+          test ! -e "$icon"
       - name: Test and vet
         run: |
           go test ./...

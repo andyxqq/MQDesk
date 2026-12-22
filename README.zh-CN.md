@@ -54,8 +54,9 @@ MQDesk 是一款桌面 MQTT 调试工具，用于连接 MQTT Broker、管理订�
 
 ## 下载
 
-- macOS Apple Silicon 用户解压 `.app.zip` 后，将 MQDesk.app 拖入「应用程序」。仅使用临时签名，未经 Apple 公证，系统可能阻止打开。
-- Linux x64 用户解压 `.tar.gz` 后运行 `./MQDesk/MQDesk`。需要 GTK 4.14+ 和 WebKitGTK 6.0（Ubuntu 24.04 可安装 `libgtk-4-1 libwebkitgtk-6.0-4`）。
+- macOS Apple Silicon 用户打开 `.dmg`，将 MQDesk 拖入「应用程序」，然后推出磁盘映像。应用仅使用临时签名，未经 Apple 公证。如果系统阻止首次启动，请先验证下载来源和文件完整性，确认可信后再前往「系统设置 → 隐私与安全性」选择「仍要打开」。
+- Linux x64 安装版（Ubuntu 24.04 或满足依赖的 Debian 系统）在下载目录执行 `sudo apt install ./MQDesk-*-Linux-x64.deb`，自动安装依赖和应用菜单入口。升级时指定新版文件，卸载用 `sudo apt remove mqdesk`。
+- Linux x64 便携版用户解压 `.tar.gz` 后运行 `./MQDesk/MQDesk`。需要 GTK 4.14+ 和 WebKitGTK 6.0（Ubuntu 24.04 可安装 `libgtk-4-1 libwebkitgtk-6.0-4`）。
 - 两个平台均需手动更新，可用 `shasum -a 256 文件名` 对照 `SHA256SUMS.txt`。
 
 如需在 Linux 应用菜单中显示 MQDesk，解压后执行以下命令，并确保桌面会话的 `PATH` 包含 `~/.local/bin`。
@@ -125,7 +126,7 @@ MQTT 3.1.1 使用 Clean Session 控制会话行为。MQTT 5.0 使用 Clean Start
 
 ### macOS 和 Linux
 
-安装下方列出的 Go 和 Node.js，在仓库根目录运行 `./build.sh`，按当前架构打包到 `build/release/`。macOS 需要 Xcode 命令行工具并启用 CGO。Linux 需要 `shasum`（Ubuntu 的 `libdigest-sha-perl`）。
+安装下方列出的 Go 和 Node.js，在仓库根目录运行 `./build.sh`，按当前架构打包到 `build/release/`。macOS 需要 Xcode 命令行工具、启用 CGO 并安装 `create-dmg`（`brew install create-dmg`）。若系统提示终端请求控制 Finder，请允许，以便设置 DMG 窗口布局。Linux 需要 `shasum`（Ubuntu 的 `libdigest-sha-perl`）。Linux x64 安装 `dpkg` 后会同时生成 `.deb` 和 `.tar.gz`，缺少 `dpkg-deb` 时仅生成便携包。
 
 ### Windows 环境要求
 
