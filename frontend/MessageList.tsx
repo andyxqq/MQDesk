@@ -107,6 +107,10 @@ export function MessageList({
     getItemKey: useCallback((index: number) => messages[index].id, [messages]),
     estimateSize: () => 65,
     overscan: 8,
+    // Preserve the visible message when retention trims the head, without
+    // pinning the bottom when the reader expands a long message.
+    anchorTo: paused ? "end" : "start",
+    scrollEndThreshold: -1,
   });
   const totalSize = virtualizer.getTotalSize();
   useLayoutEffect(() => {

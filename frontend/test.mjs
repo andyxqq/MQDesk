@@ -3,6 +3,22 @@ import { chromium } from "playwright-core";
 import assert from "node:assert/strict";
 const browser = await chromium.launch({ channel: process.platform === 'darwin' ? 'chrome' : 'msedge' });
 try {
+  const replay = await browser.newPage();
+  replay.setDefaultTimeout(10000);
+  await replay.goto(new URL('./dist/index.html?benchmark=100', import.meta.url).href);
+  await replay.locator('article[data-index="99999"]').waitFor({ state: 'attached' });
+  await replay.getByTitle('暂停滚动').click();
+  await replay.locator('.messages').evaluate(el => { el.scrollTop = el.scrollHeight / 2; });
+  const anchor = replay.locator('article[data-message-id="history-50000"]');
+  await anchor.locator('button.entry').click();
+  await anchor.locator('pre').waitFor();
+  const anchorTop = () => anchor.evaluate(el => el.getBoundingClientRect().top);
+  const beforeTrim = await anchorTop();
+  await replay.getByRole('button', { name: '模拟推送' }).click();
+  await replay.locator('article[data-message-id="history-50000"]:not([data-index="50000"])').waitFor({ state: 'attached' });
+  assert(Math.abs(await anchorTop() - beforeTrim) < 3, 'Paused row moved during retention');
+  await replay.close();
+
   await testBackup();
   async function testBackup() {
     const view = await browser.newPage();
