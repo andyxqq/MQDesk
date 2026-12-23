@@ -3607,7 +3607,7 @@ function ConnectionForm({
             {tr("主机地址")}
             <input
               required
-              placeholder={draft.real ? "broker.emqx.io" : "localhost"}
+              placeholder={draft.real ? "broker.example.com" : "localhost"}
               pattern="\S+"
               value={draft.host}
               onChange={(e) => set({ ...draft, host: e.target.value })}
