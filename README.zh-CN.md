@@ -20,7 +20,7 @@
 <p align="center">
   <a href="https://github.com/andyxqq/MQDesk/actions/workflows/ci.yml"><img alt="Desktop CI" src="https://github.com/andyxqq/MQDesk/actions/workflows/ci.yml/badge.svg?branch=main"></a>
   <img alt="Windows 10/11 x64" src="https://img.shields.io/badge/Windows-10%2F11%20x64-0078D4">
-  <img alt="macOS Apple Silicon" src="https://img.shields.io/badge/macOS-Apple%20Silicon-333333">
+  <img alt="macOS Apple Silicon &amp; Intel" src="https://img.shields.io/badge/macOS-Apple%20Silicon%20%26%20Intel-333333">
   <img alt="Linux x64" src="https://img.shields.io/badge/Linux-x64-FCC624">
   <a href="LICENSE"><img alt="MIT License" src="https://img.shields.io/badge/license-MIT-238636"></a>
 </p>
@@ -29,7 +29,7 @@
 
 MQDesk 是一款桌面 MQTT 调试工具，用于连接 MQTT Broker、管理订阅、查看和发布消息、检查文本或二进制 Payload，并保留本地消息记录。
 
-> MQDesk 目前仍处于早期开发阶段，打包目标为 Windows x64、macOS arm64 和 Linux x64。
+> MQDesk 目前仍处于早期开发阶段，打包目标为 Windows x64、macOS（arm64 和 x64） 和 Linux x64。
 
 <p align="center">
   <img src="docs/images/workspace.png" alt="MQDesk 消息工作区" width="920">
@@ -58,7 +58,7 @@ MQDesk 是一款桌面 MQTT 调试工具，用于连接 MQTT Broker、管理订�
 
 在 [GitHub Releases](https://github.com/andyxqq/MQDesk/releases) 选择对应平台的安装包。若暂无可用版本，请[从源码构建](#从源码构建)。
 
-- macOS Apple Silicon 用户打开 `.dmg`，将 MQDesk 拖入「应用程序」，然后推出磁盘映像。应用仅使用临时签名，未经 Apple 公证。如果系统阻止首次启动，请先验证下载来源和文件完整性，确认可信后再前往「系统设置 → 隐私与安全性」选择「仍要打开」。
+- macOS 用户请按芯片选择安装包。Apple Silicon 下载 `macOS-arm64.dmg`，Intel 下载 `macOS-x64.dmg`。打开磁盘映像，将 MQDesk 拖入「应用程序」，然后推出磁盘映像。应用仅使用临时签名，未经 Apple 公证。如果系统阻止首次启动，请先验证下载来源和文件完整性，确认可信后再前往「系统设置 → 隐私与安全性」选择「仍要打开」。
 - Linux x64 安装版（Ubuntu 24.04 或满足依赖的 Debian 系统）在下载目录执行 `sudo apt install ./MQDesk-*-Linux-x64.deb`，自动安装依赖和应用菜单入口。升级时指定新版文件，卸载用 `sudo apt remove mqdesk`。
 - Linux x64 便携版用户解压 `.tar.gz` 后运行 `./MQDesk/MQDesk`。需要 GTK 4.14+ 和 WebKitGTK 6.0（Ubuntu 24.04 可安装 `libgtk-4-1 libwebkitgtk-6.0-4`）。
 - 两个平台均需手动更新，可用 `shasum -a 256 文件名` 对照 `SHA256SUMS.txt`。

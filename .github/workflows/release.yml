@@ -26,7 +26,7 @@ jobs:
         with:
           merge-multiple: true
       - name: Combine platform checksums
-        run: cat MQDesk-*-macOS-arm64.dmg.sha256 MQDesk-*-Linux-x64.deb.sha256 MQDesk-*-Linux-x64.tar.gz.sha256 >> SHA256SUMS.txt
+        run: cat MQDesk-*-macOS-{arm64,x64}.dmg.sha256 MQDesk-*-Linux-x64.deb.sha256 MQDesk-*-Linux-x64.tar.gz.sha256 >> SHA256SUMS.txt
       - name: Sign checksums and verify against desktop public key
         env:
           SIGNING_KEY: ${{ secrets.MQDESK_UPDATE_PRIVATE_KEY }}
@@ -46,5 +46,5 @@ jobs:
           gh release create "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" --verify-tag \
             --title "MQDesk $GITHUB_REF_NAME" "${notes[@]}" \
             MQDesk-*-Setup-x64.exe MQDesk-*-Standalone-x64.zip \
-            MQDesk-*-macOS-arm64.dmg MQDesk-*-Linux-x64.deb MQDesk-*-Linux-x64.tar.gz \
+            MQDesk-*-macOS-{arm64,x64}.dmg MQDesk-*-Linux-x64.deb MQDesk-*-Linux-x64.tar.gz \
             SHA256SUMS.txt SHA256SUMS.txt.sig

@@ -20,7 +20,7 @@
 <p align="center">
   <a href="https://github.com/andyxqq/MQDesk/actions/workflows/ci.yml"><img alt="Desktop CI" src="https://github.com/andyxqq/MQDesk/actions/workflows/ci.yml/badge.svg?branch=main"></a>
   <img alt="Windows 10/11 x64" src="https://img.shields.io/badge/Windows-10%2F11%20x64-0078D4">
-  <img alt="macOS Apple Silicon" src="https://img.shields.io/badge/macOS-Apple%20Silicon-333333">
+  <img alt="macOS Apple Silicon &amp; Intel" src="https://img.shields.io/badge/macOS-Apple%20Silicon%20%26%20Intel-333333">
   <img alt="Linux x64" src="https://img.shields.io/badge/Linux-x64-FCC624">
   <a href="LICENSE"><img alt="MIT License" src="https://img.shields.io/badge/license-MIT-238636"></a>
 </p>
@@ -29,7 +29,7 @@
 
 MQDesk is a desktop MQTT debugging tool for inspecting, publishing, and testing MQTT messages. It provides a focused workspace for connecting to MQTT brokers, managing subscriptions, reviewing message history, and working with text or binary payloads.
 
-> MQDesk is currently an early-stage project. Builds target Windows x64, macOS arm64 and Linux x64.
+> MQDesk is currently an early-stage project. Builds target Windows x64, macOS (arm64 and x64) and Linux x64.
 
 <p align="center">
   <img src="docs/images/workspace.png" alt="MQDesk message workspace" width="920">
@@ -58,7 +58,7 @@ MQDesk is a desktop MQTT debugging tool for inspecting, publishing, and testing 
 
 Choose a package from [GitHub Releases](https://github.com/andyxqq/MQDesk/releases). If none is available, [build from source](#build-from-source).
 
-- On Apple Silicon Macs, open the `.dmg`, drag MQDesk to Applications, then eject the disk image. The app is ad hoc signed and has not been notarized by Apple. If Gatekeeper blocks first launch, verify the download and its source before choosing **System Settings → Privacy & Security → Open Anyway**.
+- On macOS, choose the file ending in `macOS-arm64.dmg` for Apple Silicon or `macOS-x64.dmg` for Intel. Open the disk image, drag MQDesk to Applications, then eject the disk image. The app is ad hoc signed and has not been notarized by Apple. If Gatekeeper blocks first launch, verify the download and its source before choosing **System Settings → Privacy & Security → Open Anyway**.
 - On Ubuntu 24.04 or compatible Debian-based x64 systems, run `sudo apt install ./MQDesk-*-Linux-x64.deb` in the download directory to install dependencies and the application menu entry. Specify the new file to upgrade. Uninstall with `sudo apt remove mqdesk`.
 - For the portable Linux x64 build, extract `.tar.gz` and run `./MQDesk/MQDesk`. Requires GTK 4.14+ and WebKitGTK 6.0 (`libgtk-4-1 libwebkitgtk-6.0-4` on Ubuntu 24.04).
 - Update manually on both platforms. Compare `shasum -a 256 <file>` with `SHA256SUMS.txt`.
