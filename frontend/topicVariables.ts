@@ -5,6 +5,14 @@ export type Variables = Record<string, string>;
 const identifier = /^[A-Za-z_][A-Za-z0-9_]*$/;
 const encoder = new TextEncoder();
 
+export class MissingVariableError extends Error {
+  name: string;
+  constructor(variable: string) {
+    super(tr("缺少变量：{{name}}", { name: variable }));
+    this.name = variable;
+  }
+}
+
 export function validateVariables(rows: [string, unknown][]): Variables {
   const result: Variables = Object.create(null);
   for (const [name, value] of rows) {
@@ -32,7 +40,7 @@ export function resolveTopic(
     if (!identifier.test(name))
       throw new Error(tr("变量名无效：{{name}}", { name }));
     if (!Object.hasOwn(variables, name))
-      throw new Error(tr("缺少变量：{{name}}", { name }));
+      throw new MissingVariableError(name);
     return variables[name];
   });
   if (topic.includes("${")) throw new Error(tr("变量格式错误，请使用 ${sn}"));
@@ -69,6 +77,38 @@ export function resolvedSubscriptions(
     seen.add(topic);
     return { ...sub, topic };
   });
+}
+
+export type SkippedSubscription = {
+  subscription: ProfileSubscription;
+  error: string;
+};
+
+export function resolveSubscriptionsSafe(
+  subs: ProfileSubscription[],
+  variables: Variables,
+) {
+  const seen = new Set<string>();
+  const active: ProfileSubscription[] = [];
+  const skipped: SkippedSubscription[] = [];
+  const byTemplate = new Map<string, string>();
+  for (const sub of subs) {
+    let topic: string;
+    try {
+      topic = resolveTopic(sub.topic, variables, true);
+    } catch (error) {
+      if (error instanceof MissingVariableError) {
+        skipped.push({ subscription: sub, error: error.message });
+        continue;
+      }
+      throw error;
+    }
+    if (seen.has(topic)) throw new Error(tr("订阅主题冲突：{{topic}}", { topic }));
+    seen.add(topic);
+    active.push({ ...sub, topic });
+    byTemplate.set(sub.topic, topic);
+  }
+  return { active, skipped, byTemplate };
 }
 
 export function previewTopic(template: string, variables: Variables) {

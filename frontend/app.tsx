@@ -139,8 +139,8 @@ import "./dark.css";
 import "./motion.css";
 import {
   previewTopic,
+  resolveSubscriptionsSafe,
   resolveTopic,
-  resolvedSubscriptions,
   validateVariables,
   type Variables,
 } from "./topicVariables";
@@ -251,8 +251,8 @@ function connection(
     quickCommands: [] as QuickCommand[],
     variables: {} as Variables,
     subscriptions: logs.length ? subs : [],
-    target: topics[3],
-    body: '{\n  "cmd": "read",\n  "target": "sensor_01"\n}',
+    target: "",
+    body: "",
     qos: 0,
     keepAlive: "60",
     sessionExpiry: 0,
@@ -811,12 +811,33 @@ function App() {
       online: false,
       connectionFailed: false,
     });
-    let topics: Sub[];
+    let topics: Sub[] = [];
+    let skippedEnabled: { subscription: Sub; error: string }[] = [];
     try {
-      topics = resolvedSubscriptions(profile.subscriptions, profile.variables);
+      const resolved = resolveSubscriptionsSafe(
+        profile.subscriptions,
+        profile.variables,
+      );
+      topics = resolved.active;
+      skippedEnabled = resolved.skipped.filter((item) => item.subscription.enabled);
     } catch (error) {
-      record(profile, "错误", String(error));
-      return tell(String(error));
+      record(
+        profile,
+        "警告",
+        tr("部分订阅解析失败，已跳过：{{error}}", { error: String(error) }),
+      );
+    }
+    if (skippedEnabled.length) {
+      record(
+        profile,
+        "警告",
+        ...skippedEnabled.map((item) =>
+          tr("暂不订阅 {{topic}}（{{error}}）", {
+            topic: item.subscription.topic,
+            error: item.error,
+          }),
+        ),
+      );
     }
     let retries = 0;
     const close = connectMQTT(
@@ -927,8 +948,14 @@ function App() {
     variables?: Variables,
   ) {
     let next: Sub[];
+    let skippedEnabled: { subscription: Sub; error: string }[] = [];
     try {
-      next = resolvedSubscriptions(subscriptions, variables ?? c.variables);
+      const resolved = resolveSubscriptionsSafe(
+        subscriptions,
+        variables ?? c.variables,
+      );
+      next = resolved.active;
+      skippedEnabled = resolved.skipped.filter((item) => item.subscription.enabled);
     } catch (error) {
       return tell((error as Error).message);
     }
@@ -974,6 +1001,28 @@ function App() {
       "信息",
       ...subscriptionChanges(actualSubs, next, c.online).slice(-1000),
     );
+    if (skippedEnabled.length) {
+      record(
+        c,
+        "警告",
+        ...skippedEnabled.map((item) =>
+          tr("暂不订阅 {{topic}}（{{error}}）", {
+            topic: item.subscription.topic,
+            error: item.error,
+          }),
+        ),
+      );
+      tell(
+        skippedEnabled.length === 1
+          ? tr("已保存；{{topic}} 缺少变量，暂不订阅（{{error}}）", {
+              topic: skippedEnabled[0].subscription.topic,
+              error: skippedEnabled[0].error,
+            })
+          : tr("已保存；{{count}} 个订阅缺少变量，暂不订阅", {
+              count: skippedEnabled.length,
+            }),
+      );
+    }
     if (variables) patch({ variables });
     else if (subscriptions.length < c.subscriptions.length)
       startTransition(() => patch({ subscriptions }));
@@ -1369,16 +1418,32 @@ function App() {
       setSavingProfile(false);
     }
   }
-  const actualSubs = useMemo(() => {
-    try {
-      return resolvedSubscriptions(c.subscriptions, c.variables);
-    } catch {
-      // Older profiles may contain literal templates with no variables yet.
-      return [];
-    }
-  }, [c.subscriptions, c.variables]);
-  const actualFilter =
-    actualSubs[c.subscriptions.findIndex((s) => s.topic === filter)]?.topic;
+  const { active: actualSubs, byTemplate: actualSubMap, skipped: skippedSubs } =
+    useMemo(() => {
+      try {
+        return resolveSubscriptionsSafe(c.subscriptions, c.variables);
+      } catch {
+        // Older profiles may contain conflicting or invalid templates.
+        const active: Sub[] = [];
+        const byTemplate = new Map<string, string>();
+        const skipped: { subscription: Sub; error: string }[] = [];
+        for (const sub of c.subscriptions) {
+          try {
+            const topic = resolveTopic(sub.topic, c.variables, true);
+            active.push({ ...sub, topic });
+            byTemplate.set(sub.topic, topic);
+          } catch (error) {
+            skipped.push({ subscription: sub, error: (error as Error).message });
+          }
+        }
+        return { active, byTemplate, skipped };
+      }
+    }, [c.subscriptions, c.variables]);
+  const skippedSubMap = useMemo(
+    () => new Map(skippedSubs.map((item) => [item.subscription.topic, item.error])),
+    [skippedSubs],
+  );
+  const actualFilter = actualSubMap.get(filter);
   const target = useMemo(
     () => previewTopic(c.target, c.variables),
     [c.target, c.variables],
@@ -1477,10 +1542,10 @@ function App() {
       sent: true,
       stamp: time(),
     };
-    const echo = resolvedSubscriptions(
+    const echo = resolveSubscriptionsSafe(
       profile.subscriptions,
       profile.variables,
-    ).find((s) => s.enabled && matches(s.topic, input.topic));
+    ).active.find((s) => s.enabled && matches(s.topic, input.topic));
     appendTo(
       profile.id,
       echo
@@ -2193,7 +2258,7 @@ function App() {
                     <Plus />
                   </Icon>
                 </header>
-                {c.subscriptions.map((s, index) => (
+                {c.subscriptions.map((s) => (
                   <ViewTransition
                     key={s.topic}
                     enter="side-row"
@@ -2228,7 +2293,7 @@ function App() {
                         className="grow"
                         title={
                           s.topic.includes("${")
-                            ? `${s.topic} → ${actualSubs[index]?.topic ?? tr("请配置变量")}`
+                            ? `${s.topic} → ${actualSubMap.get(s.topic) ?? skippedSubMap.get(s.topic) ?? tr("请配置变量")}`
                             : s.topic
                         }
                         onClick={() => {
@@ -2246,7 +2311,9 @@ function App() {
                           {s.alias || s.topic}
                           <small>
                             {s.enabled
-                              ? tr("QoS {{qos}}", { qos: s.qos })
+                              ? skippedSubMap.has(s.topic)
+                                ? tr("QoS {{qos}} · 待设变量", { qos: s.qos })
+                                : tr("QoS {{qos}}", { qos: s.qos })
                               : tr("已禁用")}
                           </small>
                         </span>
@@ -2289,53 +2356,51 @@ function App() {
                   </button>
                 )}
               </section>
-              <footer>
-                <Radio /> {c.real ? tr("真实 MQTT") : tr("本地模拟")}{" "}
-                <div className="grow" />
-                {!c.real && (
-                  <>
-                    <button
-                      className="link"
-                      disabled={!c.online}
-                      onClick={() => {
-                        record(
-                          c,
-                          "警告",
-                          c.autoReconnect
-                            ? tr("模拟网络中断，{{interval}} 秒后重连", {
-                                interval: c.interval,
-                              })
-                            : tr("模拟网络中断，自动重连已关闭"),
-                        );
-                        patch({
-                          online: false,
-                          retryAt: c.autoReconnect
-                            ? Date.now() + Number(c.interval) * 1000
-                            : 0,
-                        });
-                        tell(
-                          c.autoReconnect
-                            ? tr("模拟网络中断，{{interval}} 秒后重连", {
-                                interval: c.interval,
-                              })
-                            : tr("模拟网络中断，自动重连已关闭"),
-                        );
-                      }}
-                    >
-                      {tr("模拟掉线")}
-                    </button>
-                    <button
-                      className="link"
-                      disabled={
-                        !c.online || !c.subscriptions.some((s) => s.enabled)
-                      }
-                      onClick={() => simulate(!auto)}
-                    >
-                      {auto ? tr("停止推送") : tr("模拟推送")}
-                    </button>
-                  </>
-                )}
-              </footer>
+              {!c.real && (
+                <footer>
+                  <Radio /> {tr("本地模拟")}{" "}
+                  <div className="grow" />
+                  <button
+                    className="link"
+                    disabled={!c.online}
+                    onClick={() => {
+                      record(
+                        c,
+                        "警告",
+                        c.autoReconnect
+                          ? tr("模拟网络中断，{{interval}} 秒后重连", {
+                              interval: c.interval,
+                            })
+                          : tr("模拟网络中断，自动重连已关闭"),
+                      );
+                      patch({
+                        online: false,
+                        retryAt: c.autoReconnect
+                          ? Date.now() + Number(c.interval) * 1000
+                          : 0,
+                      });
+                      tell(
+                        c.autoReconnect
+                          ? tr("模拟网络中断，{{interval}} 秒后重连", {
+                              interval: c.interval,
+                            })
+                          : tr("模拟网络中断，自动重连已关闭"),
+                      );
+                    }}
+                  >
+                    {tr("模拟掉线")}
+                  </button>
+                  <button
+                    className="link"
+                    disabled={
+                      !c.online || !c.subscriptions.some((s) => s.enabled)
+                    }
+                    onClick={() => simulate(!auto)}
+                  >
+                    {auto ? tr("停止推送") : tr("模拟推送")}
+                  </button>
+                </footer>
+              )}
             </>
           )}
         </aside>

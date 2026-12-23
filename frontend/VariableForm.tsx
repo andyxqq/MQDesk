@@ -4,7 +4,7 @@ import { Plus, Trash2 } from "lucide-react";
 import { dismissModal } from "./Modal";
 import type { ProfileSubscription } from "./profileTransfer";
 import {
-  resolvedSubscriptions,
+  resolveSubscriptionsSafe,
   resolveTopic,
   validateVariables,
   type Variables,
@@ -37,19 +37,23 @@ export function VariableForm({
   let values: Variables | undefined;
   let error = "";
   let count = 0;
+  let skippedCount = 0;
   try {
     const next = validateVariables(
       rows.map(({ name, value }) => [name.trim(), value]),
     );
-    const actual = resolvedSubscriptions(subscriptions, next);
-    for (const [i, sub] of subscriptions.entries()) {
+    const { byTemplate, skipped } = resolveSubscriptionsSafe(subscriptions, next);
+    skippedCount = skipped.filter((item) => item.subscription.enabled).length;
+    for (const sub of subscriptions) {
       if (!sub.enabled) continue;
+      let prevTopic: string | undefined;
       try {
-        if (resolveTopic(sub.topic, variables, true) !== actual[i].topic)
-          count++;
+        prevTopic = resolveTopic(sub.topic, variables, true);
       } catch {
-        count++;
+        prevTopic = undefined;
       }
+      const nextTopic = byTemplate.get(sub.topic);
+      if (prevTopic !== nextTopic) count++;
     }
     for (const task of scheduled) {
       try {
@@ -144,8 +148,17 @@ export function VariableForm({
       <p aria-live="polite" className={error ? "variable-error" : ""}>
         {error ||
           (count
-            ? tr("将更新 {{count}} 个订阅", { count })
-            : tr("变量名以字母或下划线开头，可包含数字。"))}
+            ? skippedCount
+              ? tr("将更新 {{count}} 个订阅（{{skipped}} 个因缺少变量暂不订阅）", {
+                  count,
+                  skipped: skippedCount,
+                })
+              : tr("将更新 {{count}} 个订阅", { count })
+            : skippedCount
+              ? tr("{{skipped}} 个订阅因缺少变量暂不订阅", {
+                  skipped: skippedCount,
+                })
+              : tr("变量名以字母或下划线开头，可包含数字。"))}
       </p>
       <footer>
         <button
