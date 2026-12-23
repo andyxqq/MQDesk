@@ -240,6 +240,7 @@ function connection(
     online,
     logs,
     totals: countMessages(logs),
+    unread: 0,
     events: [] as LogEntry[],
     port: "1883",
     protocol: "mqtt",
@@ -579,8 +580,10 @@ function App() {
   const sessions = useRef(new Map<string, { id: string; close: () => void }>());
   const draftTimer = useRef(0);
   const draftPending = useRef<{ id: string; draft: Draft } | null>(null);
+  const activeIdRef = useRef(c.id);
   const connectionsRef = useRef(connections);
   const preferencesRef = useRef(preferences);
+  activeIdRef.current = c.id;
   connectionsRef.current = connections;
   preferencesRef.current = preferences;
   const patchProfile = (id: string, data: Partial<Connection>) =>
@@ -1237,7 +1240,13 @@ function App() {
   };
   const switchTo = (id: string) => {
     void flushDraft();
+    activeIdRef.current = id;
     select(id);
+    setConnections((prev) =>
+      prev.some((item) => item.id === id && item.unread > 0)
+        ? prev.map((item) => (item.id === id ? { ...item, unread: 0 } : item))
+        : prev,
+    );
     setSubscriptionMenu(null);
     setSettingsOpen(false);
     setScheduledOpen(false);
@@ -1509,6 +1518,10 @@ function App() {
     ) ?? actualSubs.find((s) => s.enabled)
   )?.topic.replace(/[+#]/g, "01");
   function appendTo(id: string, items: Message[]) {
+    const received =
+      id !== activeIdRef.current
+        ? items.reduce((count, message) => count + (message.sent ? 0 : 1), 0)
+        : 0;
     setConnections((prev) =>
       prev.map((item) =>
         item.id === id
@@ -1518,6 +1531,9 @@ function App() {
                 ? item.logs.concat(items).slice(-logLimit)
                 : appendLiveMessages(item.logs, items),
               totals: countMessages(items, item.totals),
+              unread: received
+                ? Math.min(1000, item.unread + received)
+                : item.unread,
             }
           : item,
       ),
@@ -2144,6 +2160,8 @@ function App() {
                           const scheduledCount = (
                             scheduledByProfile.get(item.id) ?? []
                           ).filter((task) => task.enabled).length;
+                          const unreadLabel =
+                            item.unread > 999 ? "999+" : String(item.unread);
                           return (
                             <button
                               key={item.id}
@@ -2174,6 +2192,16 @@ function App() {
                             >
                               <Server />
                               <span>{item.name}</span>
+                              {item.unread > 0 && (
+                                <small
+                                  className="unread-nav-badge"
+                                  title={tr("{{count}} 条未读消息", {
+                                    count: unreadLabel,
+                                  })}
+                                >
+                                  {unreadLabel}
+                                </small>
+                              )}
                               {scheduledCount > 0 && (
                                 <small
                                   className={

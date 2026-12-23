@@ -323,6 +323,11 @@
     color: var(--text);
   }
 
+  .unread-nav-badge {
+    background: #225fbd;
+    color: #fff;
+  }
+
   .scheduled-nav-badge {
     background: var(--hover);
     color: var(--mute);

@@ -1182,6 +1182,34 @@ try {
   await btn('确认清空').click();
   await page.getByText('暂无匹配消息').waitFor();
   assert.equal(await page.evaluate(() => window.cleared), 'test');
+  const testNav = page.locator('.nav').filter({ hasText: '延迟测试' });
+  const unreadBadge = testNav.locator('.unread-nav-badge');
+  assert.equal(await unreadBadge.count(), 0);
+  await btn('第二连接').click();
+  await page.evaluate(() => {
+    window.emitMQTT({ message: { id: 'bg-tx', stamp: '12:02', topic: 'tx', text: 'out', sent: true, qos: 0 } });
+  });
+  assert.equal(await unreadBadge.count(), 0);
+  await page.evaluate(() => {
+    window.emitMQTT({ message: { id: 'bg-rx-1', stamp: '12:02', topic: 'rx', text: 'in', sent: false, qos: 0 } });
+  });
+  await unreadBadge.filter({ hasText: /^1$/ }).waitFor();
+  assert.equal(await unreadBadge.getAttribute('title'), '1 条未读消息');
+  await page.evaluate(() => {
+    for (let i = 0; i < 998; i++) {
+      window.emitMQTT({ message: { id: `bg-rx-${i + 2}`, stamp: '12:02', topic: 'rx', text: 'in', sent: false, qos: 0 } });
+    }
+  });
+  await unreadBadge.filter({ hasText: /^999$/ }).waitFor();
+  await page.evaluate(() => {
+    window.emitMQTT({ message: { id: 'bg-rx-1000', stamp: '12:02', topic: 'rx', text: 'in', sent: false, qos: 0 } });
+  });
+  await unreadBadge.filter({ hasText: /^999\+$/ }).waitFor();
+  assert.equal(await unreadBadge.getAttribute('title'), '999+ 条未读消息');
+  await testNav.click();
+  assert.equal(await unreadBadge.count(), 0);
+  await btn('第二连接').click();
+  assert.equal(await unreadBadge.count(), 0);
   assert.deepEqual(errors, []);
   console.log("Prototype smoke tests passed");
 } finally {

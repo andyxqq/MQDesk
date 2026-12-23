@@ -63,6 +63,8 @@ export const enMessages: Record<string, string> = {
   "z_3f_3f_2r_33_39_32_38_3h_3h_w_ffu_iy3_jnb_jk7_fl0": "{{count}} quick commands",
   // {{count}} 个收藏
   "z_3f_3f_2r_33_39_32_38_3h_3h_w_ffu_jzq_qfj": "{{count}} favorites",
+  // {{count}} 条未读消息
+  "z_3f_3f_2r_33_39_32_38_3h_3h_w_kf5_kdm_rnf_lmw_j1r": "{{count}} unread messages",
   // {{field}}格式无效
   "z_3f_3f_2u_2x_2t_30_2s_3h_3h_kl8_irz_k4g_k08": "Invalid {{field}} format",
   // {{interval}} 秒后进行第 {{retries}} 次自动重连
