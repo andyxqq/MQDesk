@@ -7,7 +7,7 @@
     "dev": "vite",
     "build": "tsc --noEmit && vite build",
     "test": "pnpm run test:unit && pnpm run build && node test.mjs",
-    "test:unit": "node --test payload.test.mjs profileTransfer.test.mjs",
+    "test:unit": "node --test payload.test.mjs messageDraft.test.mjs profileTransfer.test.mjs",
     "test:desktop": "node desktop-test.mjs"
   },
   "packageManager": "pnpm@10.34.10",

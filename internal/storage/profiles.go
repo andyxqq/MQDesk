@@ -238,6 +238,15 @@ func ensurePayloadTables(db *sql.DB) error {
 			return err
 		}
 	}
+	var literalTopic bool
+	if err := tx.QueryRow(`SELECT EXISTS (SELECT 1 FROM pragma_table_info('publish_drafts') WHERE name='literal_topic')`).Scan(&literalTopic); err != nil {
+		return err
+	}
+	if !literalTopic {
+		if _, err := tx.Exec(`ALTER TABLE publish_drafts ADD COLUMN literal_topic INTEGER NOT NULL DEFAULT 0`); err != nil {
+			return err
+		}
+	}
 	if _, err := tx.Exec(payloadIndexes); err != nil {
 		return err
 	}

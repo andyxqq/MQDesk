@@ -70,6 +70,8 @@ import {
 import { readMessages, clearLiveMessages } from "./archive";
 import { MessageArchive } from "./MessageArchive";
 import { MessageList } from "./MessageList";
+import { messageDraft, snapshotDraft, type ComposerDraft } from "./messageDraft";
+import "./messageDraft.css";
 import { formatPayload } from "./formatPayload";
 import { TitleBar } from "./TitleBar";
 import { BrandMark } from "./BrandMark";
@@ -141,6 +143,7 @@ import {
   previewTopic,
   resolveSubscriptionsSafe,
   resolveTopic,
+  validateTopic,
   validateVariables,
   type Variables,
 } from "./topicVariables";
@@ -253,6 +256,7 @@ function connection(
     variables: {} as Variables,
     subscriptions: logs.length ? subs : [],
     target: "",
+    literalTopic: false,
     body: "",
     qos: 0,
     keepAlive: "60",
@@ -395,6 +399,7 @@ const initial: Connection[] = !showDemos ? [] : [
     ...(draft
       ? {
           target: draft.topic,
+          literalTopic: draft.literalTopic === true,
           body: draft.payload,
           format: draft.format,
           qos: draft.qos,
@@ -578,6 +583,9 @@ function App() {
   const profileWrite = useRef(false);
   const favoriteWrite = useRef(false);
   const sessions = useRef(new Map<string, { id: string; close: () => void }>());
+  const [undoFill, setUndoFill] = useState<ComposerDraft | null>(null);
+  const [editorVersion, setEditorVersion] = useState(0);
+  useEffect(() => setUndoFill(null), [c.id]);
   const draftTimer = useRef(0);
   const draftPending = useRef<{ id: string; draft: Draft } | null>(null);
   const activeIdRef = useRef(c.id);
@@ -591,6 +599,8 @@ function App() {
       prev.map((item) => (item.id === id ? { ...item, ...data } : item)),
     );
   const patch = (data: Partial<Connection>) => {
+    if (data.target !== undefined && data.literalTopic === undefined)
+      data = { ...data, literalTopic: false };
     patchProfile(c.id, data);
     if (
       c.id &&
@@ -598,7 +608,9 @@ function App() {
         (key) => key in data,
       )
     ) {
+      setUndoFill(null);
       scheduleDraftSave({
+        literalTopic: data.literalTopic ?? c.literalTopic,
         profileId: c.id,
         topic: data.target ?? c.target,
         payload: data.body ?? c.body,
@@ -1133,6 +1145,15 @@ function App() {
       format: c.format,
     });
   }
+  function fillFromMessage(message: Message) {
+    const draft = messageDraft(message);
+    if (!draft) return tell(tr("原始消息内容缺失或损坏，已保留草稿"));
+    notice(null);
+    patch(draft);
+    setUndoFill(snapshotDraft(c));
+    setMessagePage("live");
+    setEditorVersion((version) => version + 1);
+  }
   function favoriteFromMessage(message: Message) {
     let format: PayloadFormat = message.binary ? "Hex" : "Text";
     try {
@@ -1454,8 +1475,8 @@ function App() {
   );
   const actualFilter = actualSubMap.get(filter);
   const target = useMemo(
-    () => previewTopic(c.target, c.variables),
-    [c.target, c.variables],
+    () => c.literalTopic ? { topic: c.target } : previewTopic(c.target, c.variables),
+    [c.target, c.variables, c.literalTopic],
   );
   const sub = c.subscriptions[editing];
   const menuIndex = c.subscriptions.findIndex(
@@ -1555,6 +1576,7 @@ function App() {
       qos: input.qos,
       retain: input.retain,
       ...simulatedPayload(input.format, input.payload),
+      format: input.format,
       sent: true,
       stamp: time(),
     };
@@ -1571,6 +1593,7 @@ function App() {
               ...m,
               id: crypto.randomUUID(),
               sent: false,
+              format: undefined,
               qos: Math.min(m.qos, echo.qos),
             },
           ]
@@ -1674,6 +1697,7 @@ function App() {
               ? {
                   ...base,
                   target: draft.topic,
+                  literalTopic: draft.literalTopic === true,
                   body: draft.payload,
                   format: draft.format,
                   qos: draft.qos,
@@ -1909,9 +1933,10 @@ function App() {
   const [sendingFavorite, setSendingFavorite] = useState("");
   async function publish(
     input: Pick<Favorite, "topic" | "payload" | "format" | "qos" | "retain">,
+    literalTopic = false,
   ) {
     if (!c.online) throw new Error(tr("请先连接"));
-    const topic = resolveTopic(input.topic, c.variables);
+    const topic = literalTopic ? validateTopic(input.topic) : resolveTopic(input.topic, c.variables);
     if (input.format === "JSON" && input.payload !== "") {
       try {
         JSON.parse(input.payload);
@@ -1934,7 +1959,7 @@ function App() {
       input.retain,
       input.payload,
     );
-    appendTo(c.id, [message]);
+    appendTo(c.id, [{ ...message, format: input.format }]);
     return tr("已发送");
   }
   function publishFailed(topic: string, error: unknown) {
@@ -1999,7 +2024,7 @@ function App() {
         format: c.format,
         qos: c.qos,
         retain: c.retain,
-      });
+      }, c.literalTopic);
       if (!c.real) tell(result);
     } catch (error) {
       if (sequence === sendSequence.current) {
@@ -2728,7 +2753,7 @@ function App() {
                 </nav>
               {messagePage === "archive" ? (
                 <MessageArchive key={c.id} profileId={c.id} name={c.name}
-                  real={c.real} logs={c.logs} defaultView={receiveView}
+                  fill={fillFromMessage} real={c.real} logs={c.logs} defaultView={receiveView}
                   tolerant={tolerant} tell={tell} />
               ) : messagePage === "events" ? (
                 <ConnectionLog
@@ -2815,6 +2840,7 @@ function App() {
                       actualSubs.find((s) => matches(s.topic, topic))?.color ||
                       "#8c98ac"
                     }
+                    fill={fillFromMessage}
                     favorite={favoriteFromMessage}
                     tell={tell}
                   />
@@ -2888,7 +2914,10 @@ function App() {
                     <input
                       aria-label={tr("发布主题")}
                       value={c.target}
-                      onChange={(e) => patch({ target: e.target.value })}
+                      onChange={(e) => patch({
+                        target: e.target.value,
+                        literalTopic: c.literalTopic && e.target.value.includes("${"),
+                      })}
                     />
                   </label>
                   <label>
@@ -2942,7 +2971,8 @@ function App() {
                   />
                 )}
                 <Editor
-                  key={c.id}
+                  key={c.id + ":" + editorVersion}
+                  focusOnMount={!!undoFill}
                   value={c.body}
                   structured={c.format === "JSON"}
                   onChange={(body) => patch({ body })}
@@ -3493,7 +3523,18 @@ function App() {
             close={() => setScheduledOpen(false)}
           />
         )}
-        {!modal && !favoritesOpen && !favoriteDraft && !scheduledOpen && note}
+        {!modal && !favoritesOpen && !favoriteDraft && !scheduledOpen &&
+          (note || (undoFill && (
+            <output className="message-fill">
+              {tr("已填入发布区")} ·{" "}
+              <button onClick={() => {
+                patch(undoFill);
+                setEditorVersion((version) => version + 1);
+              }}>
+                {tr("撤销")}
+              </button>
+            </output>
+          )))}
       </div>
     </>
   );

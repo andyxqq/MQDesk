@@ -357,6 +357,12 @@ export const enMessages: Record<string, string> = {
   "z_hl9_g8m_20_33_37_38": "Copy Host",
   // 复制为新按钮
   "z_hl9_g8m_fga_k34_jk9_tda": "Duplicate as new button",
+  // 已填入发布区
+  "z_ik2_hgr_g2t_gk1_ikj_gfu": "Publish area filled",
+  // 撤销
+  "z_jvo_tfk": "Undo",
+  // 原始消息内容缺失或损坏，已保留草稿
+  "z_gin_hqj_lmw_j1r_g3p_i49_p4q_hm9_jdi_jmn_h8v_1edo_ik2_frx_n6h_pxl_o5b": "Original payload missing or damaged. Draft unchanged.",
   // 复制全部
   "z_hl9_g8m_g2w_smg": "Copy all",
   // 复制内容

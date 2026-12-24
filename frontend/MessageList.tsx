@@ -14,6 +14,7 @@ import {
   Check,
   ChevronRight,
   Copy,
+  ClipboardPaste,
   Star,
 } from "lucide-react";
 import { formatPayload } from "./formatPayload";
@@ -86,6 +87,7 @@ export function MessageList({
   expanded,
   toggleMessage,
   colorFor,
+  fill,
   favorite,
   tell,
 }: {
@@ -99,6 +101,7 @@ export function MessageList({
   expanded: ReadonlySet<string>;
   toggleMessage: (id: string) => void;
   colorFor: (topic: string) => string;
+  fill: (message: Message) => void;
   favorite: (message: Message) => void;
   tell: (text: string) => void;
 }) {
@@ -224,6 +227,7 @@ export function MessageList({
                   initialView={initialView}
                   m={m}
                   tolerant={tolerant}
+                  fill={fill}
                   favorite={favorite}
                   tell={tell}
                 />
@@ -245,6 +249,7 @@ export function MessageList({
 export function MessageDetail({
   initialView,
   m,
+  fill,
   tolerant,
   favorite,
   tell,
@@ -252,6 +257,7 @@ export function MessageDetail({
   initialView: View;
   m: Message;
   tolerant: boolean;
+  fill: (message: Message) => void;
   favorite?: (message: Message) => void;
   tell: (text: string) => void;
 }) {
@@ -272,6 +278,9 @@ export function MessageDetail({
         <CopyButton label={tr("复制内容")} text={text} tell={tell} />
         <CopyButton label={tr("复制 Topic")} text={m.topic} tell={tell} />
         <CopyButton label={tr("复制全部")} text={`${m.topic}\n${text}`} tell={tell} />
+        <button type="button" onClick={() => fill(m)}>
+          <ClipboardPaste /> {tr("填入发布区")}
+        </button>
         {favorite && (
           <button onClick={() => favorite(m)}>
             <Star /> {tr("收藏")}

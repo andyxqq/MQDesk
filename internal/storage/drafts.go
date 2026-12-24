@@ -7,13 +7,14 @@ import (
 )
 
 type Draft struct {
-	ProfileID string `json:"profileId"`
-	Topic     string `json:"topic"`
-	Payload   string `json:"payload"`
-	Format    string `json:"format"`
-	QoS       byte   `json:"qos"`
-	Retain    bool   `json:"retain"`
-	UpdatedAt int64  `json:"updatedAt"`
+	LiteralTopic bool   `json:"literalTopic"`
+	ProfileID    string `json:"profileId"`
+	Topic        string `json:"topic"`
+	Payload      string `json:"payload"`
+	Format       string `json:"format"`
+	QoS          byte   `json:"qos"`
+	Retain       bool   `json:"retain"`
+	UpdatedAt    int64  `json:"updatedAt"`
 }
 
 func (d *Draft) normalize() error {
@@ -35,7 +36,7 @@ func (d *Draft) normalize() error {
 
 func (s *Store) Drafts() ([]Draft, error) {
 	rows, err := s.db.Query(`
-		SELECT profile_id, topic, payload, format, qos, retain, updated_at
+		SELECT profile_id, topic, payload, format, qos, retain, updated_at, literal_topic
 		FROM publish_drafts ORDER BY profile_id`)
 	if err != nil {
 		return nil, err
@@ -51,7 +52,7 @@ func (s *Store) Drafts() ([]Draft, error) {
 			&draft.Format,
 			&draft.QoS,
 			&draft.Retain,
-			&draft.UpdatedAt,
+			&draft.UpdatedAt, &draft.LiteralTopic,
 		); err != nil {
 			return nil, err
 		}
@@ -66,10 +67,11 @@ func (s *Store) SaveDraft(draft Draft) error {
 	}
 	_, err := s.db.Exec(`
 		INSERT INTO publish_drafts
-			(profile_id, topic, payload, format, qos, retain, updated_at)
-		VALUES (?, ?, ?, ?, ?, ?, ?)
+			(profile_id, topic, payload, format, qos, retain, updated_at, literal_topic)
+		VALUES (?, ?, ?, ?, ?, ?, ?, ?)
 		ON CONFLICT (profile_id) DO UPDATE SET
 			topic = excluded.topic,
+			literal_topic = excluded.literal_topic,
 			payload = excluded.payload,
 			format = excluded.format,
 			qos = excluded.qos,
@@ -81,7 +83,7 @@ func (s *Store) SaveDraft(draft Draft) error {
 		draft.Format,
 		draft.QoS,
 		draft.Retain,
-		draft.UpdatedAt,
+		draft.UpdatedAt, draft.LiteralTopic,
 	)
 	return err
 }

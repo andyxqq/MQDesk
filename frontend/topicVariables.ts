@@ -44,6 +44,10 @@ export function resolveTopic(
     return variables[name];
   });
   if (topic.includes("${")) throw new Error(tr("变量格式错误，请使用 ${sn}"));
+  return validateTopic(topic, subscription);
+}
+
+export function validateTopic(topic: string, subscription = false) {
   if (
     !topic.trim() ||
     topic.includes("\0") ||

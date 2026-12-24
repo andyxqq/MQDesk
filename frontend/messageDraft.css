@@ -1,0 +1,12 @@
+output.message-fill button {
+  display: inline;
+  padding: 2px 4px;
+  background: transparent;
+  color: inherit;
+  border: none;
+  text-decoration: underline;
+}
+
+output.message-fill button:focus-visible {
+  outline: 2px solid currentColor;
+}

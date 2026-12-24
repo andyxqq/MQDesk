@@ -3,6 +3,7 @@ import { tr } from "./i18n";
 
 export type Message = {
   binary?: string;
+  format?: PayloadFormat;
   size?: number;
   id: string;
   sent: boolean;
@@ -100,6 +101,7 @@ export function savePreferences(preferences: Preferences) {
 }
 
 export type Draft = {
+  literalTopic?: boolean;
   profileId: string;
   topic: string;
   payload: string;
@@ -130,6 +132,7 @@ function normalizeDraft(draft: Draft): Draft {
   return {
     profileId: draft.profileId.trim(),
     topic: draft.topic,
+    literalTopic: draft.literalTopic === true,
     payload: draft.payload,
     format: draft.format,
     qos: draft.qos,

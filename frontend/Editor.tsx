@@ -10,10 +10,12 @@ export function Editor({
   value,
   onChange,
   structured,
+  focusOnMount,
 }: {
   value: string;
   onChange: (s: string) => void;
   structured: boolean;
+  focusOnMount?: boolean;
 }) {
   const host = useRef<HTMLDivElement>(null),
     editor = useRef<EditorView | null>(null);
@@ -46,6 +48,7 @@ export function Editor({
       ],
     });
     editor.current = view;
+    if (focusOnMount) view.focus();
     return () => view.destroy();
   }, [structured]);
   useEffect(() => {

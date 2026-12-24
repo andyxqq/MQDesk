@@ -43,6 +43,7 @@ export function MessageArchive({
   logs,
   defaultView,
   tolerant,
+  fill,
   tell,
 }: {
   profileId: string;
@@ -51,6 +52,7 @@ export function MessageArchive({
   logs: Message[];
   defaultView: View;
   tolerant: boolean;
+  fill: (message: Message) => void;
   tell: (text: string) => void;
 }) {
   const demo = real ? undefined : logs;
@@ -303,6 +305,7 @@ export function MessageArchive({
               retain: m.retain,
               text: m.text,
               binary: m.binary,
+              format: m.format,
               size: m.size,
             };
             const initialView = m.sent ? (m.binary ? "Hex" : "Text") : view;
@@ -336,6 +339,7 @@ export function MessageArchive({
                     key={initialView}
                     initialView={initialView}
                     m={msg}
+                    fill={fill}
                     tolerant={tolerant}
                     tell={tell}
                   />

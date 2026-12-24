@@ -50,11 +50,16 @@ export function displayPayload(
   m: Message,
   view: View = m.binary ? "Hex" : "Text",
 ) {
-  if (view === "Text" && !m.binary) return m.text;
+  if (view === "Text" && !m.binary) return m.text ?? "";
   if (view === "Base64" && m.binary) return m.binary;
-  const data = m.binary
-    ? Uint8Array.from(atob(m.binary), (c) => c.charCodeAt(0))
-    : encoder.encode(m.text);
+  let data: Uint8Array;
+  try {
+    data = m.binary
+      ? Uint8Array.from(atob(m.binary), (c) => c.charCodeAt(0))
+      : encoder.encode(m.text);
+  } catch {
+    return tr("Base64 格式无效，请检查字符和补位");
+  }
   if (view === "GBK") return new TextDecoder("gbk").decode(data);
   if (view === "Text")
     return new TextDecoder("utf-8", { ignoreBOM: true }).decode(data);
