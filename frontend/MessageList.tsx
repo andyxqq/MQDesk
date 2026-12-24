@@ -231,15 +231,13 @@ export function MessageList({
                       }}
                     />
                     {m.retain && <small className="retain-flag">Retain</small>}
-                    <Marked text={m.topic} matcher={matcher} />
+                    <span className="topic-tail"><bdi dir="ltr"><Marked text={m.topic} matcher={matcher} /></bdi></span>
                   </strong>
                   {!active && (
                     <p>
-                      <Marked
-                        text={displayPayload(m, initialView)}
-                        matcher={matcher}
-                        preview
-                      />
+                      {messageSize(m) === 0 ? tr("（空消息）") : (
+                        <Marked text={displayPayload(m, initialView)} matcher={matcher} preview />
+                      )}
                     </p>
                   )}
                 </div>

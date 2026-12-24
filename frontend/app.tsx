@@ -150,6 +150,7 @@ import {
 } from "./desktop";
 import "./style.css";
 import "./dark.css";
+import "./messageRows.css";
 import "./motion.css";
 import "./connectionList.css";
 import {

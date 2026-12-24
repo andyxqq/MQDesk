@@ -326,7 +326,7 @@ export function MessageArchive({
                   <div className="payload">
                     <strong title={m.topic}>
                       {m.retain && <small className="retain-flag">Retain</small>}
-                      <code>{m.topic}</code>
+                      <span className="topic-tail"><code dir="ltr">{m.topic}</code></span>
                     </strong>
                     {!active && <p>{preview}</p>}
                   </div>

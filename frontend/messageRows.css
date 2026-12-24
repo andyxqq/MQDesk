@@ -1,0 +1,38 @@
+.nav.chosen { font-weight: 700; box-shadow: inset 3px 0 var(--blue); }
+.connection h1 { font-weight: 700; }
+:root:not([data-theme="dark"]) {
+  .nav.chosen { color: #154eaa; }
+  .connection p, .entry, .headings, .payload p { color: #526178; }
+  .name b { color: #47536a; }
+  .name .online, .entry .rx { color: #076342; }
+  .entry .tx { color: #154eaa; }
+}
+.entry .payload strong { display: flex; align-items: center; font-weight: 650; }
+.entry .payload :is(i, .retain-flag) { flex: none; }
+.topic-tail {
+  direction: rtl;
+  text-align: left;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.entry:focus-visible { outline: 2px solid var(--blue); outline-offset: -2px; }
+:is(.expanded, details[open]) > .entry { box-shadow: inset 3px 0 var(--blue); }
+:is(.expanded, details[open]) > .entry .topic-tail,
+.entry:focus-visible .topic-tail {
+  direction: ltr;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+.entry > span:nth-child(5) { font-family: var(--mono); overflow-wrap: anywhere; }
+.entry .payload p { font-weight: 400; }
+.entry :is(.tx, .rx) { white-space: nowrap; }
+.message-panel { container: messages / inline-size; }
+@container messages (max-width: 610px) {
+  .message-panel .headings { display: none; }
+  .message-panel .entry { grid-template-columns: auto minmax(0, 1fr); padding-inline: 10px; }
+  .message-panel .entry .payload { grid-column: 2; grid-row: 1; }
+  .message-panel .entry > :is(time, span:nth-child(4), span:nth-child(5), svg) { display: none; }
+  .message-panel .entry > :is(.tx, .rx) { display: flex; }
+  .message-panel .detail { margin-inline: 10px; }
+}

@@ -791,12 +791,15 @@ try {
   assert.equal(await page.locator("article").count(), 25);
   assert.equal(await editor.innerText(), beforeSend);
   await btn('历史').click();
-  for (const selector of ['.payload strong', '.history p']) {
-    const topic = page.locator(`${selector}[title="${longTopic}"]`).first();
+  const tail = page.locator(`.payload strong[title="${longTopic}"] .topic-tail`).first();
+  for (const topic of [tail, page.locator(`.history p[title="${longTopic}"]`).first()]) {
     assert(await topic.evaluate(el => el.scrollWidth > el.clientWidth &&
       getComputedStyle(el).textOverflow === 'ellipsis'));
   }
   await page.keyboard.press('Escape');
+  await tail.locator('xpath=ancestor::button').focus();
+  assert(await tail.evaluate(el => el.scrollWidth <= el.clientWidth + 1));
+  assert.equal(await tail.textContent(), longTopic);
   await editor.press("ControlOrMeta+a");
   await page.keyboard.insertText("{bad");
   await editor.press("Control+Enter");
