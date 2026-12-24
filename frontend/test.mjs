@@ -1245,6 +1245,7 @@ try {
 
   await btn('连接').click();
   await page.locator('.name i.connecting').waitFor();
+  await btn('暂停滚动').click();
   await page.evaluate(() => {
     window.emitMQTT({ state: 'online' });
     for (let i = 0; i < 501; i++) {
@@ -1254,6 +1255,7 @@ try {
   });
   await page.locator('.messages[data-message-count="500"]').waitFor();
   assert.match(await page.locator('.stats').textContent(), /接收\s*501\s*1503 B\s*发送\s*1\s*2 B/);
+  await btn('501 条新消息').click();
   await btn('历史消息').click();
   await btn('下一页').click();
   await page.getByText('第 2 页', {exact:true}).waitFor();

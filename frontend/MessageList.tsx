@@ -8,7 +8,6 @@ import {
 } from "react";
 import { useVirtualizer } from "@tanstack/react-virtual";
 import {
-  ArrowDown,
   ArrowDownLeft,
   ArrowUpRight,
   Check,
@@ -82,7 +81,6 @@ export function MessageList({
   hasLogs,
   paused,
   pause,
-  filterKey,
   tolerant,
   expanded,
   toggleMessage,
@@ -96,7 +94,6 @@ export function MessageList({
   hasLogs: boolean;
   paused: false | "manual" | "auto";
   pause: (value: false | "auto") => void;
-  filterKey: string;
   tolerant: boolean;
   expanded: ReadonlySet<string>;
   toggleMessage: (id: string) => void;
@@ -107,8 +104,6 @@ export function MessageList({
 }) {
   const { t } = useTranslation();
   const list = useRef<HTMLDivElement>(null);
-  const [pending, setPending] = useState(0);
-  const previous = useRef({ filterKey, last: messages.at(-1) });
   const scrollTop = useRef(0);
   const virtual = messages.length > 32;
   const virtualizer = useVirtualizer({
@@ -127,20 +122,12 @@ export function MessageList({
   useLayoutEffect(() => {
     const el = list.current;
     if (!el) return;
-    const { last, filterKey: previousFilter } = previous.current;
-    previous.current = { last: messages.at(-1), filterKey };
-    if (!paused || filterKey !== previousFilter) setPending(0);
-    else if (messages.length && messages.at(-1) !== last) {
-      // Count the appended tail even when retention removes as many rows.
-      const added = last ? messages.length - messages.lastIndexOf(last) - 1 : messages.length;
-      setPending(count => count + added);
-    }
     if (!paused) {
       if (virtual) virtualizer.scrollToEnd();
       else el.scrollTop = el.scrollHeight;
     }
     scrollTop.current = el.scrollTop;
-  }, [messages, paused, filterKey, virtual, virtualizer]);
+  }, [messages, paused, virtual, virtualizer]);
 
   function trackScroll(el: HTMLDivElement) {
     const delta = el.scrollTop - scrollTop.current;
@@ -154,9 +141,12 @@ export function MessageList({
     : messages.map((_, index) => ({ index, start: 0 }));
 
   return (
-    <>
-    <div ref={list} className="messages" data-message-count={messages.length}
-      onScroll={event => trackScroll(event.currentTarget)}>
+    <div
+      ref={list}
+      className="messages"
+      data-message-count={messages.length}
+      onScroll={(event) => trackScroll(event.currentTarget)}
+    >
       {!messages.length && (
         <div className="empty">
           {hasLogs
@@ -237,12 +227,6 @@ export function MessageList({
         })}
       </div>
     </div>
-    {paused && pending > 0 && (
-      <button className="btn primary new-messages" onClick={() => pause(false)}>
-        <ArrowDown /> {tr("{{count}} 条新消息", { count: pending })}
-      </button>
-    )}
-    </>
   );
 }
 

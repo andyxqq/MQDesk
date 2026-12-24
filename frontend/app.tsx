@@ -6,6 +6,7 @@ import {
   useRef,
   useEffect,
   useMemo,
+  useLayoutEffect,
   type ReactNode,
 } from "react";
 import { connectionList, togglePin } from "./connectionList";
@@ -21,6 +22,7 @@ import {
   Radio,
   Server,
   ChevronRight,
+  ArrowDown,
   ArrowDownLeft,
   ArrowUpRight,
   Search,
@@ -1556,23 +1558,37 @@ function App() {
       return new Set(c.logs.filter((m) => next.has(m.id)).map((m) => m.id));
     });
   }
-  const visible = useMemo(() => {
-    if (!filter && direction === "全部" && !query) return c.logs;
+  const messageFilter = useMemo(() => {
+    if (!filter && direction === "全部" && !query) return null;
     const term = query.toLowerCase();
-    return c.logs.filter(
-      (m) =>
-        (!filter || (actualFilter && matches(actualFilter, m.topic))) &&
+    return (m: Message) =>
+        (!filter || (!!actualFilter && matches(actualFilter, m.topic))) &&
         (direction === "全部" || m.sent === (direction === "发送")) &&
         (!term ||
-          (m.topic + " " + displayPayload(m, m.sent ? undefined : receiveView)).toLowerCase().includes(term)),
-    );
-  }, [c.logs, filter, actualFilter, direction, query, receiveView]);
+          (m.topic + " " + displayPayload(m, m.sent ? undefined : receiveView)).toLowerCase().includes(term));
+  }, [filter, actualFilter, direction, query, receiveView]);
+  const visible = useMemo(
+    () => messageFilter ? c.logs.filter(messageFilter) : c.logs,
+    [c.logs, messageFilter],
+  );
+  const [pendingMessages, setPendingMessages] = useState(0);
+  // Long-lived MQTT callbacks need the current view, before retention trims a burst.
+  const pausedView = useRef<{ id: string; filter: typeof messageFilter } | null>(null);
+  useLayoutEffect(() => {
+    pausedView.current = paused ? { id: c.id, filter: messageFilter } : null;
+    setPendingMessages(0);
+  }, [c.id, paused, messageFilter]);
   const simulationTopic = (
     actualSubs.find(
       (s) => s.enabled && (!filter || s.topic === actualFilter),
     ) ?? actualSubs.find((s) => s.enabled)
   )?.topic.replace(/[+#]/g, "01");
   function appendTo(id: string, items: Message[]) {
+    const view = pausedView.current;
+    if (view?.id === id) {
+      const added = view.filter ? items.filter(view.filter).length : items.length;
+      if (added) setPendingMessages(count => count + added);
+    }
     const received =
       id !== activeIdRef.current
         ? items.reduce((count, message) => count + (message.sent ? 0 : 1), 0)
@@ -2903,7 +2919,6 @@ function App() {
                     hasLogs={c.logs.length > 0}
                     paused={paused}
                     pause={pause}
-                    filterKey={JSON.stringify([c.id, filter, actualFilter, direction, query, receiveView])}
                     tolerant={tolerant}
                     expanded={expanded}
                     toggleMessage={toggleMessage}
@@ -2915,6 +2930,11 @@ function App() {
                     favorite={favoriteFromMessage}
                     tell={tell}
                   />
+                  {paused && pendingMessages > 0 && (
+                    <button className="btn primary new-messages" onClick={() => pause(false)}>
+                      <ArrowDown /> {tr("{{count}} 条新消息", { count: pendingMessages })}
+                    </button>
+                  )}
                 </section>
               )}
               </section>
