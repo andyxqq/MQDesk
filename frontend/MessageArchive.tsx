@@ -313,6 +313,7 @@ export function MessageArchive({
           <Search />
           <input
             type="search"
+            data-archive-search="true"
             placeholder={tr("搜索主题或消息")}
             aria-invalid={badQuery}
             value={topic}

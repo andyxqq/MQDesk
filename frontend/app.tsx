@@ -189,6 +189,12 @@ import { VariableForm } from "./VariableForm";
 import { ScheduledDialog } from "./Scheduled";
 import { StatsDialog } from "./StatsPanel";
 import { MessageStatsStore } from "./messageStats";
+import { QuickPalette } from "./QuickPalette";
+import {
+  detectMacPlatform,
+  matchShortcutAction,
+  shortcutHint,
+} from "./shortcuts";
 import { Settings } from "./Settings";
 import { useUpdates } from "./useUpdates";
 import { version } from "./package.json";
@@ -580,6 +586,7 @@ function App() {
     ),
     [favoritesOpen, setFavoritesOpen] = useState(false),
     [statsOpen, setStatsOpen] = useState(false),
+    [paletteOpen, setPaletteOpen] = useState(false),
     [historyEntries, setHistoryEntries] = useState<HistoryEntry[]>([]),
     [historyLoading, setHistoryLoading] = useState(false),
     [simTasks, setSimTasks] = useState<ScheduledPublish[]>(() =>
@@ -632,6 +639,9 @@ function App() {
   const sessions = useRef(new Map<string, { id: string; close: () => void }>());
   const [undoFill, setUndoFill] = useState<ComposerDraft | null>(null);
   const statsButtonRef = useRef<HTMLButtonElement>(null);
+  const liveSearchRef = useRef<HTMLInputElement>(null);
+  const paletteReturnFocusRef = useRef<HTMLElement | null>(null);
+  const macPlatform = isMac || detectMacPlatform();
   const statsStoreRef = useRef<MessageStatsStore | null>(null);
   if (!statsStoreRef.current) {
     statsStoreRef.current = new MessageStatsStore();
@@ -1475,20 +1485,6 @@ function App() {
     open(false);
     simulate(false);
   };
-  useEffect(() => {
-    if (!settingsOpen && messagePage === "live") return;
-    function onEscape(event: KeyboardEvent) {
-      if (event.key !== "Escape" || event.repeat || event.isComposing || event.defaultPrevented ||
-          document.querySelector("dialog[open], :popover-open, .subscription-menu")) return;
-      event.preventDefault();
-      if (settingsOpen) setSettingsOpen(false);
-      else setMessagePage("live");
-      if (document.activeElement instanceof HTMLElement)
-        document.activeElement.blur();
-    }
-    window.addEventListener("keydown", onEscape);
-    return () => window.removeEventListener("keydown", onEscape);
-  }, [settingsOpen, messagePage]);
   const [density, setDensity] = useState(() => {
     const saved = localStorage.getItem("mqdesk.messageDensity");
     return saved === "compact" || saved === "relaxed" ? saved : "standard";
@@ -2328,6 +2324,201 @@ function App() {
     setSendState("sent");
     sendTimer.current = window.setTimeout(() => setSendState("idle"), 800);
   }
+  const shortcutStateRef = useRef({
+    c,
+    settingsOpen,
+    messagePage,
+    profilesReady,
+    query,
+    visible,
+    expanded,
+    side,
+    format,
+    favoriteFromComposer,
+    favoriteFromMessage,
+    dialog,
+    search,
+    setExpanded,
+    setSettingsOpen,
+    setMessagePage,
+    setPaletteOpen,
+  });
+  shortcutStateRef.current = {
+    c,
+    settingsOpen,
+    messagePage,
+    profilesReady,
+    query,
+    visible,
+    expanded,
+    side,
+    format,
+    favoriteFromComposer,
+    favoriteFromMessage,
+    dialog,
+    search,
+    setExpanded,
+    setSettingsOpen,
+    setMessagePage,
+    setPaletteOpen,
+  };
+  useEffect(() => {
+    function onKeyDown(event: KeyboardEvent) {
+      const action = matchShortcutAction(event, macPlatform);
+      if (!action || action === "send") return;
+      const st = shortcutStateRef.current;
+      const target = event.target instanceof Element ? event.target : null;
+      const hasOpenOverlay = () =>
+        !!document.querySelector(
+          "dialog[open], :popover-open, .subscription-menu, .template-menu, .cm-tooltip-autocomplete",
+        );
+
+      if (action === "escape") {
+        if (event.defaultPrevented || hasOpenOverlay()) return;
+        if (st.settingsOpen) {
+          event.preventDefault();
+          st.setSettingsOpen(false);
+          if (document.activeElement instanceof HTMLElement)
+            document.activeElement.blur();
+          return;
+        }
+        if (st.messagePage !== "live") {
+          event.preventDefault();
+          st.setMessagePage("live");
+          if (document.activeElement instanceof HTMLElement)
+            document.activeElement.blur();
+          return;
+        }
+        if (st.side.enabled && st.side.selected) {
+          // SideDetail handles closing its own panel and restoring focus.
+          return;
+        }
+        if (st.expanded.size > 0) {
+          event.preventDefault();
+          st.setExpanded(new Set());
+        }
+        return;
+      }
+
+      // Block workspace shortcuts when any modal dialog or settings view is active.
+      if (document.querySelector("dialog[open]") || st.settingsOpen) return;
+
+      if (action === "quickPalette") {
+        event.preventDefault();
+        paletteReturnFocusRef.current =
+          document.activeElement instanceof HTMLElement
+            ? document.activeElement
+            : null;
+        st.setPaletteOpen(true);
+        return;
+      }
+
+      if (action === "newConnection") {
+        if (!st.profilesReady) return;
+        event.preventDefault();
+        st.dialog("新建连接");
+        return;
+      }
+
+      if (action === "search") {
+        // Defer to editor's built-in search if one is active.
+        if (
+          target?.closest(".cm-editor") &&
+          target.closest(".cm-editor")?.querySelector(".cm-search")
+        )
+          return;
+        if (st.messagePage === "archive") {
+          const input = document.querySelector<HTMLInputElement>(
+            'input[data-archive-search="true"]',
+          );
+          if (input) {
+            event.preventDefault();
+            input.focus();
+            input.select();
+          }
+          return;
+        }
+        if (liveSearchRef.current) {
+          event.preventDefault();
+          liveSearchRef.current.focus();
+          liveSearchRef.current.select();
+        }
+        return;
+      }
+
+      if (action === "formatJson") {
+        if (
+          target?.closest(".publish .cm-editor") &&
+          st.c.format === "JSON" &&
+          st.c.body
+        ) {
+          event.preventDefault();
+          st.format();
+        }
+        return;
+      }
+
+      if (action === "favorite") {
+        if (target?.closest(".publish")) {
+          event.preventDefault();
+          st.favoriteFromComposer();
+          return;
+        }
+        if (st.messagePage !== "live") return;
+        if (target?.closest(".side-detail") && st.side.selected) {
+          event.preventDefault();
+          st.favoriteFromMessage(st.side.selected);
+          return;
+        }
+        const rowId = target
+          ?.closest("article[data-message-id]")
+          ?.getAttribute("data-message-id");
+        if (rowId) {
+          const found = st.visible.find((m) => m.id === rowId);
+          if (found) {
+            event.preventDefault();
+            st.favoriteFromMessage(found);
+          }
+        }
+        return;
+      }
+
+      if (action === "navPrev" || action === "navNext") {
+        if (st.messagePage !== "live" || !st.visible.length) return;
+        if (
+          target?.closest(
+            "input, textarea, select, [contenteditable='true'], .cm-editor",
+          )
+        )
+          return;
+        const delta = action === "navNext" ? 1 : -1;
+        const focusedId = target
+          ?.closest("article[data-message-id]")
+          ?.getAttribute("data-message-id");
+        const activeId = st.side.enabled
+          ? (st.side.selected?.id ?? focusedId)
+          : focusedId;
+        let idx = activeId
+          ? st.visible.findIndex((m) => m.id === activeId)
+          : -1;
+        if (idx < 0) idx = delta > 0 ? 0 : st.visible.length - 1;
+        else idx = Math.max(0, Math.min(st.visible.length - 1, idx + delta));
+        const nextMsg = st.visible[idx];
+        if (!nextMsg) return;
+        event.preventDefault();
+        if (st.side.enabled) st.side.select(nextMsg);
+        const rowEl = document.querySelector<HTMLElement>(
+          `article[data-message-id="${CSS.escape(nextMsg.id)}"]`,
+        );
+        rowEl?.scrollIntoView({ block: "nearest" });
+        if (!st.side.enabled) {
+          rowEl?.querySelector<HTMLButtonElement>("button.entry")?.focus();
+        }
+      }
+    }
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, [macPlatform]);
   return (
     <>
       <div
@@ -3194,11 +3385,24 @@ function App() {
                     <label className="search">
                       <Search />
                       <input
+                        ref={liveSearchRef}
                         type="search"
                         placeholder={tr("搜索主题或消息")}
+                        title={shortcutHint("search", macPlatform)}
                         aria-invalid={badQuery}
                         value={query}
                         onChange={(e) => search(e.target.value)}
+                        onKeyDown={(e) => {
+                          if (
+                            e.key === "Escape" &&
+                            query &&
+                            !e.nativeEvent.isComposing
+                          ) {
+                            e.preventDefault();
+                            e.stopPropagation();
+                            search("");
+                          }
+                        }}
                       />
                     </label>
                     <button className={matchCase ? "icon active" : "icon"}
@@ -3535,7 +3739,10 @@ function App() {
                     </>
                   )}
                   {c.format === "JSON" && (
-                    <button onClick={format}>
+                    <button
+                      onClick={format}
+                      title={`${tr("格式化")} (${shortcutHint("formatJson", macPlatform)})`}
+                    >
                       <Braces />
                       {tr("格式化")}
                     </button>
@@ -3587,7 +3794,10 @@ function App() {
                     <small>{availableFavorites.length}</small>
                   </button>
                   <div className="grow" />
-                  <button onClick={favoriteFromComposer}>
+                  <button
+                    onClick={favoriteFromComposer}
+                    title={`${tr("收藏")} (${shortcutHint("favorite", macPlatform)})`}
+                  >
                     <Star />
                     {tr("收藏")}
                   </button>
@@ -3612,7 +3822,7 @@ function App() {
                           ? tr("发送中")
                           : tr("发送")}
                     </span>
-                    <kbd>{isMac ? "⌘ ↵" : "Ctrl ↵"}</kbd>
+                    <kbd>{macPlatform ? "⌘ ↵" : "Ctrl ↵"}</kbd>
                   </button>
                 </footer>
               </section>
@@ -4092,7 +4302,24 @@ function App() {
             }}
           />
         )}
-        {!modal && !favoritesOpen && !favoriteDraft && !scheduledOpen && !statsOpen &&
+        {paletteOpen && (
+          <QuickPalette
+            connections={connections}
+            groups={createdGroups}
+            pins={pins}
+            currentId={c.id}
+            commands={c.quickCommands}
+            onSelectConnection={(id) => switchTo(id)}
+            onApplyCommand={(cmd) => applyFavorite(cmd)}
+            close={() => {
+              setPaletteOpen(false);
+              window.requestAnimationFrame(() =>
+                paletteReturnFocusRef.current?.focus(),
+              );
+            }}
+          />
+        )}
+        {!modal && !favoritesOpen && !favoriteDraft && !scheduledOpen && !statsOpen && !paletteOpen &&
           (note || (undoFill && (
             <output className="message-fill">
               {tr("已填入发布区")} ·{" "}

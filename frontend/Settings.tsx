@@ -27,6 +27,7 @@ import {
   saveMessagePolicy,
   type MessagePolicy,
 } from "./archive";
+import { detectMacPlatform, shortcutCheatSheet } from "./shortcuts";
 import "./settings.css";
 
 export type { SavedProfile } from "./profileTransfer";
@@ -643,6 +644,21 @@ export function Settings({
           </form>
         </Modal>
       )}
+      <section className="settings-section" aria-labelledby="shortcuts-heading">
+        <h3 id="shortcuts-heading">{tr("快捷键")}</h3>
+        <div className="shortcut-table" role="list">
+          {shortcutCheatSheet.map((item) => {
+            const mac = detectMacPlatform();
+            return (
+              <div key={item.id} className="shortcut-row" role="listitem">
+                <kbd>{item.keys(mac)}</kbd>
+                <span>{item.label()}</span>
+                <small>{item.scope()}</small>
+              </div>
+            );
+          })}
+        </div>
+      </section>
       <div className="settings-row">
         <span>GitHub</span>
         <a

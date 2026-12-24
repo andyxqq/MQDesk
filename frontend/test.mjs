@@ -131,6 +131,11 @@ try {
   await panel.getByText('已被筛选隐藏，显示快照').waitFor();
   assert.equal(await panel.locator('pre').textContent(), snapshot);
   await side.keyboard.press('Escape');
+  assert.equal(await side.getByPlaceholder('搜索主题或消息').inputValue(), '');
+  await side.getByPlaceholder('搜索主题或消息').fill('not-a-match-999');
+  await panel.getByText('已被筛选隐藏，显示快照').waitFor();
+  await side.getByPlaceholder('搜索主题或消息').blur();
+  await side.keyboard.press('Escape');
   await side.locator('.messages:focus').waitFor();
   await side.getByPlaceholder('搜索主题或消息').fill('');
   await sideAction('右侧详情').click();

@@ -1271,4 +1271,56 @@ export const enMessages: Record<string, string> = {
   "z_g3a_fkm": "Other",
   // 按每秒自动刷新；不含协议头与 Topic 开销
   "z_jk9_lan_o2a_pnu_gbs_g8n_k34_1ee3_ff1_gmj_ggf_rla_hmc_ff2_w_2c_33_34_2x_2r_w_irk_tfk": "Refreshes every second; excludes protocol headers and Topic overhead",
+  // 发送当前草稿
+  "z_gk1_sg1_itv_g99_pxl_o5b": "Send current draft",
+  // 焦点在发布区且满足发送条件
+  "z_mcm_m9l_h7s_gk1_ikj_gfu_ff8_lwh_rzn_gk1_sg1_kf5_fli": "When publish area is focused and ready to send",
+  // 聚焦消息搜索框
+  "z_pcq_mcm_lmw_j1r_jrw_opu_kli": "Focus message search",
+  // 实时搜实时列表，归档页搜归档
+  "z_i3i_k52_jrw_i3i_k52_g7r_qy0_1edo_itu_kmb_u45_jrw_itu_kmb": "Searches live list or archive depending on view",
+  // 打开快速查找
+  "z_jf7_irk_iy3_sgv_kit_jge": "Open quick finder",
+  // 搜连接仅切换，搜快捷指令仅填入
+  "z_jrw_sf2_jol_fk5_g7b_jmq_1edo_jrw_iy3_jnb_jk7_fl0_fk5_hgr_g2t": "Connections switch only; quick commands fill only",
+  // 无阻塞弹窗且配置加载完成
+  "z_k4g_tob_hge_it5_o7r_ff8_sp9_p66_gbk_scd_i30_jdc": "When no modal is open and profiles are loaded",
+  // 格式化当前 JSON
+  "z_kl8_irz_geu_itv_g99_w_22_2b_27_26": "Format current JSON",
+  // 焦点在发布编辑器且为 JSON 格式
+  "z_mcm_m9l_h7s_gk1_ikj_p3q_scx_h2g_ff8_fga_w_22_2b_27_26_w_kl8_irz": "When publish editor is focused in JSON mode",
+  // 收藏当前消息
+  "z_jzq_qfj_itv_g99_lmw_j1r": "Favorite current message",
+  // 发布区收藏草稿，列表或详情收藏选中项
+  "z_gk1_ikj_gfu_jzq_qfj_pxl_o5b_1edo_g7r_qy0_jdi_rmu_j45_jzq_qfj_sg9_ffx_u49": "Saves draft in composer, or selected message in list/detail",
+  // 逐层退出当前交互
+  "z_sgg_i82_sg0_g6y_itv_g99_fj8_fiq": "Exit topmost layer",
+  // 优先关闭菜单/弹窗，再退出搜索/详情/展开行
+  "z_fmg_g20_g37_tm5_q1o_ggl_1b_it5_o7r_1edo_g3x_sg0_g6y_jrw_opu_1b_rmu_j45_1b_i8l_irk_qx8": "Menus/dialogs first, then search/detail/expanded rows",
+  // 上一条 / 下一条消息
+  "z_fey_feo_kf5_w_1b_w_fez_feo_kf5_lmw_j1r": "Previous / next message",
+  // 列表或详情内按当前筛选结果导航
+  "z_g7r_qy0_jdi_rmu_j45_g3p_jk9_itv_g99_od7_sg9_p1v_kgs_i64_ppm": "Navigate filtered messages in list or detail",
+  // 快速查找
+  "z_iy3_sgv_kit_jge": "Quick finder",
+  // 搜索连接或快捷指令
+  "z_jrw_opu_sf2_jol_jdi_iy3_jnb_jk7_fl0": "Search connections or quick commands",
+  // 搜索连接或快捷指令…
+  "z_jrw_opu_sf2_jol_jdi_iy3_jnb_jk7_fl0_6cm": "Search connections or quick commands…",
+  // 没有匹配的连接或快捷指令
+  "z_lgh_kcp_gft_sp9_nes_sf2_jol_jdi_iy3_jnb_jk7_fl0": "No matching connections or quick commands",
+  // 连接（仅切换）
+  "z_sf2_jol_1edk_fk5_g7b_jmq_1edl": "Connections (switch only)",
+  // 已置顶
+  "z_ik2_p66_u46": "Pinned",
+  // 当前
+  "z_itv_g99": "Active",
+  // 快捷指令（仅填入）
+  "z_iy3_jnb_jk7_fl0_1edk_fk5_hgr_g2t_1edl": "Quick commands (fill only)",
+  // ↑ / ↓ 选择 · Enter 执行 · Esc 关闭
+  "z_6mp_w_1b_w_6mr_w_sg9_jjd_w_53_w_1x_32_38_2t_36_w_jfr_qx8_w_53_w_1x_37_2r_w_g37_tm5": "↑ / ↓ Select · Enter Run · Esc Close",
+  // {{count}} 项结果
+  "z_3f_3f_2r_33_39_32_38_3h_3h_w_u49_p1v_kgs": "{{count}} result(s)",
+  // 快捷键
+  "z_iy3_jnb_tgu": "Keyboard shortcuts",
 };

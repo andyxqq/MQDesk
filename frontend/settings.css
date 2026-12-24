@@ -78,7 +78,7 @@
 }
 
 .settings-section + .settings-section,
-.settings-panel .settings-version {
+.settings-section + .settings-row {
   border-top: 1px solid var(--line);
   padding-top: 14px;
 }

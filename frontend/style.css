@@ -986,6 +986,8 @@ input[role="switch"]:checked:before {
 .publish footer {
   padding: 10px 17px;
   gap: 13px;
+  row-gap: 6px;
+  flex-wrap: wrap;
 }
 .publish footer button:not(.btn) {
   padding: 6px;

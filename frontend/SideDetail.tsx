@@ -93,7 +93,7 @@ export function SideDetail({
         event.repeat ||
         event.defaultPrevented ||
         document.querySelector(
-          "dialog[open], :popover-open, .subscription-menu",
+          "dialog[open], :popover-open, .subscription-menu, .template-menu, .cm-tooltip-autocomplete",
         )
       )
         return;
