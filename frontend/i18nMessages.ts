@@ -1223,4 +1223,52 @@ export const enMessages: Record<string, string> = {
   "z_ik2_j1e_hl9_gbs_iyp_gk8_ssv_r8j_kgg": "Dynamic variable expansion restored",
   // {{label}}的动态变量状态
   "z_3f_3f_30_2p_2q_2t_30_3h_3h_nes_gbs_iyp_gk8_ssv_mnq_iyp": "{{label}} dynamic variable flag",
+  // 查看消息统计详情
+  "z_kit_nij_lmw_j1r_p27_rkx_rmu_j45": "View message statistics",
+  // {{name}} · 消息统计
+  "z_3f_3f_32_2p_31_2t_3h_3h_w_53_w_lmw_j1r_p27_rkx": "{{name}} · Message statistics",
+  // 在线时长
+  "z_h7s_p1b_k52_tj3": "Uptime",
+  // 离线
+  "z_o1n_p1b": "Offline",
+  // 连续在线
+  "z_sf2_p2l_h7s_p1b": "Continuously online",
+  // 当前未连接
+  "z_itv_g99_kdm_sf2_jol": "Currently disconnected",
+  // 累计接收
+  "z_oq7_rkx_jol_jzq": "Total received",
+  // 累计发送
+  "z_oq7_rkx_gk1_sg1": "Total sent",
+  // 接收速率（5 秒）
+  "z_jol_jzq_sgv_mtj_1edk_1h_w_o2a_1edl": "RX rate (5s)",
+  // 发送速率（5 秒）
+  "z_gk1_sg1_sgv_mtj_1edk_1h_w_o2a_1edl": "TX rate (5s)",
+  // 条/s
+  "z_kf5_1b_37": "msg/s",
+  // 异常断线 / 最近重连
+  "z_irm_im0_k31_p1b_w_1b_w_kcg_sep_sst_sf2": "Unexpected drops / Last reconnect",
+  // 最近重连：{{time}}
+  "z_kcg_sep_sst_sf2_1ee2_3f_3f_38_2x_31_2t_3h_3h": "Last reconnect: {{time}}",
+  // Topic 明细
+  "z_2c_33_34_2x_2r_w_k5q_p1i": "Topic breakdown",
+  // {{count}} 项
+  "z_3f_3f_2r_33_39_32_38_3h_3h_w_u49": "{{count}} item(s)",
+  // Topic 数量超过上限（{{limit}}），其余 {{omitted}} 个主题已合并为「其他」，全局总数与速率仍准确无误。
+  "z_2c_33_34_2x_2r_w_k1c_ssv_ryd_sef_fey_tow_1edk_3f_3f_30_2x_31_2x_38_3h_3h_1edl_1edo_g3a_fo9_w_3f_3f_33_31_2x_38_38_2t_2s_3h_3h_w_ffu_fgb_u54_ik2_glk_inq_fga_9ho_g3a_fkm_9hp_1edo_g2w_i80_j0b_k1c_ff2_sgv_mtj_fkd_g5i_nse_k4g_rn3_9he": "Topics exceeded the limit ({{limit}}). The remaining {{omitted}} topic(s) are merged into Other; global totals and rates remain exact.",
+  // 暂无消息统计
+  "z_k8y_k4g_lmw_j1r_p27_rkx": "No message statistics yet",
+  // 接收速率
+  "z_jol_jzq_sgv_mtj": "RX rate",
+  // 发送速率
+  "z_gk1_sg1_sgv_mtj": "TX rate",
+  // 累计字节
+  "z_oq7_rkx_i1j_ps2": "Total bytes",
+  // 最后接收
+  "z_kcg_glq_jol_jzq": "Last received",
+  // 其他主题汇总
+  "z_g3a_fkm_fgb_u54_ldz_j0b": "Merged overflow topics",
+  // 其他
+  "z_g3a_fkm": "Other",
+  // 按每秒自动刷新；不含协议头与 Topic 开销
+  "z_jk9_lan_o2a_pnu_gbs_g8n_k34_1ee3_ff1_gmj_ggf_rla_hmc_ff2_w_2c_33_34_2x_2r_w_irk_tfk": "Refreshes every second; excludes protocol headers and Topic overhead",
 };

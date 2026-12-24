@@ -97,6 +97,7 @@ type session struct {
 	desired       map[string]byte
 	applied       map[string]byte
 	record        func(Message)
+	sent          chan Message
 	publishErrors chan string
 	attempt       int
 	retry         chan struct{}
@@ -175,7 +176,7 @@ func (service *Service) Run(ctx context.Context, profileID, id string, cfg Confi
 	ctx, cancel := context.WithCancel(ctx)
 	defer cancel()
 	s := &session{ctx: ctx, cancel: cancel, done: make(chan struct{}), clientID: cfg.ClientID, desired: filters, applied: make(map[string]byte),
-		publishErrors: make(chan string, 32)}
+		sent: make(chan Message, 256), publishErrors: make(chan string, 32)}
 	if service.Sessions != nil && profileID != "" {
 		// Do not persist credentials or signed WebSocket URLs in the session key.
 		endpoint := fmt.Sprintf("%x", sha256.Sum256([]byte(strings.Join([]string{cfg.Version, opts.Servers[0].String(), cfg.ClientID, cfg.Username}, "\x00"))))
@@ -326,6 +327,10 @@ func (s *session) runClient(cfg Config, opts paho.ClientOptions, emit func(Event
 			if err := emit(Event{Message: &msg}); err != nil {
 				return err
 			}
+		case msg := <-s.sent:
+			if err := emit(Event{Message: &msg}); err != nil {
+				return err
+			}
 		}
 	}
 }
@@ -433,7 +438,15 @@ func (service *Service) PublishByProfile(profileID, topic string, qos byte, reta
 		return Message{}, ErrOffline
 	}
 	msg, err := service.Publish(id, topic, qos, retain, text)
-	if err != nil && !errors.Is(err, ErrOffline) {
+	if err == nil {
+		if current, ok := service.sessions.Load(id); ok {
+			s := current.(*session)
+			select {
+			case s.sent <- msg:
+			default: // A slow UI must not stall scheduled publishing.
+			}
+		}
+	} else if !errors.Is(err, ErrOffline) {
 		if current, ok := service.sessions.Load(id); ok {
 			s := current.(*session)
 			select {

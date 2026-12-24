@@ -187,6 +187,8 @@ import {
 import { QuickWorkspace } from "./QuickWorkspace";
 import { VariableForm } from "./VariableForm";
 import { ScheduledDialog } from "./Scheduled";
+import { StatsDialog } from "./StatsPanel";
+import { MessageStatsStore } from "./messageStats";
 import { Settings } from "./Settings";
 import { useUpdates } from "./useUpdates";
 import { version } from "./package.json";
@@ -577,6 +579,7 @@ function App() {
       () => localStorage.getItem("mqdesk.quickOpen") === "1",
     ),
     [favoritesOpen, setFavoritesOpen] = useState(false),
+    [statsOpen, setStatsOpen] = useState(false),
     [historyEntries, setHistoryEntries] = useState<HistoryEntry[]>([]),
     [historyLoading, setHistoryLoading] = useState(false),
     [simTasks, setSimTasks] = useState<ScheduledPublish[]>(() =>
@@ -628,6 +631,21 @@ function App() {
   const favoriteWrite = useRef(false);
   const sessions = useRef(new Map<string, { id: string; close: () => void }>());
   const [undoFill, setUndoFill] = useState<ComposerDraft | null>(null);
+  const statsButtonRef = useRef<HTMLButtonElement>(null);
+  const statsStoreRef = useRef<MessageStatsStore | null>(null);
+  if (!statsStoreRef.current) {
+    statsStoreRef.current = new MessageStatsStore();
+  }
+  const statsStore = statsStoreRef.current;
+  const statsSeededRef = useRef(new Set<string>());
+  useEffect(() => {
+    for (const item of connections) {
+      if (statsSeededRef.current.has(item.id)) continue;
+      statsSeededRef.current.add(item.id);
+      if (item.logs.length) statsStore.recordMessages(item.id, item.logs);
+      if (item.online) statsStore.setOnline(item.id);
+    }
+  }, [connections, statsStore]);
   const [editorVersion, setEditorVersion] = useState(0);
   const [templatePreviewOpen, setTemplatePreviewOpen] = useState(false);
   const [dismissedTemplateHint, setDismissedTemplateHint] = useState("");
@@ -1039,6 +1057,7 @@ function App() {
             `${action} ${profile.host}:${profile.port} · MQTT ${profile.version} / ${profile.protocol.toUpperCase()}`,
           );
         } else if (state === "online") {
+          statsStore.setOnline(profile.id);
           const result = retries ? tr("自动重连成功") : tr("连接成功");
           retries = 0;
           record(
@@ -1050,6 +1069,7 @@ function App() {
         if (state === "online") reportSubscriptions(profile, failures ?? []);
         if (detail) reportFailure(profile, detail, attempt, retryAt);
         if (state === "retrying") {
+          statsStore.recordUnexpectedDisconnect(profile.id);
           retries++;
           record(
             profile,
@@ -1062,7 +1082,11 @@ function App() {
         }
         if (message) appendTo(profile.id, [message]);
         if (state) {
-          if (state === "offline") sessions.current.delete(profile.id);
+          if (state === "offline") {
+            sessions.current.delete(profile.id);
+            if (detail) statsStore.recordUnexpectedDisconnect(profile.id);
+            else statsStore.setManualOffline(profile.id);
+          }
           patchProfile(profile.id, {
             mqttState: state,
             connectionFailed: state === "offline" && !!detail,
@@ -1078,6 +1102,7 @@ function App() {
     sessions.current.set(profile.id, { id, close });
   }
   function stop(profile: Connection, reason = tr("手动断开连接")) {
+    statsStore.setManualOffline(profile.id);
     if (sessions.current.has(profile.id)) record(profile, "信息", reason);
     const session = sessions.current.get(profile.id);
     sessions.current.delete(profile.id);
@@ -1214,23 +1239,26 @@ function App() {
     const id = window.setTimeout(
       () => {
         const stamp = time();
+        const nowMs = Date.now();
         setConnections((prev) =>
-          prev.map((item) =>
-            item.retryAt && item.retryAt <= nextRetry
-              ? {
-                  ...item,
-                  online: true,
-                  retryAt: 0,
-                  events: appendEvents(
-                    item.events,
-                    stamp,
-                    "信息",
-                    [tr("模拟自动重连成功")],
-                    item.password,
-                  ),
-                }
-              : item,
-          ),
+          prev.map((item) => {
+            if (item.retryAt && item.retryAt <= nextRetry) {
+              statsStore.setOnline(item.id, nowMs);
+              return {
+                ...item,
+                online: true,
+                retryAt: 0,
+                events: appendEvents(
+                  item.events,
+                  stamp,
+                  "信息",
+                  [tr("模拟自动重连成功")],
+                  item.password,
+                ),
+              };
+            }
+            return item;
+          }),
         );
       },
       Math.max(0, nextRetry - Date.now()),
@@ -1606,6 +1634,8 @@ function App() {
         if (initial.some((profile) => profile.id === c.id))
           localStorage.setItem(hiddenDemoKey(c.id), "1");
       }
+      statsStore.deleteConnection(c.id);
+      statsSeededRef.current.delete(c.id);
       try {
         localStorage.removeItem(presetKey(c.id));
       } catch {
@@ -1743,6 +1773,7 @@ function App() {
     ) ?? actualSubs.find((s) => s.enabled)
   )?.topic.replace(/[+#]/g, "01");
   function appendTo(id: string, items: Message[]) {
+    if (items.length) statsStore.recordMessages(id, items);
     const view = pausedView.current;
     if (view?.id === id) {
       const scoped = items.filter(view.scope);
@@ -2719,6 +2750,7 @@ function App() {
                     className="link"
                     disabled={!c.online}
                     onClick={() => {
+                      statsStore.recordUnexpectedDisconnect(c.id);
                       record(
                         c,
                         "警告",
@@ -3013,11 +3045,19 @@ function App() {
                     {brokerAddress(c, false)} <em /> MQTT {c.version}
                   </p>
                 </div>
-                <div className="stats">
+                <button
+                  ref={statsButtonRef}
+                  type="button"
+                  className="stats stats-trigger"
+                  aria-haspopup="dialog"
+                  aria-expanded={statsOpen}
+                  title={tr("查看消息统计详情")}
+                  onClick={() => setStatsOpen(true)}
+                >
                   <ArrowDownLeft />{t("ui.received")}<strong>{c.totals.rx}</strong> {c.totals.rxBytes} B
                   <em />
                   <ArrowUpRight />{t("ui.send")}<strong>{c.totals.tx}</strong> {c.totals.txBytes} B
-                </div>
+                </button>
                 <button
                   className="variables-button"
                   title={tr("连接变量")}
@@ -3058,7 +3098,10 @@ function App() {
                           ? tr("取消重连")
                           : tr("模拟连接成功"),
                     );
-                    patch({ online: !c.online && !c.retryAt, retryAt: 0 });
+                    const nextOnline = !c.online && !c.retryAt;
+                    if (nextOnline) statsStore.setOnline(c.id);
+                    else statsStore.setManualOffline(c.id);
+                    patch({ online: nextOnline, retryAt: 0 });
                     simulate(false);
                   }}
                 >
@@ -3686,6 +3729,7 @@ function App() {
                       setExpanded(new Set());
                       side.select(undefined);
                       pause(false);
+                      statsStore.resetTraffic(c.id);
                       patch({ logs: [], totals: countMessages([]) });
                       close();
                     }}
@@ -4035,7 +4079,20 @@ function App() {
             close={() => setScheduledOpen(false)}
           />
         )}
-        {!modal && !favoritesOpen && !favoriteDraft && !scheduledOpen &&
+        {statsOpen && (
+          <StatsDialog
+            connectionId={c.id}
+            connectionName={c.name}
+            statsStore={statsStore}
+            close={() => {
+              setStatsOpen(false);
+              window.requestAnimationFrame(() =>
+                statsButtonRef.current?.focus(),
+              );
+            }}
+          />
+        )}
+        {!modal && !favoritesOpen && !favoriteDraft && !scheduledOpen && !statsOpen &&
           (note || (undoFill && (
             <output className="message-fill">
               {tr("已填入发布区")} ·{" "}

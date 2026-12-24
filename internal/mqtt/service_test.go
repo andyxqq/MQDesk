@@ -128,7 +128,15 @@ func TestConnectionEvents(t *testing.T) {
 		if err := packet.Write(conn); err != nil {
 			t.Fatal(err)
 		}
-		received := next().Message
+		var received *Message
+		if format == "Base64" {
+			// PublishByProfile also emits the sent message so the UI counts background scheduled publishes once.
+			emittedSent := next().Message
+			if emittedSent == nil || !emittedSent.Sent || emittedSent.ID != sent.ID {
+				t.Fatalf("expected emitted sent event, got %+v", emittedSent)
+			}
+		}
+		received = next().Message
 		if received == nil || received.Sent || !sent.Sent {
 			t.Fatal("unexpected message direction")
 		}
