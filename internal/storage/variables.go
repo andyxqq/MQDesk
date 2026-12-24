@@ -47,8 +47,15 @@ func (s *Store) SaveVariables(id string, variables map[string]string) error {
 
 // Hold the read lock through dispatch so a device switch cannot overtake a resolved send.
 func (s *Store) WithScheduledTopic(id, template string, send func(string) error) error {
+	return s.WithScheduledProfile(id, template, false, func(_ Settings, topic string) error {
+		return send(topic)
+	})
+}
+
+// WithScheduledProfile reads the latest profile settings (variables and clientId) under the variable read lock.
+func (s *Store) WithScheduledProfile(id, template string, needPayloadVars bool, send func(Settings, string) error) error {
 	var settings Settings
-	if strings.Contains(template, "${") {
+	if needPayloadVars || strings.Contains(template, "${") {
 		s.variablesMu.RLock()
 		defer s.variablesMu.RUnlock()
 		var data []byte
@@ -66,7 +73,7 @@ func (s *Store) WithScheduledTopic(id, template string, send func(string) error)
 	if err != nil {
 		return err
 	}
-	return send(topic)
+	return send(settings, topic)
 }
 
 func resolveTopic(template string, variables map[string]string) (string, error) {

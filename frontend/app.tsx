@@ -55,7 +55,21 @@ import {
   Clock,
 } from "lucide-react";
 import { initReactI18next, useTranslation } from "react-i18next";
-import { Editor } from "./Editor";
+import { Editor, type EditorHandle } from "./Editor";
+import {
+  TemplateInsertMenu,
+  TemplatePreviewBox,
+  TemplatePreviewButton,
+  TemplateToggleLabel,
+} from "./TemplateControls";
+import {
+  detectDynamicVariables,
+  formatJsonTemplate,
+  renderPayloadTemplate,
+  supportsPayloadTemplate,
+  templateCounter,
+  templateSourceKey,
+} from "./payloadTemplate";
 import {
   appendEvents,
   subscriptionChanges,
@@ -278,6 +292,7 @@ function connection(
     target: "",
     literalTopic: false,
     body: "",
+    payloadTemplate: false,
     qos: 0,
     keepAlive: "60",
     sessionExpiry: 0,
@@ -421,6 +436,7 @@ const initial: Connection[] = !showDemos ? [] : [
           target: draft.topic,
           literalTopic: draft.literalTopic === true,
           body: draft.payload,
+          payloadTemplate: draft.payloadTemplate === true,
           format: draft.format,
           qos: draft.qos,
           retain: draft.retain,
@@ -613,7 +629,14 @@ function App() {
   const sessions = useRef(new Map<string, { id: string; close: () => void }>());
   const [undoFill, setUndoFill] = useState<ComposerDraft | null>(null);
   const [editorVersion, setEditorVersion] = useState(0);
-  useEffect(() => setUndoFill(null), [c.id]);
+  const [templatePreviewOpen, setTemplatePreviewOpen] = useState(false);
+  const [dismissedTemplateHint, setDismissedTemplateHint] = useState("");
+  const editorRef = useRef<EditorHandle>(null);
+  useEffect(() => {
+    setUndoFill(null);
+    setTemplatePreviewOpen(false);
+    setDismissedTemplateHint("");
+  }, [c.id]);
   const draftTimer = useRef(0);
   const draftPending = useRef<{ id: string; draft: Draft } | null>(null);
   const activeIdRef = useRef(c.id);
@@ -632,13 +655,21 @@ function App() {
     patchProfile(c.id, data);
     if (
       c.id &&
-      (["target", "body", "format", "qos", "retain"] as const).some(
-        (key) => key in data,
-      )
+      (
+        [
+          "target",
+          "body",
+          "payloadTemplate",
+          "format",
+          "qos",
+          "retain",
+        ] as const
+      ).some((key) => key in data)
     ) {
       setUndoFill(null);
       scheduleDraftSave({
         literalTopic: data.literalTopic ?? c.literalTopic,
+        payloadTemplate: data.payloadTemplate ?? c.payloadTemplate,
         profileId: c.id,
         topic: data.target ?? c.target,
         payload: data.body ?? c.body,
@@ -1252,13 +1283,20 @@ function App() {
   const favoriteKey = (
     favorite: Pick<
       Favorite,
-      "profileId" | "topic" | "payload" | "qos" | "retain" | "format"
+      | "profileId"
+      | "topic"
+      | "payload"
+      | "payloadTemplate"
+      | "qos"
+      | "retain"
+      | "format"
     >,
   ) =>
     JSON.stringify([
       favorite.profileId,
       favorite.topic,
       favorite.payload,
+      favorite.payloadTemplate === true,
       favorite.qos,
       favorite.retain,
       favorite.format,
@@ -1269,6 +1307,7 @@ function App() {
     setFavoriteDraft({
       topic: c.target,
       payload: c.body,
+      payloadTemplate: c.payloadTemplate,
       qos: c.qos,
       retain: c.retain,
       format: c.format,
@@ -1374,6 +1413,7 @@ function App() {
     patch({
       target: favorite.topic,
       body: favorite.payload,
+      payloadTemplate: favorite.payloadTemplate === true,
       qos: favorite.qos,
       retain: favorite.retain,
       format: favorite.format,
@@ -1786,15 +1826,31 @@ function App() {
     );
     return !!echo;
   }
+  function resolveSimTaskPayload(profile: Connection, task: ScheduledPublish) {
+    if (task.payloadTemplate && supportsPayloadTemplate(task.format)) {
+      const key = templateSourceKey(profile.id, `scheduled:${task.id}`);
+      return renderPayloadTemplate(task.payload, {
+        format: task.format,
+        variables: profile.variables,
+        clientId: profile.client,
+        consume: true,
+        peekIncrement: () => templateCounter.peek(key),
+        nextIncrement: () => templateCounter.next(key),
+      });
+    }
+    return task.payload;
+  }
   function runSimTaskNow(task: ScheduledPublish) {
     const profile = connectionsRef.current.find(
       (item) => item.id === task.profileId,
     );
     if (!profile || profile.real || !profile.online)
       throw new Error(tr("MQTT 连接已断开"));
+    const topic = resolveTopic(task.topic, profile.variables);
+    const payload = resolveSimTaskPayload(profile, task);
     simulatePublish(profile, {
-      topic: resolveTopic(task.topic, profile.variables),
-      payload: task.payload,
+      topic,
+      payload,
       format: task.format,
       qos: task.qos,
       retain: task.retain,
@@ -1872,6 +1928,7 @@ function App() {
                   target: draft.topic,
                   literalTopic: draft.literalTopic === true,
                   body: draft.payload,
+                  payloadTemplate: draft.payloadTemplate === true,
                   format: draft.format,
                   qos: draft.qos,
                   retain: draft.retain,
@@ -2041,9 +2098,11 @@ function App() {
         if (!current || current.real || !current.online) return;
         const at = Date.now();
         try {
+          const topic = resolveTopic(task.topic, current.variables);
+          const payload = resolveSimTaskPayload(current, task);
           simulatePublish(current, {
-            topic: resolveTopic(task.topic, current.variables),
-            payload: task.payload,
+            topic,
+            payload,
             format: task.format,
             qos: task.qos,
             retain: task.retain,
@@ -2082,6 +2141,12 @@ function App() {
     };
   }, [simTasks, onlineSimKey]);
   function format() {
+    if (c.payloadTemplate && supportsPayloadTemplate(c.format)) {
+      const { body, warning } = formatJsonTemplate(c.body);
+      if (body !== c.body) patch({ body });
+      if (warning) tell(warning);
+      return;
+    }
     const { body, warning } = formatPayload(c.body, tolerant);
     if (body !== c.body) patch({ body });
     if (warning) tell(warning);
@@ -2105,20 +2170,39 @@ function App() {
   );
   const [sendingFavorite, setSendingFavorite] = useState("");
   async function publish(
-    input: Pick<Favorite, "topic" | "payload" | "format" | "qos" | "retain">,
+    input: Pick<
+      Favorite,
+      "topic" | "payload" | "payloadTemplate" | "format" | "qos" | "retain"
+    >,
     literalTopic = false,
+    source = "composer",
   ) {
     if (!c.online) throw new Error(tr("请先连接"));
     const topic = literalTopic ? validateTopic(input.topic) : resolveTopic(input.topic, c.variables);
-    if (input.format === "JSON" && input.payload !== "") {
+    let renderedPayload = input.payload;
+    if (input.payloadTemplate && supportsPayloadTemplate(input.format)) {
+      const key = templateSourceKey(c.id, source);
+      renderedPayload = renderPayloadTemplate(input.payload, {
+        format: input.format,
+        variables: c.variables,
+        clientId: c.client,
+        consume: true,
+        peekIncrement: () => templateCounter.peek(key),
+        nextIncrement: () => templateCounter.next(key),
+      });
+    } else if (input.format === "JSON" && renderedPayload !== "") {
       try {
-        JSON.parse(input.payload);
+        JSON.parse(renderedPayload);
       } catch {
         throw new Error(tr("JSON 格式有误，请检查后发送"));
       }
     }
     if (!c.real) {
-      const echo = simulatePublish(c, { ...input, topic });
+      const echo = simulatePublish(c, {
+        ...input,
+        topic,
+        payload: renderedPayload,
+      });
       return echo ? tr("已模拟发送并收到订阅回显") : tr("已模拟发送");
     }
     const session = sessions.current.get(c.id);
@@ -2130,7 +2214,7 @@ function App() {
       topic,
       input.qos,
       input.retain,
-      input.payload,
+      renderedPayload,
     );
     appendTo(c.id, [{ ...message, format: input.format }]);
     return tr("已发送");
@@ -2164,7 +2248,7 @@ function App() {
   }
   async function sendQuick(item: QuickCommand) {
     try {
-      await publish(item);
+      await publish(item, false, `quick:${item.id}`);
     } catch (error) {
       publishFailed(item.topic, error);
       throw error;
@@ -2175,7 +2259,7 @@ function App() {
       return;
     setSendingFavorite(favorite.id);
     try {
-      const result = await publish(favorite);
+      const result = await publish(favorite, false, `favorite:${favorite.id}`);
       tell(tr("{{result}}「{{name}}」", { result, name: favorite.name }));
     } catch (error) {
       publishFailed(favorite.topic, error);
@@ -2194,10 +2278,11 @@ function App() {
       const result = await publish({
         topic: c.target,
         payload: c.body,
+        payloadTemplate: c.payloadTemplate,
         format: c.format,
         qos: c.qos,
         retain: c.retain,
-      }, c.literalTopic);
+      }, c.literalTopic, "composer");
       setUndoFill(null);
       if (!c.real) tell(result);
     } catch (error) {
@@ -3277,11 +3362,13 @@ function App() {
                     key={`quick-${c.id}`}
                     commands={c.quickCommands}
                     variables={c.variables}
+                    clientId={c.client}
                     online={c.online}
                     favorites={availableFavorites}
                     draft={{
                       topic: c.target,
                       payload: c.body,
+                      payloadTemplate: c.payloadTemplate,
                       format: c.format,
                       qos: c.qos,
                       retain: c.retain,
@@ -3294,25 +3381,116 @@ function App() {
                   />
                 )}
                 <Editor
+                  ref={editorRef}
                   key={c.id + ":" + editorVersion}
                   focusOnMount={!!undoFill}
                   value={c.body}
                   structured={c.format === "JSON"}
+                  templateEnabled={
+                    c.payloadTemplate && supportsPayloadTemplate(c.format)
+                  }
+                  variables={c.variables}
+                  clientId={c.client}
                   onChange={(body) => patch({ body })}
                 />
+                {!c.payloadTemplate &&
+                  supportsPayloadTemplate(c.format) &&
+                  (() => {
+                    const detected = detectDynamicVariables(
+                      c.body,
+                      c.format,
+                      c.variables,
+                    );
+                    const sig = `${c.id}:${detected.join(",")}`;
+                    if (!detected.length || dismissedTemplateHint === sig)
+                      return null;
+                    return (
+                      <div className="template-hint-bar" role="status">
+                        <span>
+                          {tr("检测到动态变量")} <code>{detected.join(" ")}</code>
+                        </span>
+                        <span className="grow" />
+                        <button
+                          type="button"
+                          className="template-hint-action"
+                          onClick={() => patch({ payloadTemplate: true })}
+                        >
+                          {tr("一键开启")}
+                        </button>
+                        <button
+                          type="button"
+                          className="icon"
+                          title={tr("忽略提示")}
+                          aria-label={tr("忽略提示")}
+                          onClick={() => setDismissedTemplateHint(sig)}
+                        >
+                          <X size={13} />
+                        </button>
+                      </div>
+                    );
+                  })()}
+                {templatePreviewOpen &&
+                  c.payloadTemplate &&
+                  supportsPayloadTemplate(c.format) && (
+                    <TemplatePreviewBox
+                      template={c.body}
+                      format={c.format}
+                      variables={c.variables}
+                      clientId={c.client}
+                      nextSeq={templateCounter.peek(
+                        templateSourceKey(c.id, "composer"),
+                      )}
+                      onClose={() => setTemplatePreviewOpen(false)}
+                    />
+                  )}
                 <footer>
                   <select
                     aria-label={tr("消息格式")}
                     value={c.format}
-                    onChange={(e) =>
-                      patch({ format: e.target.value as PayloadFormat })
-                    }
+                    onChange={(e) => {
+                      const next = e.target.value as PayloadFormat;
+                      const prevSupported = supportsPayloadTemplate(c.format);
+                      const nextSupported = supportsPayloadTemplate(next);
+                      patch({ format: next });
+                      if (c.payloadTemplate && prevSupported && !nextSupported) {
+                        setTemplatePreviewOpen(false);
+                        tell(
+                          tr("HEX/Base64 暂不支持动态变量，当前按原始字节处理；切回 Text/JSON 后恢复"),
+                        );
+                      } else if (
+                        c.payloadTemplate &&
+                        !prevSupported &&
+                        nextSupported
+                      ) {
+                        tell(tr("已恢复动态变量解析"));
+                      }
+                    }}
                   >
                     <option>JSON</option>
                     <option>Text</option>
                     <option value="Hex">HEX</option>
                     <option>Base64</option>
                   </select>
+                  <TemplateToggleLabel
+                    format={c.format}
+                    checked={c.payloadTemplate}
+                    onChange={(enabled) => {
+                      patch({ payloadTemplate: enabled });
+                      if (!enabled) setTemplatePreviewOpen(false);
+                    }}
+                  />
+                  {c.payloadTemplate && supportsPayloadTemplate(c.format) && (
+                    <>
+                      <TemplateInsertMenu
+                        variables={c.variables}
+                        onInsert={(expr) => editorRef.current?.insertText(expr)}
+                      />
+                      <TemplatePreviewButton
+                        open={templatePreviewOpen}
+                        onClick={() => setTemplatePreviewOpen((v) => !v)}
+                      />
+                    </>
+                  )}
                   {c.format === "JSON" && (
                     <button onClick={format}>
                       <Braces />
@@ -3530,6 +3708,7 @@ function App() {
                         patch({
                           target: entry.topic,
                           body: entry.payload,
+                          payloadTemplate: false,
                           qos: entry.qos,
                           retain: entry.retain,
                           format: entry.format,
@@ -3819,12 +3998,14 @@ function App() {
           <ScheduledDialog
             profileId={c.id}
             variables={c.variables}
+            clientId={c.client}
             profileName={c.name}
             real={c.real}
             online={c.online}
             draft={{
               topic: c.target,
               payload: c.body,
+              payloadTemplate: c.payloadTemplate,
               format: c.format,
               qos: c.qos,
               retain: c.retain,

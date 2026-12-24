@@ -16,6 +16,10 @@ export type ProfileSubscription = {
 };
 
 import { formats, binaryInput, type PayloadFormat } from "./payload";
+import {
+  supportsPayloadTemplate,
+  validateTemplateSyntax,
+} from "./payloadTemplate";
 export type Will = {
   topic: string;
   payload: string;
@@ -167,12 +171,18 @@ function parseFavorites(value: unknown): Favorite[] {
       tr("{{label}}的主题", { label }),
     );
     const format = payloadFormat(item.format, tr("{{label}}的格式", { label }));
+    const payloadTemplate = boolean(
+      item.payloadTemplate,
+      tr("{{label}}的动态变量状态", { label }),
+      false,
+    );
     return {
       id: optionalText(item.id, tr("{{label}}的 ID", { label })).trim() || crypto.randomUUID(),
       profileId: optionalText(item.profileId, tr("{{label}}的连接", { label })).trim(),
       name: optionalText(item.name, tr("{{label}}的名称", { label })).trim() || topic,
       topic,
       payload: optionalText(item.payload, tr("{{label}}的消息", { label })),
+      ...(payloadTemplate ? { payloadTemplate: true } : {}),
       qos: integer(item.qos ?? 0, tr("{{label}}的 QoS", { label }), 0, 2),
       retain: boolean(item.retain, tr("{{label}}的 Retain", { label }), false),
       format,
@@ -197,7 +207,14 @@ function parseScheduledTasks(value: unknown): ScheduledPublish[] {
     );
     const format = payloadFormat(item.format, tr("{{label}}的格式", { label }));
     const payload = optionalText(item.payload, tr("{{label}}的消息", { label }));
-    if (format === "JSON") {
+    const payloadTemplate = boolean(
+      item.payloadTemplate,
+      tr("{{label}}的动态变量状态", { label }),
+      false,
+    );
+    if (payloadTemplate && supportsPayloadTemplate(format)) {
+      validateTemplateSyntax(format, payload);
+    } else if (format === "JSON") {
       try {
         JSON.parse(payload);
       } catch {
@@ -216,6 +233,7 @@ function parseScheduledTasks(value: unknown): ScheduledPublish[] {
       name: optionalText(item.name, tr("{{label}}的名称", { label })).trim() || topic,
       topic,
       payload,
+      ...(payloadTemplate ? { payloadTemplate: true } : {}),
       format,
       qos: integer(item.qos ?? 0, tr("{{label}}的 QoS", { label }), 0, 2),
       retain: boolean(item.retain, tr("{{label}}的 Retain", { label }), false),
@@ -656,6 +674,7 @@ function serializeBackup(
         name,
         topic,
         payload,
+        payloadTemplate,
         qos,
         retain,
         format,
@@ -666,6 +685,7 @@ function serializeBackup(
         name,
         topic,
         payload,
+        ...(payloadTemplate ? { payloadTemplate: true } : {}),
         qos,
         retain,
         format,
@@ -680,6 +700,7 @@ function serializeBackup(
         name,
         topic,
         payload,
+        payloadTemplate,
         format,
         qos,
         retain,
@@ -693,6 +714,7 @@ function serializeBackup(
         name,
         topic,
         payload,
+        ...(payloadTemplate ? { payloadTemplate: true } : {}),
         format,
         qos,
         retain,

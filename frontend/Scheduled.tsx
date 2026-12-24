@@ -1,6 +1,16 @@
 import { useTranslation } from "react-i18next";
 import { binaryInput, type PayloadFormat } from "./payload";
-import { useEffect, useState } from "react";
+import {
+  supportsPayloadTemplate,
+  validateTemplateSyntax,
+} from "./payloadTemplate";
+import {
+  TemplateInsertMenu,
+  TemplatePreviewBox,
+  TemplatePreviewButton,
+  TemplateToggleLabel,
+} from "./TemplateControls";
+import { useEffect, useRef, useState } from "react";
 import { Pencil, Play, Plus, Trash2 } from "lucide-react";
 import { previewTopic, resolveTopic, type Variables } from "./topicVariables";
 import { Modal, dismissModal } from "./Modal";
@@ -20,7 +30,7 @@ import i18n, { tr } from "./i18n";
 
 type Draft = Pick<
   ScheduledPublish,
-  "topic" | "payload" | "format" | "qos" | "retain"
+  "topic" | "payload" | "payloadTemplate" | "format" | "qos" | "retain"
 >;
 
 function stamp(ms: number) {
@@ -47,6 +57,7 @@ export function ScheduledDialog({
   profileId,
   profileName,
   variables,
+  clientId,
   real,
   online,
   draft,
@@ -61,6 +72,7 @@ export function ScheduledDialog({
   profileId: string;
   profileName: string;
   variables: Variables;
+  clientId: string;
   real: boolean;
   online: boolean;
   draft: Draft;
@@ -80,12 +92,34 @@ export function ScheduledDialog({
   const [topic, setTopic] = useState(draft.topic);
   const preview = previewTopic(topic.trim(), variables);
   const [payload, setPayload] = useState(draft.payload);
+  const [payloadTemplate, setPayloadTemplate] = useState(
+    draft.payloadTemplate === true,
+  );
+  const [previewOpen, setPreviewOpen] = useState(false);
+  const payloadRef = useRef<HTMLTextAreaElement>(null);
   const [format, setFormat] = useState<PayloadFormat>(draft.format);
   const [qos, setQos] = useState(draft.qos);
   const [retain, setRetain] = useState(draft.retain);
   const [interval, setIntervalSeconds] = useState("60");
   const [busy, setBusy] = useState("");
   const tasks = real ? realTasks : simTasks;
+  const templateActive =
+    payloadTemplate && supportsPayloadTemplate(format);
+
+  function insertVariable(expr: string) {
+    const el = payloadRef.current;
+    if (!el) {
+      setPayload((prev) => prev + expr);
+      return;
+    }
+    const start = el.selectionStart ?? payload.length;
+    const end = el.selectionEnd ?? start;
+    setPayload(payload.slice(0, start) + expr + payload.slice(end));
+    window.requestAnimationFrame(() => {
+      el.focus();
+      el.setSelectionRange(start + expr.length, start + expr.length);
+    });
+  }
 
   async function reloadReal() {
     try {
@@ -107,6 +141,8 @@ export function ScheduledDialog({
     setName("");
     setTopic(draft.topic);
     setPayload(draft.payload);
+    setPayloadTemplate(draft.payloadTemplate === true);
+    setPreviewOpen(false);
     setFormat(draft.format);
     setQos(draft.qos);
     setRetain(draft.retain);
@@ -118,6 +154,8 @@ export function ScheduledDialog({
     setName(task.name);
     setTopic(task.topic);
     setPayload(task.payload);
+    setPayloadTemplate(task.payloadTemplate === true);
+    setPreviewOpen(false);
     setFormat(task.format);
     setQos(task.qos);
     setRetain(task.retain);
@@ -134,7 +172,13 @@ export function ScheduledDialog({
     } catch (error) {
       return tell((error as Error).message);
     }
-    if (format === "JSON") {
+    if (templateActive) {
+      try {
+        validateTemplateSyntax(format, payload);
+      } catch (error) {
+        return tell(error instanceof Error ? error.message : String(error));
+      }
+    } else if (format === "JSON") {
       try {
         JSON.parse(payload);
       } catch {
@@ -161,6 +205,7 @@ export function ScheduledDialog({
       name: name.trim() || trimmedTopic,
       topic: trimmedTopic,
       payload,
+      payloadTemplate,
       format,
       qos,
       retain,
@@ -289,12 +334,49 @@ export function ScheduledDialog({
           <label className="scheduled-payload">
             Payload
             <textarea
+              ref={payloadRef}
               value={payload}
               rows={3}
               placeholder='{"temperature": 25}'
               onChange={(event) => setPayload(event.target.value)}
             />
           </label>
+          <div className="quick-bar">
+            <TemplateToggleLabel
+              format={format}
+              checked={payloadTemplate}
+              onChange={setPayloadTemplate}
+            />
+            {templateActive && (
+              <>
+                <TemplateInsertMenu
+                  variables={variables}
+                  onInsert={insertVariable}
+                  direction="down"
+                />
+                <TemplatePreviewButton
+                  open={previewOpen}
+                  onClick={() => setPreviewOpen((v) => !v)}
+                />
+              </>
+            )}
+            {!supportsPayloadTemplate(format) && payloadTemplate && (
+              <span className="template-badge paused">
+                {tr("HEX/Base64 暂不支持动态变量")}
+              </span>
+            )}
+          </div>
+          {previewOpen && templateActive && (
+            <TemplatePreviewBox
+              compact
+              template={payload}
+              format={format}
+              variables={variables}
+              clientId={clientId}
+              nextSeq={1}
+              onClose={() => setPreviewOpen(false)}
+            />
+          )}
           <div className="scheduled-options">
             <label>
               {tr("间隔（秒）")}
@@ -380,6 +462,9 @@ export function ScheduledDialog({
                 <pre>{task.payload || tr("（空 Payload）")}</pre>
                 <div className="scheduled-task-meta">
                   <span>{task.format}</span>
+                  {task.payloadTemplate && (
+                    <span className="template-badge">{tr("动态变量")}</span>
+                  )}
                   <span>QoS {task.qos}</span>
                   {task.retain && <span>Retain</span>}
                   <span>{task.enabled ? tr("已启用") : tr("已停用")}</span>

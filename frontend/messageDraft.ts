@@ -5,6 +5,7 @@ export type ComposerDraft = {
   target: string;
   literalTopic: boolean;
   body: string;
+  payloadTemplate: boolean;
   format: PayloadFormat;
   qos: number;
   retain: boolean;
@@ -37,9 +38,26 @@ export function messageDraft(m: Message): ComposerDraft | null {
       }
     }
   }
-  return { target: m.topic, literalTopic: m.topic.includes("${"), body, format, qos: m.qos, retain: false };
+  return {
+    target: m.topic,
+    literalTopic: m.topic.includes("${"),
+    body,
+    // Always treat filled messages as literal payloads so ${...} is never re-expanded.
+    payloadTemplate: false,
+    format,
+    qos: m.qos,
+    retain: false,
+  };
 }
 
-export function snapshotDraft({ target, literalTopic, body, format, qos, retain }: ComposerDraft): ComposerDraft {
-  return { target, literalTopic, body, format, qos, retain };
+export function snapshotDraft({
+  target,
+  literalTopic,
+  body,
+  payloadTemplate,
+  format,
+  qos,
+  retain,
+}: ComposerDraft): ComposerDraft {
+  return { target, literalTopic, body, payloadTemplate, format, qos, retain };
 }

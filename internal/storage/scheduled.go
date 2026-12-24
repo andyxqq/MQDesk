@@ -14,18 +14,19 @@ const (
 )
 
 type ScheduledPublish struct {
-	ID         string `json:"id"`
-	ProfileID  string `json:"profileId"`
-	Name       string `json:"name"`
-	Topic      string `json:"topic"`
-	Payload    string `json:"payload"`
-	Format     string `json:"format"`
-	QoS        byte   `json:"qos"`
-	Retain     bool   `json:"retain"`
-	IntervalMs int64  `json:"intervalMs"`
-	Enabled    bool   `json:"enabled"`
-	CreatedAt  int64  `json:"createdAt"`
-	UpdatedAt  int64  `json:"updatedAt"`
+	ID              string `json:"id"`
+	ProfileID       string `json:"profileId"`
+	Name            string `json:"name"`
+	Topic           string `json:"topic"`
+	Payload         string `json:"payload"`
+	PayloadTemplate bool   `json:"payloadTemplate"`
+	Format          string `json:"format"`
+	QoS             byte   `json:"qos"`
+	Retain          bool   `json:"retain"`
+	IntervalMs      int64  `json:"intervalMs"`
+	Enabled         bool   `json:"enabled"`
+	CreatedAt       int64  `json:"createdAt"`
+	UpdatedAt       int64  `json:"updatedAt"`
 }
 
 func (t *ScheduledPublish) normalize() error {
@@ -41,7 +42,11 @@ func (t *ScheduledPublish) normalize() error {
 	if t.Topic == "" || strings.ContainsAny(t.Topic, "+#\x00") {
 		return fmt.Errorf("定时任务主题不能为空或包含通配符")
 	}
-	if _, err := payload.Decode(t.Format, t.Payload); err != nil {
+	if t.PayloadTemplate && (t.Format == "Text" || t.Format == "JSON") {
+		if err := payload.ValidateTemplateSyntax(t.Format, t.Payload); err != nil {
+			return fmt.Errorf("定时任务动态变量无效: %w", err)
+		}
+	} else if _, err := payload.Decode(t.Format, t.Payload); err != nil {
 		return fmt.Errorf("定时任务消息无效: %w", err)
 	}
 	if t.QoS > 2 {
@@ -66,7 +71,7 @@ func (t *ScheduledPublish) normalize() error {
 
 func (s *Store) ScheduledPublishes(profileID string) ([]ScheduledPublish, error) {
 	query := `
-		SELECT id, profile_id, name, topic, payload, format, qos, retain,
+		SELECT id, profile_id, name, topic, payload, payload_template, format, qos, retain,
 			interval_ms, enabled, created_at, updated_at
 		FROM scheduled_publishes`
 	args := []any{}
@@ -89,6 +94,7 @@ func (s *Store) ScheduledPublishes(profileID string) ([]ScheduledPublish, error)
 			&task.Name,
 			&task.Topic,
 			&task.Payload,
+			&task.PayloadTemplate,
 			&task.Format,
 			&task.QoS,
 			&task.Retain,
@@ -110,14 +116,15 @@ func (s *Store) SaveScheduledPublish(task ScheduledPublish) error {
 	}
 	_, err := s.db.Exec(`
 		INSERT INTO scheduled_publishes
-			(id, profile_id, name, topic, payload, format, qos, retain,
+			(id, profile_id, name, topic, payload, payload_template, format, qos, retain,
 			 interval_ms, enabled, created_at, updated_at)
-		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
 		ON CONFLICT (id) DO UPDATE SET
 			profile_id = excluded.profile_id,
 			name = excluded.name,
 			topic = excluded.topic,
 			payload = excluded.payload,
+			payload_template = excluded.payload_template,
 			format = excluded.format,
 			qos = excluded.qos,
 			retain = excluded.retain,
@@ -129,6 +136,7 @@ func (s *Store) SaveScheduledPublish(task ScheduledPublish) error {
 		task.Name,
 		task.Topic,
 		task.Payload,
+		task.PayloadTemplate,
 		task.Format,
 		task.QoS,
 		task.Retain,

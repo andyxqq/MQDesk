@@ -103,6 +103,7 @@ export function savePreferences(preferences: Preferences) {
 
 export type Draft = {
   literalTopic?: boolean;
+  payloadTemplate?: boolean;
   profileId: string;
   topic: string;
   payload: string;
@@ -134,6 +135,7 @@ function normalizeDraft(draft: Draft): Draft {
     profileId: draft.profileId.trim(),
     topic: draft.topic,
     literalTopic: draft.literalTopic === true,
+    payloadTemplate: draft.payloadTemplate === true,
     payload: draft.payload,
     format: draft.format,
     qos: draft.qos,
@@ -283,6 +285,7 @@ export type ScheduledPublish = {
   name: string;
   topic: string;
   payload: string;
+  payloadTemplate?: boolean;
   format: PayloadFormat;
   qos: number;
   retain: boolean;
@@ -347,6 +350,7 @@ function normalizeScheduled(task: ScheduledPublish): ScheduledPublish {
     name: task.name.trim() || topic,
     topic,
     payload: task.payload,
+    payloadTemplate: task.payloadTemplate === true,
     format: task.format,
     qos: task.qos,
     retain: task.retain,
@@ -453,6 +457,7 @@ export type Favorite = {
   name: string;
   topic: string;
   payload: string;
+  payloadTemplate?: boolean;
   qos: number;
   retain: boolean;
   format: PayloadFormat;

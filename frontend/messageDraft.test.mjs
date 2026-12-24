@@ -11,7 +11,7 @@ test('fill keeps literal topic, original JSON whitespace and QoS, clears retain'
   const text = '{\r\n  "id": "${id}"\r\n}\n';
   const draft = messageDraft({ ...message, text });
   assert.deepEqual(draft, {
-    target: message.topic, literalTopic: true, body: text, format: 'JSON', qos: 2, retain: false,
+    target: message.topic, literalTopic: true, body: text, payloadTemplate: false, format: 'JSON', qos: 2, retain: false,
   });
   assert.equal(validateTopic(draft.target), 'a/${id}');
   assert.equal(resolveTopic(draft.target, { id: '42' }), 'a/42');
@@ -44,7 +44,7 @@ test('missing, truncated and invalid payloads cannot replace a draft', () => {
 });
 
 test('undo snapshot restores only composer fields, leaving newer logs intact', () => {
-  const before = { target: 'old', literalTopic: false, body: '00 FF', format: 'Hex', qos: 1, retain: true };
+  const before = { target: 'old', literalTopic: false, body: '00 FF', payloadTemplate: true, format: 'Hex', qos: 1, retain: true };
   const connection = { ...before, logs: [] };
   const undo = snapshotDraft(connection);
   Object.assign(connection, messageDraft(message), { logs: [message] });

@@ -1,4 +1,8 @@
 import { binaryInput, formats } from "./payload";
+import {
+  supportsPayloadTemplate,
+  validateTemplateSyntax,
+} from "./payloadTemplate";
 import type { Favorite } from "./desktop";
 import { resolveTopic } from "./topicVariables";
 import { tr } from "./i18n";
@@ -23,6 +27,7 @@ export function newCommand(source?: Partial<QuickCommand>): QuickCommand {
     color: source?.color ?? "default",
     topic: source?.topic ?? "",
     payload: source?.payload ?? "",
+    payloadTemplate: source?.payloadTemplate === true,
     format: source?.format ?? "JSON",
     qos: source?.qos ?? 0,
     retain: source?.retain ?? false,
@@ -39,12 +44,16 @@ export function validateCommand(item: QuickCommand) {
     !quickColors.includes(item.color) ||
     ![0, 1, 2].includes(item.qos) ||
     typeof item.retain !== "boolean" ||
+    (item.payloadTemplate !== undefined &&
+      typeof item.payloadTemplate !== "boolean") ||
     typeof item.payload !== "string" ||
     !formats.includes(item.format)
   )
     throw new Error(tr("快捷指令配置无效"));
   binaryInput(item.format, item.payload);
-  if (item.format === "JSON" && item.payload) {
+  if (item.payloadTemplate && supportsPayloadTemplate(item.format)) {
+    validateTemplateSyntax(item.format, item.payload);
+  } else if (item.format === "JSON" && item.payload) {
     try {
       JSON.parse(item.payload);
     } catch {

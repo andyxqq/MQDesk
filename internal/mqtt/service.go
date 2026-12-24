@@ -91,6 +91,7 @@ type session struct {
 	done          chan struct{}
 	mu            sync.Mutex
 	ctx           context.Context
+	clientID      string
 	client        brokerClient
 	save          func(map[string]byte) error
 	desired       map[string]byte
@@ -173,7 +174,7 @@ func (service *Service) Run(ctx context.Context, profileID, id string, cfg Confi
 	}
 	ctx, cancel := context.WithCancel(ctx)
 	defer cancel()
-	s := &session{ctx: ctx, cancel: cancel, done: make(chan struct{}), desired: filters, applied: make(map[string]byte),
+	s := &session{ctx: ctx, cancel: cancel, done: make(chan struct{}), clientID: cfg.ClientID, desired: filters, applied: make(map[string]byte),
 		publishErrors: make(chan string, 32)}
 	if service.Sessions != nil && profileID != "" {
 		// Do not persist credentials or signed WebSocket URLs in the session key.
@@ -442,6 +443,22 @@ func (service *Service) PublishByProfile(profileID, topic string, qos byte, reta
 		}
 	}
 	return msg, err
+}
+
+func (service *Service) ProfileClientID(profileID string) string {
+	value, ok := service.profiles.Load(profileID)
+	if !ok {
+		return ""
+	}
+	id, ok := value.(string)
+	if !ok || id == "" {
+		return ""
+	}
+	value, ok = service.sessions.Load(id)
+	if !ok {
+		return ""
+	}
+	return value.(*session).clientID
 }
 
 func (service *Service) ProfileOnline(profileID string) bool {

@@ -247,6 +247,17 @@ func ensurePayloadTables(db *sql.DB) error {
 			return err
 		}
 	}
+	for _, table := range []string{"publish_drafts", "favorites", "scheduled_publishes"} {
+		var hasTemplate bool
+		if err := tx.QueryRow(`SELECT EXISTS (SELECT 1 FROM pragma_table_info('` + table + `') WHERE name='payload_template')`).Scan(&hasTemplate); err != nil {
+			return err
+		}
+		if !hasTemplate {
+			if _, err := tx.Exec(`ALTER TABLE ` + table + ` ADD COLUMN payload_template INTEGER NOT NULL DEFAULT 0`); err != nil {
+				return err
+			}
+		}
+	}
 	if _, err := tx.Exec(payloadIndexes); err != nil {
 		return err
 	}

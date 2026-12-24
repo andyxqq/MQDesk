@@ -7,15 +7,16 @@ import (
 )
 
 type Favorite struct {
-	ID        string `json:"id"`
-	ProfileID string `json:"profileId"`
-	Name      string `json:"name"`
-	Topic     string `json:"topic"`
-	Payload   string `json:"payload"`
-	QoS       byte   `json:"qos"`
-	Retain    bool   `json:"retain"`
-	Format    string `json:"format"`
-	CreatedAt int64  `json:"createdAt"`
+	ID              string `json:"id"`
+	ProfileID       string `json:"profileId"`
+	Name            string `json:"name"`
+	Topic           string `json:"topic"`
+	Payload         string `json:"payload"`
+	PayloadTemplate bool   `json:"payloadTemplate"`
+	QoS             byte   `json:"qos"`
+	Retain          bool   `json:"retain"`
+	Format          string `json:"format"`
+	CreatedAt       int64  `json:"createdAt"`
 }
 
 func (f *Favorite) normalize() error {
@@ -44,7 +45,7 @@ func (f *Favorite) normalize() error {
 
 func (s *Store) Favorites() ([]Favorite, error) {
 	rows, err := s.db.Query(`
-		SELECT id, profile_id, name, topic, payload, qos, retain, format, created_at
+		SELECT id, profile_id, name, topic, payload, payload_template, qos, retain, format, created_at
 		FROM favorites ORDER BY created_at DESC, rowid DESC`)
 	if err != nil {
 		return nil, err
@@ -59,6 +60,7 @@ func (s *Store) Favorites() ([]Favorite, error) {
 			&favorite.Name,
 			&favorite.Topic,
 			&favorite.Payload,
+			&favorite.PayloadTemplate,
 			&favorite.QoS,
 			&favorite.Retain,
 			&favorite.Format,
@@ -77,13 +79,14 @@ func (s *Store) SaveFavorite(favorite Favorite) error {
 	}
 	_, err := s.db.Exec(`
 		INSERT INTO favorites
-			(id, profile_id, name, topic, payload, qos, retain, format, created_at)
-		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+			(id, profile_id, name, topic, payload, payload_template, qos, retain, format, created_at)
+		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
 		ON CONFLICT (id) DO UPDATE SET
 			profile_id = excluded.profile_id,
 			name = excluded.name,
 			topic = excluded.topic,
 			payload = excluded.payload,
+			payload_template = excluded.payload_template,
 			qos = excluded.qos,
 			retain = excluded.retain,
 			format = excluded.format`,
@@ -92,6 +95,7 @@ func (s *Store) SaveFavorite(favorite Favorite) error {
 		favorite.Name,
 		favorite.Topic,
 		favorite.Payload,
+		favorite.PayloadTemplate,
 		favorite.QoS,
 		favorite.Retain,
 		favorite.Format,

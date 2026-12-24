@@ -41,6 +41,7 @@ type running struct {
 type Scheduler struct {
 	store     *storage.Store
 	publisher Publisher
+	counter   *payload.TemplateCounter
 
 	mu     sync.RWMutex
 	tasks  map[string]*running
@@ -52,6 +53,7 @@ func New(store *storage.Store, publisher Publisher) *Scheduler {
 	return &Scheduler{
 		store:     store,
 		publisher: publisher,
+		counter:   payload.NewTemplateCounter(),
 		tasks:     make(map[string]*running),
 		status:    make(map[string]taskStatus),
 	}
@@ -202,13 +204,44 @@ func (s *Scheduler) run(task storage.ScheduledPublish, r *running) {
 	}
 }
 
+type clientIDProvider interface {
+	ProfileClientID(profileID string) string
+}
+
 func (s *Scheduler) publish(task storage.ScheduledPublish, r *running) (mqtt.Message, error) {
 	var result mqtt.Message
-	err := s.store.WithScheduledTopic(task.ProfileID, task.Topic, func(topic string) error {
-		task.Topic = topic
-		raw, err := payload.Decode(task.Format, task.Payload)
-		if err != nil {
-			return err
+	useTemplate := task.PayloadTemplate && (task.Format == "Text" || task.Format == "JSON")
+	renderedPayload := task.Payload
+	resolvedTopic := task.Topic
+	err := s.store.WithScheduledProfile(task.ProfileID, task.Topic, useTemplate, func(settings storage.Settings, topic string) error {
+		resolvedTopic = topic
+		var raw string
+		var err error
+		if useTemplate {
+			clientID := settings.Client
+			if provider, ok := s.publisher.(clientIDProvider); ok {
+				if active := provider.ProfileClientID(task.ProfileID); active != "" {
+					clientID = active
+				}
+			}
+			key := task.ProfileID + "\x00scheduled:" + task.ID
+			renderedPayload, err = payload.RenderTemplate(task.Payload, payload.TemplateOptions{
+				Format:        task.Format,
+				Variables:     settings.Variables,
+				ClientID:      clientID,
+				Consume:       true,
+				PeekIncrement: func() int64 { return s.counter.Peek(key) },
+				NextIncrement: func() int64 { return s.counter.Next(key) },
+			})
+			if err != nil {
+				return err
+			}
+			raw = renderedPayload
+		} else {
+			raw, err = payload.Decode(task.Format, task.Payload)
+			if err != nil {
+				return err
+			}
 		}
 		result, err = s.publisher.PublishByProfile(task.ProfileID, topic, task.QoS, task.Retain, raw)
 		return err
@@ -221,8 +254,8 @@ func (s *Scheduler) publish(task storage.ScheduledPublish, r *running) (mqtt.Mes
 	}
 	if _, historyErr := s.store.AddPublishHistory(storage.HistoryEntry{
 		ProfileID: task.ProfileID,
-		Topic:     task.Topic,
-		Payload:   task.Payload,
+		Topic:     resolvedTopic,
+		Payload:   renderedPayload,
 		Format:    task.Format,
 		QoS:       task.QoS,
 		Retain:    task.Retain,

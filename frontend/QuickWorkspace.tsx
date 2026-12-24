@@ -16,6 +16,7 @@ type Dialog =
 export function QuickWorkspace({
   commands,
   variables,
+  clientId,
   online,
   favorites,
   draft,
@@ -27,6 +28,7 @@ export function QuickWorkspace({
 }: {
   commands: QuickCommand[];
   variables: Variables;
+  clientId: string;
   online: boolean;
   favorites: Favorite[];
   draft: FavoriteDraft;
@@ -66,8 +68,17 @@ export function QuickWorkspace({
           if (!item) return;
           if (kind === "apply") return apply(item);
           if (kind === "favorite") {
-            const { name, topic, payload, format, qos, retain } = item;
-            return favorite({ name, topic, payload, format, qos, retain });
+            const { name, topic, payload, payloadTemplate, format, qos, retain } =
+              item;
+            return favorite({
+              name,
+              topic,
+              payload,
+              payloadTemplate,
+              format,
+              qos,
+              retain,
+            });
           }
           if (kind === "copy")
             return open({
@@ -129,6 +140,7 @@ export function QuickWorkspace({
             <QuickEditor
               initial={dialog.item}
               variables={variables}
+              clientId={clientId}
               title={
                 dialog.kind === "edit"
                   ? tr("编辑快捷指令")

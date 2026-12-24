@@ -17,7 +17,7 @@ import { tr } from "./i18n";
 
 export type FavoriteDraft = Pick<
   Favorite,
-  "topic" | "payload" | "qos" | "retain" | "format"
+  "topic" | "payload" | "payloadTemplate" | "qos" | "retain" | "format"
 > & { name?: string };
 
 export function SaveFavoriteDialog({
@@ -102,6 +102,9 @@ export function SaveFavoriteDialog({
             <span>QoS {draft.qos}</span>
             {draft.retain && <span>Retain</span>}
             <span>{draft.format}</span>
+            {draft.payloadTemplate && (
+              <span className="template-badge">{tr("动态变量")}</span>
+            )}
           </div>
         </div>
         <footer>
@@ -318,6 +321,9 @@ export function FavoritesDialog({
                       <span>QoS {favorite.qos}</span>
                       {favorite.retain && <span>Retain</span>}
                       <span>{favorite.format}</span>
+                      {favorite.payloadTemplate && (
+                        <span className="template-badge">{tr("动态变量")}</span>
+                      )}
                     </span>
                   </span>
                   <code title={favorite.topic}>{favorite.topic}</code>

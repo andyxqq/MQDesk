@@ -10,14 +10,15 @@ import (
 )
 
 type QuickCommand struct {
-	ID      string `json:"id"`
-	Name    string `json:"name"`
-	Topic   string `json:"topic"`
-	Payload string `json:"payload"`
-	Format  string `json:"format"`
-	QoS     byte   `json:"qos"`
-	Retain  bool   `json:"retain"`
-	Color   string `json:"color"`
+	ID              string `json:"id"`
+	Name            string `json:"name"`
+	Topic           string `json:"topic"`
+	Payload         string `json:"payload"`
+	PayloadTemplate bool   `json:"payloadTemplate,omitempty"`
+	Format          string `json:"format"`
+	QoS             byte   `json:"qos"`
+	Retain          bool   `json:"retain"`
+	Color           string `json:"color"`
 }
 
 func validateQuickCommands(commands []QuickCommand) error {
@@ -38,7 +39,11 @@ func validateQuickCommands(commands []QuickCommand) error {
 		}
 		switch c.Format {
 		case "JSON":
-			if c.Payload != "" && !json.Valid([]byte(c.Payload)) {
+			if c.PayloadTemplate {
+				if err := payload.ValidateTemplateSyntax(c.Format, c.Payload); err != nil {
+					return fmt.Errorf("快捷命令 %q 的动态变量无效: %w", c.Name, err)
+				}
+			} else if c.Payload != "" && !json.Valid([]byte(c.Payload)) {
 				return fmt.Errorf("快捷命令 %q 的 JSON 无效", c.Name)
 			}
 		case "Hex", "Base64":
@@ -46,6 +51,11 @@ func validateQuickCommands(commands []QuickCommand) error {
 				return fmt.Errorf("快捷命令 %q 的消息无效: %w", c.Name, err)
 			}
 		case "Text":
+			if c.PayloadTemplate {
+				if err := payload.ValidateTemplateSyntax(c.Format, c.Payload); err != nil {
+					return fmt.Errorf("快捷命令 %q 的动态变量无效: %w", c.Name, err)
+				}
+			}
 		default:
 			return fmt.Errorf("快捷命令 %q 的格式无效", c.Name)
 		}

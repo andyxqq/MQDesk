@@ -1,5 +1,5 @@
 import { useTranslation } from "react-i18next";
-import { useState, type ReactNode } from "react";
+import { useRef, useState, type ReactNode } from "react";
 import { Modal, dismissModal } from "./Modal";
 import type { Favorite } from "./desktop";
 import {
@@ -7,6 +7,16 @@ import {
   validateCommand,
   type QuickCommand,
 } from "./quickCommands";
+import {
+  formatJsonTemplate,
+  supportsPayloadTemplate,
+} from "./payloadTemplate";
+import {
+  TemplateInsertMenu,
+  TemplatePreviewBox,
+  TemplatePreviewButton,
+  TemplateToggleLabel,
+} from "./TemplateControls";
 import { previewTopic, type Variables } from "./topicVariables";
 import "./quickDialogs.css";
 import { tr } from "./i18n";
@@ -84,12 +94,14 @@ function QuickForm({
 export function QuickEditor({
   initial,
   variables,
+  clientId,
   title,
   save,
   close,
 }: {
   initial: QuickCommand;
   variables: Variables;
+  clientId: string;
   title: string;
   save: (value: QuickCommand) => Promise<void>;
   close: () => void;
@@ -97,12 +109,38 @@ export function QuickEditor({
   const { t } = useTranslation();
   const [value, setValue] = useState(initial);
   const [formatError, setFormatError] = useState("");
+  const [previewOpen, setPreviewOpen] = useState(false);
+  const textareaRef = useRef<HTMLTextAreaElement>(null);
   const preview = previewTopic(value.topic.trim(), variables);
+  const templateActive =
+    !!value.payloadTemplate && supportsPayloadTemplate(value.format);
   function update(change: Partial<QuickCommand>) {
     setValue({ ...value, ...change });
     setFormatError("");
   }
+  function insertVariable(expr: string) {
+    const el = textareaRef.current;
+    if (!el) {
+      update({ payload: value.payload + expr });
+      return;
+    }
+    const start = el.selectionStart ?? value.payload.length;
+    const end = el.selectionEnd ?? start;
+    const next =
+      value.payload.slice(0, start) + expr + value.payload.slice(end);
+    update({ payload: next });
+    window.requestAnimationFrame(() => {
+      el.focus();
+      el.setSelectionRange(start + expr.length, start + expr.length);
+    });
+  }
   function formatJson() {
+    if (templateActive) {
+      const result = formatJsonTemplate(value.payload);
+      if (result.warning) setFormatError(result.warning);
+      else update({ payload: result.body });
+      return;
+    }
     try {
       update({ payload: JSON.stringify(JSON.parse(value.payload), null, 2) });
     } catch {
@@ -197,6 +235,24 @@ export function QuickEditor({
       </div>
       <div className="quick-bar">
         <label htmlFor="quick-payload">{tr("Payload（可空）")}</label>
+        <TemplateToggleLabel
+          format={value.format}
+          checked={!!value.payloadTemplate}
+          onChange={(checked) => update({ payloadTemplate: checked })}
+        />
+        {templateActive && (
+          <>
+            <TemplateInsertMenu
+              variables={variables}
+              onInsert={insertVariable}
+              direction="down"
+            />
+            <TemplatePreviewButton
+              open={previewOpen}
+              onClick={() => setPreviewOpen((v) => !v)}
+            />
+          </>
+        )}
         <button
           type="button"
           disabled={value.format !== "JSON" || !value.payload}
@@ -206,11 +262,28 @@ export function QuickEditor({
         </button>
       </div>
       <textarea
+        ref={textareaRef}
         id="quick-payload"
         spellCheck={false}
         value={value.payload}
         onChange={(e) => update({ payload: e.target.value })}
       />
+      {previewOpen && templateActive && (
+        <TemplatePreviewBox
+          compact
+          template={value.payload}
+          format={value.format}
+          variables={variables}
+          clientId={clientId}
+          nextSeq={1}
+          onClose={() => setPreviewOpen(false)}
+        />
+      )}
+      {!supportsPayloadTemplate(value.format) && value.payloadTemplate && (
+        <p className="template-preview-note">
+          {tr("HEX/Base64 暂不支持动态变量，按原始字节处理；切回 Text/JSON 后恢复。")}
+        </p>
+      )}
       {formatError && (
         <p className="variable-error" role="alert">
           {formatError}

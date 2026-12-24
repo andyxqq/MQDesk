@@ -1141,4 +1141,86 @@ export const enMessages: Record<string, string> = {
   "z_1edo_g3a_ffx_w_3f_3f_2r_33_39_32_38_3h_3h_w_ffu_fpb_n54_itv_g99_klo_twi_oa7_ff1_jzj_jk1_nes_ggf_rla_jdi_w_25_29_2c_2c_w_mko_kdo": ", of which {{count}} use a protocol or MQTT version unsupported by the desktop app",
   // ，并恢复{{items}}
   "z_1edo_inq_j1e_hl9_3f_3f_2x_38_2t_31_37_3h_3h": ", and restore {{items}}",
+  // 当前连接使用的 Client ID
+  "z_itv_g99_sf2_jol_fpb_n54_nes_w_1v_30_2x_2t_32_38_w_21_1w": "Client ID used by the current connection",
+  // 当前 Unix 秒时间戳（整数）
+  "z_itv_g99_w_2d_32_2x_3c_w_o2a_k52_tmc_jeb_1edk_k1g_k1c_1edl": "Current Unix timestamp in seconds (integer)",
+  // 当前 Unix 毫秒时间戳（整数）
+  "z_itv_g99_w_2d_32_2x_3c_w_lbf_o2a_k52_tmc_jeb_1edk_k1g_k1c_1edl": "Current Unix timestamp in milliseconds (integer)",
+  // UTC ISO 8601 时间（带 Z）
+  "z_2d_2c_1v_w_21_2b_27_w_1k_1i_1c_1d_w_k52_tmc_1edk_ili_w_2i_1edl": "UTC ISO 8601 timestamp (with Z)",
+  // 每条消息新生成的 UUID v4
+  "z_lan_kf5_lmw_j1r_k34_n4v_jdc_nes_w_2d_2d_21_1w_w_3a_1g": "Fresh UUID v4 generated per message",
+  // 含两端的随机整数（每次调用独立取值）
+  "z_gmj_ffo_oa7_nes_tqn_ke2_k1g_k1c_1edk_lan_l5t_rnn_n54_mp8_o97_gk6_fuk_1edl": "Inclusive random integer (evaluated per call)",
+  // 从 1 开始的递增序号
+  "z_fke_w_1d_w_irk_hqj_nes_sgi_hi6_iof_gl3": "Incrementing sequence starting at 1",
+  // 插入动态变量
+  "z_jpu_g2t_gbs_iyp_gk8_ssv": "Insert dynamic variable",
+  // 插入变量
+  "z_jpu_g2t_gk8_ssv": "Insert var",
+  // 内置动态变量
+  "z_g3p_p66_gbs_iyp_gk8_ssv": "Built-in dynamic variables",
+  // 预览实际消息
+  "z_u4k_r7s_i3i_tol_lmw_j1r": "Preview rendered message",
+  // 刷新示例
+  "z_g8n_k34_ny2_fpn": "Refresh sample",
+  // 关闭预览
+  "z_g37_tm5_u4k_r7s": "Close preview",
+  // 预览不消耗序号，发送时会重新生成时间、UUID 和随机数。
+  "z_u4k_r7s_ff1_lmw_pav_iof_gl3_1edo_gk1_sg1_k52_fmi_sst_k34_n4v_jdc_k52_tmc_9hd_2d_2d_21_1w_w_gp8_tqn_ke2_k1c_9he": "Preview does not consume sequence numbers. Time, UUID, and random values regenerate on send.",
+  // 启用后将解析 ${变量} 与内置动态变量
+  "z_gmn_n54_glq_i6e_r8j_kgg_w_10_3f_gk8_ssv_3h_w_ff2_g3p_p66_gbs_iyp_gk8_ssv": "Enable to expand ${variables} and built-in dynamic variables",
+  // 预览
+  "z_u4k_r7s": "Preview",
+  // 随机整数参数无效：{{token}}，示例 ${$randomInt(20,35)}
+  "z_tqn_ke2_k1g_k1c_gjm_k1c_k4g_k08_1ee2_3f_3f_38_33_2z_2t_32_3h_3h_1edo_ny2_fpn_w_10_3f_10_36_2p_32_2s_33_31_21_32_38_14_1e_1c_18_1f_1h_15_3h": "Invalid randomInt arguments: {{token}}. Example: ${$randomInt(20,35)}",
+  // 随机整数参数超出范围：{{token}}
+  "z_tqn_ke2_k1g_k1c_gjm_k1c_ryd_g6y_pvn_h6c_1ee2_3f_3f_38_33_2z_2t_32_3h_3h": "randomInt argument out of range: {{token}}",
+  // 随机整数下界不能大于上界：{{token}}
+  "z_tqn_ke2_k1g_k1c_fez_n64_ff1_ph9_hlz_fim_fey_n64_1ee2_3f_3f_38_33_2z_2t_32_3h_3h": "randomInt minimum cannot exceed maximum: {{token}}",
+  // 不支持的内置变量：{{token}}
+  "z_ff1_jzj_jk1_nes_g3p_p66_gk8_ssv_1ee2_3f_3f_38_33_2z_2t_32_3h_3h": "Unsupported built-in variable: {{token}}",
+  // 变量名无效：{{token}}
+  "z_gk8_ssv_glp_k4g_k08_1ee2_3f_3f_38_33_2z_2t_32_3h_3h": "Invalid variable name: {{token}}",
+  // JSON 字符串外仅允许数值型变量：{{token}}
+  "z_22_2b_27_26_w_i1j_obq_fg2_hli_fk5_g1t_rlk_k1c_fuk_haj_gk8_ssv_1ee2_3f_3f_38_33_2z_2t_32_3h_3h": "Only numeric variables are allowed outside JSON strings: {{token}}",
+  // JSON 字符串外变量必须作为完整数值：{{token}}
+  "z_22_2b_27_26_w_i1j_obq_fg2_hli_gk8_ssv_ix1_u4b_foc_fga_i30_k1g_k1c_fuk_1ee2_3f_3f_38_33_2z_2t_32_3h_3h": "Variables outside JSON strings must be standalone numbers: {{token}}",
+  // 缺少变量：{{name}}（{{token}}）
+  "z_p4q_i6p_gk8_ssv_1ee2_3f_3f_32_2p_31_2t_3h_3h_1edk_3f_3f_38_33_2z_2t_32_3h_3h_1edl": "Missing variable: {{name}} ({{token}})",
+  // 检测到动态变量
+  "z_kow_ll7_g8g_gbs_iyp_gk8_ssv": "Dynamic variables detected",
+  // 一键开启
+  "z_feo_tgu_irk_gmn": "Enable",
+  // 忽略提示
+  "z_iyl_n6t_jps_ny2": "Dismiss hint",
+  // 动态变量
+  "z_gbs_iyp_gk8_ssv": "Dynamic vars",
+  // 变量表达式不能为空：${}
+  "z_gk8_ssv_qy0_se6_irz_ff1_ph9_fga_o6y_1ee2_10_3f_3h": "Variable expression cannot be empty: ${}",
+  // 变量缺少右花括号：{{expr}}
+  "z_gk8_ssv_p4q_i6p_gkz_ptd_jjg_gl3_1ee2_3f_3f_2t_3c_34_36_3h_3h": "Missing closing brace in variable: {{expr}}",
+  // 仅 Text 和 JSON 格式支持动态变量
+  "z_fk5_w_2c_2t_3c_38_w_gp8_w_22_2b_27_26_w_kl8_irz_jzj_jk1_gbs_iyp_gk8_ssv": "Dynamic variables are only supported for Text and JSON",
+  // 变量替换后的 JSON 格式有误
+  "z_gk8_ssv_kcf_jmq_glq_nes_w_22_2b_27_26_w_kl8_irz_kcp_rn3": "JSON is invalid after variable substitution",
+  // 含动态变量的 JSON 格式有误，请检查括号、引号和占位符位置
+  "z_gmj_gbs_iyp_gk8_ssv_nes_w_22_2b_27_26_w_kl8_irz_kcp_rn3_1edo_rnb_kow_kit_jjg_gl3_9hd_is5_gl3_gp8_ggw_fnx_obq_fnx_p66": "Invalid JSON with dynamic variables. Check brackets, quotes, and placeholder positions",
+  // 无法格式化当前内容，请手动检查格式
+  "z_k4g_lhx_kl8_irz_geu_itv_g99_g3p_i49_1edo_rnb_jez_gbs_kow_kit_kl8_irz": "Unable to format this content. Please check it manually",
+  // 动态变量校验失败
+  "z_gbs_iyp_gk8_ssv_kkh_uj0_hm9_rvp": "Dynamic variable validation failed",
+  // 仅 Text 和 JSON 支持动态变量，HEX/Base64 按原始字节处理
+  "z_fk5_w_2c_2t_3c_38_w_gp8_w_22_2b_27_26_w_jzj_jk1_gbs_iyp_gk8_ssv_1edo_20_1x_2g_1b_1u_2p_37_2t_1i_1g_w_jk9_gin_hqj_i1j_ps2_hl0_mx2": "Dynamic variables only apply to Text and JSON; HEX/Base64 send raw bytes",
+  // HEX/Base64 暂不支持动态变量，按原始字节处理；切回 Text/JSON 后恢复。
+  "z_20_1x_2g_1b_1u_2p_37_2t_1i_1g_w_k8y_ff1_jzj_jk1_gbs_iyp_gk8_ssv_1edo_jk9_gin_hqj_i1j_ps2_hl0_mx2_1ee3_g7b_h5q_w_2c_2t_3c_38_1b_22_2b_27_26_w_glq_j1e_hl9_9he": "HEX/Base64 do not support dynamic variables yet and send raw bytes; switching back to Text/JSON restores it.",
+  // HEX/Base64 暂不支持动态变量，当前按原始字节处理；切回 Text/JSON 后恢复
+  "z_20_1x_2g_1b_1u_2p_37_2t_1i_1g_w_k8y_ff1_jzj_jk1_gbs_iyp_gk8_ssv_1edo_itv_g99_jk9_gin_hqj_i1j_ps2_hl0_mx2_1ee3_g7b_h5q_w_2c_2t_3c_38_1b_22_2b_27_26_w_glq_j1e_hl9": "HEX/Base64 do not support dynamic variables yet and send raw bytes; switching back to Text/JSON restores it",
+  // HEX/Base64 暂不支持动态变量
+  "z_20_1x_2g_1b_1u_2p_37_2t_1i_1g_w_k8y_ff1_jzj_jk1_gbs_iyp_gk8_ssv": "HEX/Base64 do not support dynamic variables",
+  // 已恢复动态变量解析
+  "z_ik2_j1e_hl9_gbs_iyp_gk8_ssv_r8j_kgg": "Dynamic variable expansion restored",
+  // {{label}}的动态变量状态
+  "z_3f_3f_30_2p_2q_2t_30_3h_3h_nes_gbs_iyp_gk8_ssv_mnq_iyp": "{{label}} dynamic variable flag",
 };

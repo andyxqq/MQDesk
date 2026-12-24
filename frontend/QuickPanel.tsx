@@ -139,6 +139,7 @@ function CommandButton({
         <div>{tr("主题：{{topic}}", { topic: topic ?? item.topic })}</div>
         <div>
           QoS {item.qos} · Retain {item.retain ? tr("是") : tr("否")}
+          {item.payloadTemplate ? ` · ${tr("动态变量")}` : ""}
         </div>
         <div>
           {tr("消息内容（{{format}}）：{{payload}}", {
