@@ -84,8 +84,8 @@ export function FilterPresets({
   const label = name.trim();
   return (
     <>
-      <button className="preset-trigger" onClick={open} title={tr("筛选方案")} aria-label={tr("筛选方案")}>
-        <Bookmark /><span>{tr("筛选方案")}</span>
+      <button className="icon preset-trigger" onClick={open} title={tr("筛选方案")} aria-label={tr("筛选方案")}>
+        <Bookmark />
       </button>
       {!items && error && <span role="alert">{error}</span>}
       {items &&

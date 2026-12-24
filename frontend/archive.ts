@@ -7,6 +7,9 @@ export type ArchiveMessage = Omit<Message, "id" | "stamp"> & {
 };
 export type MessageQuery = {
   topic: string;
+  exclude?: string;
+  matchCase?: boolean;
+  regex?: boolean;
   from: number;
   to: number;
   direction: "all" | "rx" | "tx";
@@ -34,6 +37,29 @@ export async function readMessages(
       (await desktopCall<ArchiveMessage[]>("Messages", profileId, query)) ?? []
     );
   // Demo rows only carry local clock times. Reconstruct the most recent matching day.
+  const flags = query.matchCase ? "" : "i";
+  let topicRe: RegExp | null = null;
+  let excludeRe: RegExp | null = null;
+  if (query.regex) {
+    if (query.topic) {
+      try {
+        topicRe = new RegExp(query.topic, flags);
+      } catch {
+        throw new Error("搜索正则表达式无效");
+      }
+    }
+    if (query.exclude) {
+      try {
+        excludeRe = new RegExp(query.exclude, flags);
+      } catch {
+        throw new Error("排除正则表达式无效");
+      }
+    }
+  }
+  const normalize = (value: string) =>
+    query.matchCase ? value : value.toLowerCase();
+  const term = normalize(query.topic);
+  const omitted = normalize(query.exclude ?? "");
   const now = new Date();
   const rows: ArchiveMessage[] = [];
   for (
@@ -45,13 +71,17 @@ export async function readMessages(
     id--
   ) {
     const m = demo[id - 1];
-    if (
-      (query.topic &&
-        !m.topic.includes(query.topic) &&
-        !m.text.includes(query.topic)) ||
-      (query.direction !== "all" && query.direction !== (m.sent ? "tx" : "rx"))
-    )
+    if (query.direction !== "all" && query.direction !== (m.sent ? "tx" : "rx"))
       continue;
+    if (query.regex) {
+      if (excludeRe && excludeRe.test(m.text)) continue;
+      if (topicRe && !topicRe.test(m.topic) && !topicRe.test(m.text)) continue;
+    } else {
+      const body = normalize(m.text);
+      if (omitted && body.includes(omitted)) continue;
+      if (term && !normalize(m.topic).includes(term) && !body.includes(term))
+        continue;
+    }
     const [h, min, s = 0, ms = 0] = m.stamp.split(/[:.]/).map(Number);
     const when = new Date(now);
     when.setHours(h, min, s, ms);

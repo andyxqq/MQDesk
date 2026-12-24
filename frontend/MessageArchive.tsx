@@ -3,13 +3,21 @@ import {
   ArrowDownLeft,
   ArrowUpRight,
   ChevronRight,
+  ListFilter,
   RotateCcw,
   Search,
   Trash2,
+  X,
 } from "lucide-react";
 import { Modal } from "./Modal";
 import { DateTimePicker } from "./DateTimePicker";
-import { MessageDetail } from "./MessageList";
+import {
+  DetailCollapse,
+  Marked,
+  MessageDetail,
+  prefersReducedMotion,
+} from "./MessageList";
+import { useMessageSearch } from "./useMessageSearch";
 import type { Message } from "./desktop";
 import {
   displayPayload,
@@ -37,6 +45,9 @@ const directionTabs: { key: MessageQuery["direction"]; label: string }[] = [
 ];
 
 export function MessageArchive({
+  sideMode,
+  selectedId,
+  select,
   profileId,
   name,
   real,
@@ -46,6 +57,9 @@ export function MessageArchive({
   fill,
   tell,
 }: {
+  sideMode?: boolean;
+  selectedId?: string;
+  select?: (message: Message) => void;
   profileId: string;
   name: string;
   real: boolean;
@@ -57,6 +71,10 @@ export function MessageArchive({
 }) {
   const demo = real ? undefined : logs;
   const [topic, setTopic] = useState("");
+  const [exclude, setExclude] = useState("");
+  const [excludeOpen, setExcludeOpen] = useState(false);
+  const [matchCase, setMatchCase] = useState(false);
+  const [regex, setRegex] = useState(false);
   const [from, setFrom] = useState("");
   const [to, setTo] = useState("");
   const [direction, setDirection] = useState<MessageQuery["direction"]>("all");
@@ -65,6 +83,7 @@ export function MessageArchive({
   const [pages, setPages] = useState([0]);
   const [rows, setRows] = useState<ArchiveMessage[]>([]);
   const [openIds, setOpenIds] = useState<Set<number>>(() => new Set());
+  const [closingIds, setClosingIds] = useState<Set<number>>(() => new Set());
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
   const [format, setFormat] = useState<"json" | "csv">("json");
@@ -75,7 +94,26 @@ export function MessageArchive({
   const end = to ? Date.parse(to) + 59999 : 0;
   const invalid = !!to && !!from && start > end;
   const before = pages[pages.length - 1];
-  const hasFilters = !!(topic || from || to || direction !== "all");
+  const {
+    search: matcher,
+    badQuery,
+    badExclude,
+    timedOut,
+  } = useMessageSearch(
+    { query: topic, exclude, matchCase, regex },
+    view,
+    profileId,
+    [],
+  );
+  const hasFilters = !!(
+    topic ||
+    exclude ||
+    matchCase ||
+    regex ||
+    from ||
+    to ||
+    direction !== "all"
+  );
 
   const baseQuery: MessageQuery = {
     topic: "",
@@ -87,7 +125,7 @@ export function MessageArchive({
   };
 
   useEffect(() => {
-    if (invalid) return;
+    if (invalid || badQuery || badExclude) return;
     let active = true;
     if (!demo) setLoading(true);
     setError("");
@@ -96,7 +134,17 @@ export function MessageArchive({
         try {
           const result = await readMessages(
             profileId,
-            { ...baseQuery, topic, from: start, to: end, direction, before },
+            {
+              ...baseQuery,
+              topic,
+              exclude,
+              matchCase,
+              regex,
+              from: start,
+              to: end,
+              direction,
+              before,
+            },
             demo,
           );
           if (active) setRows(result);
@@ -113,7 +161,22 @@ export function MessageArchive({
       active = false;
       window.clearTimeout(timer);
     };
-  }, [profileId, topic, start, end, direction, pages, pageSize, demo, invalid]);
+  }, [
+    profileId,
+    topic,
+    exclude,
+    matchCase,
+    regex,
+    start,
+    end,
+    direction,
+    pages,
+    pageSize,
+    demo,
+    invalid,
+    badQuery,
+    badExclude,
+  ]);
 
   async function run(action: () => Promise<string>) {
     setBusy(true);
@@ -145,6 +208,10 @@ export function MessageArchive({
 
   function resetFilters() {
     setTopic("");
+    setExclude("");
+    setExcludeOpen(false);
+    setMatchCase(false);
+    setRegex(false);
     setFrom("");
     setTo("");
     setDirection("all");
@@ -157,6 +224,30 @@ export function MessageArchive({
       const next = new Set(prev);
       if (isOpen) next.add(id);
       else next.delete(id);
+      return next;
+    });
+    if (isOpen) {
+      setClosingIds((prev) => {
+        if (!prev.has(id)) return prev;
+        const next = new Set(prev);
+        next.delete(id);
+        return next;
+      });
+    } else if (!prefersReducedMotion()) {
+      setClosingIds((prev) => {
+        if (prev.has(id)) return prev;
+        const next = new Set(prev);
+        next.add(id);
+        return next;
+      });
+    }
+  }
+
+  function finishClose(id: number) {
+    setClosingIds((prev) => {
+      if (!prev.has(id)) return prev;
+      const next = new Set(prev);
+      next.delete(id);
       return next;
     });
   }
@@ -223,6 +314,7 @@ export function MessageArchive({
           <input
             type="search"
             placeholder={tr("搜索主题或消息")}
+            aria-invalid={badQuery}
             value={topic}
             onChange={(e) => {
               setTopic(e.target.value);
@@ -230,6 +322,39 @@ export function MessageArchive({
             }}
           />
         </label>
+        <button
+          className={matchCase ? "icon active" : "icon"}
+          title={tr("区分大小写")}
+          aria-label={tr("区分大小写")}
+          aria-pressed={matchCase}
+          onClick={() => {
+            setMatchCase(!matchCase);
+            setPages([0]);
+          }}
+        >
+          Aa
+        </button>
+        <button
+          className={regex ? "icon active" : "icon"}
+          title={tr("正则表达式")}
+          aria-label={tr("正则表达式")}
+          aria-pressed={regex}
+          onClick={() => {
+            setRegex(!regex);
+            setPages([0]);
+          }}
+        >
+          .*
+        </button>
+        <button
+          className={excludeOpen || exclude ? "icon active" : "icon"}
+          title={tr("内容排除")}
+          aria-label={tr("内容排除")}
+          aria-expanded={excludeOpen}
+          onClick={() => setExcludeOpen(!excludeOpen)}
+        >
+          <ListFilter />
+        </button>
         <button
           className="icon"
           title={tr("重置")}
@@ -251,6 +376,45 @@ export function MessageArchive({
           </button>
         )}
       </header>
+      <div className="message-filters">
+        {excludeOpen ? (
+          <label className="search">
+            <input
+              autoFocus
+              type="search"
+              aria-invalid={badExclude}
+              aria-label={tr("内容排除")}
+              placeholder={tr("隐藏正文包含该内容的消息")}
+              value={exclude}
+              onChange={(e) => {
+                setExclude(e.target.value);
+                setPages([0]);
+              }}
+            />
+          </label>
+        ) : (
+          exclude && (
+            <button
+              className="chip"
+              title={exclude}
+              onClick={() => {
+                setExclude("");
+                setPages([0]);
+              }}
+            >
+              <span>
+                {tr("内容排除")} · {exclude}
+              </span>
+              <X />
+            </button>
+          )
+        )}
+        {badQuery && <span role="alert">{tr("搜索正则表达式无效")}</span>}
+        {badExclude && <span role="alert">{tr("排除正则表达式无效")}</span>}
+        {timedOut && (
+          <span role="alert">{tr("正则搜索已中止，请修改表达式")}</span>
+        )}
+      </div>
       {!real && (
         <p className="archive-demo-note">{tr("演示连接仅显示当前实时消息。")}</p>
       )}
@@ -309,15 +473,32 @@ export function MessageArchive({
               size: m.size,
             };
             const initialView = m.sent ? (m.binary ? "Hex" : "Text") : view;
-            const active = openIds.has(m.id);
+            const active = !sideMode && openIds.has(m.id);
+            const selected = !!sideMode && selectedId === msg.id;
+            const closing = !sideMode && !active && closingIds.has(m.id);
             const preview =
               displayPayload(msg, initialView) || tr("（空消息）");
             return (
               <details
                 key={m.id}
-                onToggle={(e) => toggleRow(m.id, e.currentTarget.open)}
+                open={active || closing}
+                className={
+                  selected
+                    ? "selected-message"
+                    : closing
+                      ? "is-closing"
+                      : undefined
+                }
               >
-                <summary className="gridrow entry archive-grid">
+                <summary
+                  className="gridrow entry archive-grid"
+                  aria-pressed={sideMode ? selected : undefined}
+                  onClick={(e) => {
+                    e.preventDefault();
+                    if (sideMode) select?.(msg);
+                    else toggleRow(m.id, !active);
+                  }}
+                >
                   <time>{stamp}</time>
                   <span className={m.sent ? "tx" : "rx"}>
                     {m.sent ? <ArrowUpRight /> : <ArrowDownLeft />}
@@ -326,24 +507,47 @@ export function MessageArchive({
                   <div className="payload">
                     <strong title={m.topic}>
                       {m.retain && <small className="retain-flag">Retain</small>}
-                      <span className="topic-tail"><code dir="ltr">{m.topic}</code></span>
+                      <span className="topic-tail">
+                        <code dir="ltr">
+                          <Marked text={m.topic} matcher={matcher} />
+                        </code>
+                      </span>
                     </strong>
-                    {!active && <p>{preview}</p>}
+                    <div
+                      className={
+                        active ? "payload-preview is-collapsed" : "payload-preview"
+                      }
+                      aria-hidden={active || undefined}
+                    >
+                      <div>
+                        <p>
+                          {messageSize(msg) === 0 ? (
+                            preview
+                          ) : (
+                            <Marked text={preview} matcher={matcher} preview />
+                          )}
+                        </p>
+                      </div>
+                    </div>
                   </div>
                   <span>{m.qos}</span>
                   <span>{messageSize(msg)} B</span>
                   <ChevronRight />
                 </summary>
-                {active && (
+                <DetailCollapse
+                  open={active}
+                  onExited={() => finishClose(m.id)}
+                >
                   <MessageDetail
                     key={initialView}
+                    matcher={matcher}
                     initialView={initialView}
                     m={msg}
                     fill={fill}
                     tolerant={tolerant}
                     tell={tell}
                   />
-                )}
+                </DetailCollapse>
               </details>
             );
           })
@@ -406,11 +610,14 @@ export function MessageArchive({
           </button>
           <button
             className="btn primary"
-            disabled={busy || invalid}
+            disabled={busy || invalid || badQuery || badExclude}
             onClick={() =>
               download({
                 ...baseQuery,
                 topic,
+                exclude,
+                matchCase,
+                regex,
                 from: start,
                 to: end,
                 direction,

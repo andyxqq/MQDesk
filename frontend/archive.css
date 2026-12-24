@@ -5,6 +5,11 @@
 
 .archive-header {
   gap: 8px;
+  flex-wrap: wrap;
+}
+
+.message-archive .search:has([aria-invalid="true"]) {
+  box-shadow: 0 0 0 2px #db5757;
 }
 
 /* Override global .message-archive input rule so .search input stays borderless like live log. */
@@ -51,15 +56,15 @@
   outline-offset: -2px;
 }
 
-.archive-results details[open] {
+.archive-results details[open]:not(.is-closing) {
   background: #fbfcff;
 }
 
-[data-theme="dark"] .archive-results details[open] {
+[data-theme="dark"] .archive-results details[open]:not(.is-closing) {
   background: var(--sidebar);
 }
 
-.archive-results details[open] summary > svg {
+.archive-results details[open]:not(.is-closing) summary > svg {
   rotate: 90deg;
 }
 

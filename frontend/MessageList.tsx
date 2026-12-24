@@ -292,29 +292,36 @@ export function MessageList({
                   {m.sent ? <ArrowUpRight /> : <ArrowDownLeft />}
                   {m.sent ? tr("发送") : tr("接收")}
                 </span>
-                <div className="payload">
-                  <strong title={m.topic}>
-                    <i
-                      style={{
-                        background: colorFor(m.topic),
-                      }}
-                    />
-                    {m.retain && <small className="retain-flag">Retain</small>}
-                    <span className="topic-tail"><bdi dir="ltr"><Marked text={m.topic} matcher={matcher} /></bdi></span>
-                  </strong>
-                  {!active && (
-                    <p>
-                      {messageSize(m) === 0 ? tr("（空消息）") : (
-                        <Marked text={displayPayload(m, initialView)} matcher={matcher} preview />
-                      )}
-                    </p>
-                  )}
-                </div>
+                  <div className="payload">
+                    <strong title={m.topic}>
+                      <i
+                        style={{
+                          background: colorFor(m.topic),
+                        }}
+                      />
+                      {m.retain && <small className="retain-flag">Retain</small>}
+                      <span className="topic-tail"><bdi dir="ltr"><Marked text={m.topic} matcher={matcher} /></bdi></span>
+                    </strong>
+                    <div
+                      className={
+                        active ? "payload-preview is-collapsed" : "payload-preview"
+                      }
+                      aria-hidden={active || undefined}
+                    >
+                      <div>
+                        <p>
+                          {messageSize(m) === 0 ? tr("（空消息）") : (
+                            <Marked text={displayPayload(m, initialView)} matcher={matcher} preview />
+                          )}
+                        </p>
+                      </div>
+                    </div>
+                  </div>
                 <span>{m.qos}</span>
                 <span>{messageSize(m)} B</span>
                 <ChevronRight />
               </button>
-              {active && (
+              <DetailCollapse open={active}>
                 <MessageDetail
                   key={initialView}
                   matcher={matcher}
@@ -325,7 +332,7 @@ export function MessageList({
                   favorite={favorite}
                   tell={tell}
                 />
-              )}
+              </DetailCollapse>
             </article>
           );
         })}
@@ -334,7 +341,7 @@ export function MessageList({
   );
 }
 
-function Marked({
+export function Marked({
   text,
   matcher,
   preview,
@@ -413,6 +420,79 @@ function Marked({
         {mark(p)}
       </span>
     ));
+}
+
+export function prefersReducedMotion() {
+  return (
+    typeof window !== "undefined" &&
+    window.matchMedia("(prefers-reduced-motion: reduce)").matches
+  );
+}
+
+export function DetailCollapse({
+  open,
+  onExited,
+  children,
+}: {
+  open: boolean;
+  onExited?: () => void;
+  children: React.ReactNode;
+}) {
+  const [rendered, setRendered] = useState(open);
+  const [shown, setShown] = useState(open);
+  const onExitedRef = useRef(onExited);
+  onExitedRef.current = onExited;
+
+  useEffect(() => {
+    if (open) {
+      setRendered(true);
+      if (prefersReducedMotion()) {
+        setShown(true);
+        return;
+      }
+      let inner = 0;
+      const outer = requestAnimationFrame(() => {
+        inner = requestAnimationFrame(() => setShown(true));
+      });
+      return () => {
+        cancelAnimationFrame(outer);
+        if (inner) cancelAnimationFrame(inner);
+      };
+    }
+    setShown(false);
+    if (!rendered) return;
+    if (prefersReducedMotion()) {
+      setRendered(false);
+      onExitedRef.current?.();
+      return;
+    }
+    const timer = window.setTimeout(() => {
+      setRendered(false);
+      onExitedRef.current?.();
+    }, 260);
+    return () => window.clearTimeout(timer);
+  }, [open, rendered]);
+
+  if (!rendered) return null;
+
+  return (
+    <div
+      className={shown ? "detail-collapse is-open" : "detail-collapse"}
+      aria-hidden={!open || undefined}
+      onTransitionEnd={(event) => {
+        if (
+          event.target === event.currentTarget &&
+          event.propertyName === "grid-template-rows" &&
+          !open
+        ) {
+          setRendered(false);
+          onExitedRef.current?.();
+        }
+      }}
+    >
+      <div>{children}</div>
+    </div>
+  );
 }
 
 export function MessageDetail({

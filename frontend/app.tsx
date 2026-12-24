@@ -586,7 +586,8 @@ function App() {
       blankConnection,
     timer = useRef<number>(0);
   const side = useSideDetail(c.id);
-  const split = side.enabled && !side.overlay && messagePage === "live" && connections.length > 0;
+  const isMessagePage = messagePage === "live" || messagePage === "archive";
+  const split = side.enabled && !side.overlay && isMessagePage && connections.length > 0;
   const [sidebarRatio, setSidebarRatio] = useState(() => {
     const ratio = Number(localStorage.getItem(sidebarRatioKey));
     return ratio > 0 && ratio < 1 ? ratio : null;
@@ -2197,6 +2198,7 @@ function App() {
         qos: c.qos,
         retain: c.retain,
       }, c.literalTopic);
+      setUndoFill(null);
       if (!c.real) tell(result);
     } catch (error) {
       if (sequence === sendSequence.current) {
@@ -2989,11 +2991,14 @@ function App() {
                 <nav className="message-pages">
                   {(["live", "archive", "events"] as const).map((page) => (
                     <button key={page} aria-pressed={messagePage === page}
-                      onClick={() => setMessagePage(page)}>
+                      onClick={() => {
+                        if (page !== messagePage) side.select(undefined);
+                        setMessagePage(page);
+                      }}>
                       {page === "live" ? t("ui.messageHistory") : page === "archive" ? t("ui.history") : t("connectionLog")}
                     </button>
                   ))}
-                  {messagePage === 'live' && <button className="mode-toggle"
+                  {isMessagePage && <button className="mode-toggle"
                     title={side.enabled ? tr("行内展开") : tr("右侧详情")}
                     aria-label={side.enabled ? tr("行内展开") : tr("右侧详情")}
                     onClick={side.toggle}><PanelRight />{side.enabled ? tr("行内展开") : tr("右侧详情")}</button>}
@@ -3016,6 +3021,7 @@ function App() {
               )}
               {messagePage === "archive" ? (
                 <MessageArchive key={c.id} profileId={c.id} name={c.name}
+                  sideMode={side.enabled} selectedId={side.selected?.id} select={side.select}
                   fill={fillFromMessage} real={c.real} logs={c.logs} defaultView={receiveView}
                   tolerant={tolerant} tell={tell} />
               ) : messagePage === "events" ? (
@@ -3041,18 +3047,6 @@ function App() {
                       ))}
                     </div>
                     <span className="match-count">{tr("匹配 {{shown}} / 共 {{total}} 条", { shown: visible.length, total: c.logs.length })}</span>
-                    <FilterPresets key={c.id} id={c.id} subscriptions={actualSubMap}
-                      current={{ filter, direction, query, exclude, matchCase, regex }}
-                      invalid={badQuery || badExclude || timedOut || (!!filter && !actualFilter)}
-                      apply={preset => {
-                        filterBy(preset.filter);
-                        show(preset.direction);
-                        search(preset.query);
-                        setExclude(preset.exclude);
-                        setExcludeOpen(!!preset.exclude);
-                        setMatchCase(preset.matchCase);
-                        setRegex(preset.regex);
-                      }} />
                     {(messageFilter || matchCase || regex) && (
                       <button className="icon clear-filters" title={tr("清除全部筛选")} aria-label={tr("清除全部筛选")} onClick={clearMessageFilters}><FilterX /></button>
                     )}
@@ -3088,6 +3082,18 @@ function App() {
                     <button className={excludeOpen || exclude ? "icon active" : "icon"}
                       title={tr("内容排除")} aria-label={tr("内容排除")} aria-expanded={excludeOpen}
                       onClick={() => setExcludeOpen(!excludeOpen)}><ListFilter /></button>
+                    <FilterPresets key={c.id} id={c.id} subscriptions={actualSubMap}
+                      current={{ filter, direction, query, exclude, matchCase, regex }}
+                      invalid={badQuery || badExclude || timedOut || (!!filter && !actualFilter)}
+                      apply={preset => {
+                        filterBy(preset.filter);
+                        show(preset.direction);
+                        search(preset.query);
+                        setExclude(preset.exclude);
+                        setExcludeOpen(!!preset.exclude);
+                        setMatchCase(preset.matchCase);
+                        setRegex(preset.regex);
+                      }} />
                     <Icon
                       title={paused ? tr("恢复跟随") : tr("暂停滚动")}
                       active={!!paused}
@@ -3389,10 +3395,10 @@ function App() {
                   </button>
                 </footer>
               </section>
-              {side.enabled && messagePage === 'live' && !settingsOpen && (
-                <SideDetail panel={side} logs={c.logs} visible={visible} matcher={matcher}
+              {side.enabled && isMessagePage && !settingsOpen && (
+                <SideDetail panel={side} archive={messagePage === "archive"} logs={c.logs} visible={visible} matcher={matcher}
                   receiveView={receiveView} tolerant={tolerant} fill={fillFromMessage}
-                  favorite={favoriteFromMessage} tell={tell} />
+                  favorite={messagePage === "archive" ? undefined : favoriteFromMessage} tell={tell} />
               )}
             </>
           )}

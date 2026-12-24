@@ -78,7 +78,20 @@ func TestMessages(t *testing.T) {
 	read("a", MessageQuery{Limit: 5, Topic: "%", Direction: "tx", From: m.Timestamp, To: m.Timestamp}, 1)
 	read("a", MessageQuery{Limit: 5, Topic: "%"}, 1)
 	read("a", MessageQuery{Limit: 5, Topic: "你好"}, 1)
-	read("a", MessageQuery{Limit: 5, Topic: "A"}, 1)
+	read("a", MessageQuery{Limit: 5, Topic: "A", MatchCase: true}, 1)
+	read("a", MessageQuery{Limit: 5, Topic: "a", MatchCase: false}, 2)
+	read("a", MessageQuery{Limit: 5, Topic: `a[x%]\d`, Regex: true}, 2)
+	read("a", MessageQuery{Limit: 5, Topic: `AX\d`, Regex: true, MatchCase: false}, 1)
+	read("a", MessageQuery{Limit: 5, Topic: `AX\d`, Regex: true, MatchCase: true}, 0)
+	read("a", MessageQuery{Limit: 5, Exclude: "你好"}, 1)
+	read("a", MessageQuery{Limit: 5, Exclude: "你好", MatchCase: true}, 1)
+	read("a", MessageQuery{Limit: 5, Topic: "a", Exclude: "你.", Regex: true}, 1)
+	if _, err := s.Messages("a", MessageQuery{Limit: 5, Topic: "[", Regex: true}); err == nil {
+		t.Fatal("expected invalid search regex error")
+	}
+	if _, err := s.Messages("a", MessageQuery{Limit: 5, Exclude: "[", Regex: true}); err == nil {
+		t.Fatal("expected invalid exclude regex error")
+	}
 	read("a", MessageQuery{Limit: 5, From: m.Timestamp + 1}, 0)
 	read("a", MessageQuery{Limit: 5, To: rows[1].Timestamp - 1}, 0)
 	prev := read("a", MessageQuery{Limit: 5, Before: m.ID}, 1)[0]

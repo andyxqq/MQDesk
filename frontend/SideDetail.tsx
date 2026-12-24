@@ -57,6 +57,7 @@ export function useSideDetail(connection: string) {
 
 export function SideDetail({
   panel,
+  archive,
   logs,
   visible,
   matcher,
@@ -67,13 +68,14 @@ export function SideDetail({
   tell,
 }: {
   panel: ReturnType<typeof useSideDetail>;
+  archive?: boolean;
   logs: Message[];
   visible: Message[];
   matcher: MessageSearch;
   receiveView: View;
   tolerant: boolean;
   fill: (message: Message) => void;
-  favorite: (message: Message) => void;
+  favorite?: (message: Message) => void;
   tell: (text: string) => void;
 }) {
   const { selected: m, width, resize, overlay, toggle } = panel;
@@ -102,7 +104,7 @@ export function SideDetail({
     return () => window.removeEventListener("keydown", escape);
   }, [toggle, overlay, m]);
   if (overlay && !m) return null;
-  const hidden = m && !visible.some((row) => row.id === m.id);
+  const hidden = !archive && m && !visible.some((row) => row.id === m.id);
   const view = m?.sent ? (m.binary ? "Hex" : "Text") : receiveView;
   return (
     <>

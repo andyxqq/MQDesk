@@ -1,9 +1,12 @@
 package storage
 
 import (
+	"context"
 	"database/sql"
 	"errors"
 	"log"
+	"regexp"
+	"strings"
 	"time"
 
 	"mqdesk/internal/mqtt"
@@ -18,6 +21,9 @@ type MessagePolicy struct {
 type MessageQuery struct {
 	Live      bool   `json:"live"`
 	Topic     string `json:"topic"`
+	Exclude   string `json:"exclude"`
+	MatchCase bool   `json:"matchCase"`
+	Regex     bool   `json:"regex"`
 	From      int64  `json:"from"`
 	To        int64  `json:"to"`
 	Direction string `json:"direction"`
@@ -233,13 +239,58 @@ func (s *Store) Messages(profileID string, q MessageQuery) ([]Message, error) {
 	if q.Limit < 1 || q.Limit > 501 || q.Before < 0 {
 		return nil, errors.New("消息分页参数无效")
 	}
+	goFilter := q.Regex || q.Exclude != "" || (q.Topic != "" && !q.MatchCase)
+	var matchTopic, matchExclude func(topic, body string) bool
+	if goFilter {
+		if q.Regex {
+			flags := ""
+			if !q.MatchCase {
+				flags = "(?i)"
+			}
+			var topicRe, excludeRe *regexp.Regexp
+			var err error
+			if q.Topic != "" {
+				topicRe, err = regexp.Compile(flags + q.Topic)
+				if err != nil {
+					return nil, errors.New("搜索正则表达式无效")
+				}
+			}
+			if q.Exclude != "" {
+				excludeRe, err = regexp.Compile(flags + q.Exclude)
+				if err != nil {
+					return nil, errors.New("排除正则表达式无效")
+				}
+			}
+			matchTopic = func(topic, body string) bool {
+				return topicRe == nil || topicRe.MatchString(topic) || topicRe.MatchString(body)
+			}
+			matchExclude = func(_, body string) bool {
+				return excludeRe != nil && excludeRe.MatchString(body)
+			}
+		} else {
+			norm := func(s string) string {
+				if q.MatchCase {
+					return s
+				}
+				return strings.ToLower(s)
+			}
+			term := norm(q.Topic)
+			omitted := norm(q.Exclude)
+			matchTopic = func(topic, body string) bool {
+				return term == "" || strings.Contains(norm(topic), term) || strings.Contains(norm(body), term)
+			}
+			matchExclude = func(_, body string) bool {
+				return omitted != "" && strings.Contains(norm(body), omitted)
+			}
+		}
+	}
 	query := `SELECT id,timestamp,sent,topic,qos,retain,payload FROM messages WHERE profile_id=?`
 	args := []any{profileID}
 	if q.Live {
 		query += ` AND id>COALESCE((SELECT last_id FROM live_message_clear WHERE profile_id=?),0)`
 		args = append(args, profileID)
 	}
-	if q.Topic != "" {
+	if q.Topic != "" && !goFilter {
 		query += ` AND (instr(topic,?)>0 OR instr(payload,CAST(? AS BLOB))>0)`
 		args = append(args, q.Topic, q.Topic)
 	}
@@ -271,7 +322,18 @@ func (s *Store) Messages(profileID string, q MessageQuery) ([]Message, error) {
 	if err := expireMessages(s.db, s.policy); err != nil {
 		return nil, err
 	}
-	rows, err := s.db.Query(query+` ORDER BY id DESC LIMIT ?`, append(args, q.Limit)...)
+	ctx := context.Background()
+	cancel := func() {}
+	if goFilter {
+		ctx, cancel = context.WithTimeout(ctx, 3*time.Second)
+	}
+	defer cancel()
+	sqlQuery := query + ` ORDER BY id DESC`
+	if !goFilter {
+		sqlQuery += ` LIMIT ?`
+		args = append(args, q.Limit)
+	}
+	rows, err := s.db.QueryContext(ctx, sqlQuery, args...)
 	if err != nil {
 		return nil, err
 	}
@@ -279,6 +341,9 @@ func (s *Store) Messages(profileID string, q MessageQuery) ([]Message, error) {
 	remaining := 16 << 20 // Same byte budget as appendLiveMessages.
 	result := []Message{}
 	for rows.Next() {
+		if goFilter && ctx.Err() != nil {
+			return nil, errors.New("搜索超时，请缩小时间范围或简化表达式")
+		}
 		var m Message
 		var payload any
 		if err := rows.Scan(&m.ID, &m.Timestamp, &m.Sent, &m.Topic, &m.QoS, &m.Retain, &payload); err != nil {
@@ -290,6 +355,15 @@ func (s *Store) Messages(profileID string, q MessageQuery) ([]Message, error) {
 		case []byte:
 			m.Binary = v
 		}
+		if goFilter {
+			body := m.Text
+			if m.Binary != nil {
+				body = string(m.Binary)
+			}
+			if matchExclude(m.Topic, body) || !matchTopic(m.Topic, body) {
+				continue
+			}
+		}
 		m.Size = len(m.Text) + len(m.Binary)
 		if q.Live && m.Size+len(m.Topic) > remaining {
 			if m.Size+len(m.Topic) > 16<<20 {
@@ -299,6 +373,12 @@ func (s *Store) Messages(profileID string, q MessageQuery) ([]Message, error) {
 		}
 		remaining -= m.Size + len(m.Topic)
 		result = append(result, m)
+		if goFilter && len(result) >= q.Limit {
+			break
+		}
+	}
+	if goFilter && ctx.Err() != nil {
+		return nil, errors.New("搜索超时，请缩小时间范围或简化表达式")
 	}
 	return result, rows.Err()
 }
