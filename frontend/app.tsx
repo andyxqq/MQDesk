@@ -26,6 +26,7 @@ import {
   ArrowDownLeft,
   ArrowUpRight,
   Search,
+  ListFilter,
   Pin,
   PinOff,
   Pause,
@@ -529,6 +530,9 @@ function App() {
     [folded, setFolded] = useState<string[]>([]),
     [filter, filterBy] = useState(""),
     [query, search] = useState(""),
+    [exclude, setExclude] = useState(""),
+    [excludeOpen, setExcludeOpen] = useState(false),
+    [matchCase, setMatchCase] = useState(false),
     [direction, show] = useState("全部"),
     [expanded, setExpanded] = useState(
       () => new Set<string>(seed.slice(-1).map((message) => message.id)),
@@ -1386,9 +1390,7 @@ function App() {
     setSubscriptionMenu(null);
     setSettingsOpen(false);
     setScheduledOpen(false);
-    filterBy("");
-    search("");
-    show("全部");
+    clearMessageFilters();
     setExpanded(new Set());
     pause(false);
     open(false);
@@ -1646,15 +1648,28 @@ function App() {
       return new Set(c.logs.filter((m) => next.has(m.id)).map((m) => m.id));
     });
   }
+  function clearMessageFilters() {
+    filterBy("");
+    search("");
+    show("全部");
+    setExclude("");
+    setExcludeOpen(false);
+    setMatchCase(false);
+  }
   const messageFilter = useMemo(() => {
-    if (!filter && direction === "全部" && !query) return null;
-    const term = query.toLowerCase();
-    return (m: Message) =>
-        (!filter || (!!actualFilter && matches(actualFilter, m.topic))) &&
-        (direction === "全部" || m.sent === (direction === "发送")) &&
-        (!term ||
-          (m.topic + " " + displayPayload(m, m.sent ? undefined : receiveView)).toLowerCase().includes(term));
-  }, [filter, actualFilter, direction, query, receiveView]);
+    if (!filter && direction === "全部" && !query && !exclude) return null;
+    const normalize = (value: string) => matchCase ? value : value.toLowerCase();
+    const term = normalize(query);
+    const omitted = normalize(exclude);
+    return (m: Message) => {
+      if (filter && (!actualFilter || !matches(actualFilter, m.topic))) return false;
+      if (direction !== "全部" && m.sent !== (direction === "发送")) return false;
+      const topicMatch = !term || normalize(m.topic).includes(term);
+      if (topicMatch && !omitted) return true;
+      const body = normalize(displayPayload(m, m.sent ? undefined : receiveView));
+      return (!omitted || !body.includes(omitted)) && (topicMatch || body.includes(term));
+    };
+  }, [filter, actualFilter, direction, query, exclude, matchCase, receiveView]);
   const visible = useMemo(
     () => messageFilter ? c.logs.filter(messageFilter) : c.logs,
     [c.logs, messageFilter],
@@ -3005,6 +3020,12 @@ function App() {
                         onChange={(e) => search(e.target.value)}
                       />
                     </label>
+                    <button className={matchCase ? "icon active" : "icon"}
+                      title={tr("区分大小写")} aria-label={tr("区分大小写")} aria-pressed={matchCase}
+                      onClick={() => setMatchCase(!matchCase)}>Aa</button>
+                    <button className={excludeOpen || exclude ? "icon active" : "icon"}
+                      title={tr("内容排除")} aria-label={tr("内容排除")} aria-expanded={excludeOpen}
+                      onClick={() => setExcludeOpen(!excludeOpen)}><ListFilter /></button>
                     <Icon
                       title={paused ? tr("恢复跟随") : tr("暂停滚动")}
                       active={!!paused}
@@ -3018,12 +3039,26 @@ function App() {
                       <Trash2 />
                     </Icon>
                   </header>
-                  {filter && (
-                    <button className="chip" onClick={() => filterBy("")}>
-                      {actualFilter ?? filter}
-                      <X />
-                    </button>
-                  )}
+                  <div className="message-filters">
+                    {filter && <button className="chip" onClick={() => filterBy("")}>
+                      <span>{actualFilter ?? filter}</span><X />
+                    </button>}
+                    {excludeOpen ? (
+                      <label className="search">
+                        <input autoFocus type="search" aria-label={tr("内容排除")}
+                          placeholder={tr("隐藏正文包含该内容的消息")} value={exclude}
+                          onChange={(e) => setExclude(e.target.value)} />
+                      </label>
+                    ) : exclude && (
+                      <button className="chip" title={exclude} onClick={() => setExclude("")}>
+                        <span>{tr("内容排除")} · {exclude}</span><X />
+                      </button>
+                    )}
+                    <span>{tr("匹配 {{shown}} / 共 {{total}} 条", { shown: visible.length, total: c.logs.length })}</span>
+                    {(messageFilter || matchCase) && (
+                      <button className="clear-filters" onClick={clearMessageFilters}>{tr("清除全部筛选")}</button>
+                    )}
+                  </div>
                   <div className="gridrow headings">
                     <span>{t("ui.time")}</span>
                     <span>{t("ui.direction")}</span>
@@ -3034,6 +3069,7 @@ function App() {
                   </div>
                   <MessageList
                     messages={visible}
+                    clearFilters={clearMessageFilters}
                     receiveView={receiveView}
                     hasLogs={c.logs.length > 0}
                     paused={paused}

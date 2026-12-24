@@ -79,6 +79,7 @@ export function MessageList({
   messages,
   receiveView,
   hasLogs,
+  clearFilters,
   paused,
   pause,
   tolerant,
@@ -92,6 +93,7 @@ export function MessageList({
   messages: Message[];
   receiveView: View;
   hasLogs: boolean;
+  clearFilters: () => void;
   paused: false | "manual" | "auto";
   pause: (value: false | "auto") => void;
   tolerant: boolean;
@@ -150,7 +152,9 @@ export function MessageList({
       {!messages.length && (
         <div className="empty">
           {hasLogs
-            ? tr("没有匹配的消息")
+            ? <>{tr("没有匹配的消息")}<br />
+                <button className="clear-filters" onClick={clearFilters}>{tr("清除全部筛选")}</button>
+              </>
             : tr("暂无消息，发送一条指令试试")}
         </div>
       )}

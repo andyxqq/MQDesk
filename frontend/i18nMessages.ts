@@ -551,6 +551,16 @@ export const enMessages: Record<string, string> = {
   "z_jo2_iof_hm9_rvp_1ee2_3f_3f_2t_36_36_33_36_3h_3h": "Failed to reorder: {{error}}",
   // 接收
   "z_jol_jzq": "Received",
+  // 区分大小写
+  "z_gfu_g7a_hlz_i6n_g49": "Match case",
+  // 内容排除
+  "z_g3p_i49_jo2_tpg": "Exclude content",
+  // 隐藏正文包含该内容的消息
+  "z_tqo_qfj_l7n_k1z_ged_gmj_rmt_g3p_i49_nes_lmw_j1r": "Hide messages containing this text in the payload",
+  // 匹配 {{shown}} / 共 {{total}} 条
+  "z_gft_sp9_w_3f_3f_37_2w_33_3b_32_3h_3h_w_1b_w_g35_w_3f_3f_38_33_38_2p_30_3h_3h_w_kf5": "{{shown}} / {{total}} matched",
+  // 清除全部筛选
+  "z_lqd_tpg_g2w_smg_od7_sg9": "Clear all filters",
   // 搜索主题或消息
   "z_jrw_opu_fgb_u54_jdi_lmw_j1r": "Search topic or message",
   // 搜索名称或主题
