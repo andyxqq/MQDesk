@@ -1,0 +1,27 @@
+aside header.connections-heading {
+  flex-wrap: wrap;
+  gap: 4px 1px;
+  padding-left: 3px;
+}
+.connections-heading small {
+  margin-inline: 4px;
+}
+.connections-heading .connection-search {
+  flex: 1 0 95%;
+  padding: 2px 3px 2px 9px;
+  margin: 2px 3px;
+}
+.nav.search-hit {
+  outline: 2px solid var(--blue);
+  outline-offset: -2px;
+}
+.connections-heading ~ .group-connections .nav {
+  scroll-margin-top: 82px;
+}
+.pin-path {
+  display: block;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  color: var(--mute);
+  font-weight: 400;
+}

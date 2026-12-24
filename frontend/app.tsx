@@ -8,6 +8,7 @@ import {
   useMemo,
   type ReactNode,
 } from "react";
+import { connectionList, togglePin } from "./connectionList";
 import { useRowSort } from "./useRowSort";
 import { flushSync } from "react-dom";
 import { createRoot } from "react-dom/client";
@@ -23,6 +24,8 @@ import {
   ArrowDownLeft,
   ArrowUpRight,
   Search,
+  Pin,
+  PinOff,
   Pause,
   Play,
   Copy,
@@ -140,6 +143,7 @@ import {
 import "./style.css";
 import "./dark.css";
 import "./motion.css";
+import "./connectionList.css";
 import {
   previewTopic,
   resolveSubscriptionsSafe,
@@ -410,6 +414,7 @@ const initial: Connection[] = !showDemos ? [] : [
   };
 });
 const groupsKey = "mqdesk.groups";
+const pinsKey = "mqdesk.pinnedConnections";
 const connectionOrderKey = "mqdesk.connectionOrder";
 function inSavedOrder<T>(rows: T[], order: string[], key: (row: T) => string) {
   if (!order.length) return rows;
@@ -681,6 +686,25 @@ function App() {
     const path = pending.pop()!;
     groups.push(path);
     pending.push(...[...(children.get(path) ?? [])].reverse());
+  }
+  const [pins, setPins] = useState(() => storedNames(pinsKey));
+  const [connectionQuery, setConnectionQuery] = useState<string | null>(null);
+  const [cursor, setCursor] = useState(-1);
+  const searchInput = useRef<HTMLInputElement>(null);
+  const { sections, filtering, count } = connectionList(
+    orderedConnections, groups, folded, pins, connectionQuery ?? "",
+  );
+  const results = connectionQuery === null ? [] : sections.flatMap(
+    (section) => section.collapsed ? [] : section.items,
+  );
+  const highlighted = results[cursor]?.id;
+  useEffect(() => {
+    if (highlighted) document.querySelector(".nav.search-hit")?.scrollIntoView({ block: "nearest" });
+  }, [highlighted]);
+  function updateSearch(value: string | null) {
+    if (value !== null) searchInput.current?.closest("section")?.scrollTo(0, 0);
+    setConnectionQuery(value);
+    setCursor(-1);
   }
   async function moveConnection(
     id: string,
@@ -1434,6 +1458,15 @@ function App() {
         if (initial.some((profile) => profile.id === c.id))
           localStorage.setItem(hiddenDemoKey(c.id), "1");
       }
+      if (pins.includes(c.id)) {
+        const next = togglePin(pins, c.id);
+        setPins(next);
+        try {
+          localStorage.setItem(pinsKey, JSON.stringify(next));
+        } catch (error) {
+          tell(tr("保存排序失败：{{error}}", { error: String(error) }));
+        }
+      }
       stop(c);
       const remaining = connections.filter((profile) => profile.id !== c.id);
       setConnections((current) =>
@@ -2077,17 +2110,27 @@ function App() {
             </header>
           )}
           <section
+            onKeyDown={(event) => {
+              if (event.key === "Escape" && connectionQuery !== null && !event.nativeEvent.isComposing) {
+                event.preventDefault();
+                updateSearch(null);
+              }
+            }}
             style={
               connections.length && sidebarRatio
                 ? sidebarSection(1 - sidebarRatio)
                 : undefined
             }
           >
-            <header {...rootDrop}>
-              {showRoot ? (
+            <header className="connections-heading" {...(!filtering && rootDrop)}>
+              {showRoot && !filtering ? (
                 tr("移到根目录")
               ) : (
-                <>{t("connections")}<small>{connections.length}</small>
+                <>{t("connections")}<small aria-live="polite">{count}</small>
+                  <Icon title={tr("搜索连接")} active={connectionQuery !== null}
+                    onClick={() => updateSearch(connectionQuery === null ? "" : null)}>
+                    <Search />
+                  </Icon>
                 </>
               )}
               <div className="grow" />
@@ -2129,24 +2172,46 @@ function App() {
                   </button>
                 ))}
               </div>
+              {connectionQuery !== null && (
+                <label className="search connection-search">
+                  <input
+                    autoFocus
+                    ref={searchInput}
+                    aria-label={tr("搜索连接")}
+                    placeholder={tr("名称、主机或 Client ID")}
+                    value={connectionQuery}
+                    onChange={(event) => updateSearch(event.target.value)}
+                    onKeyDown={(event) => {
+                      if (event.nativeEvent.isComposing) return;
+                      if (results.length && event.key === "Enter") {
+                        event.preventDefault();
+                        switchTo(highlighted ?? results[0].id);
+                      } else if (results.length && ["ArrowDown", "ArrowUp"].includes(event.key)) {
+                        event.preventDefault();
+                        const step = event.key === "ArrowDown" ? 1 : -1;
+                        const start = cursor < 0 && step < 0 ? 0 : cursor;
+                        setCursor((start + step + results.length) % results.length);
+                      }
+                    }}
+                  />
+                  <Icon title={tr("清空搜索")} onClick={() => { updateSearch(""); searchInput.current?.focus(); }}><X /></Icon>
+                </label>
+              )}
             </header>
-            {["", ...groups]
-              .filter(
-                (group) => !folded.some((path) => group.startsWith(path + "/")),
-              )
-              .map((group) => (
-                <Fragment key={group}>
+            {filtering && !count && <p role="status">{tr("没有匹配的连接")}</p>}
+            {sections.map(({ group, pinned, collapsed, items }) => (
+                <Fragment key={pinned ? "pins" : "group:" + group}>
                   {group && (
                     <button
                       className="folder"
-                      {...sortable(
+                      {...(!filtering && sortable(
                         `folder:${parentOf(group)}`,
                         group,
                         groups,
                         (path) => path,
                         (next) => saveOrder(groupsKey, next, setCreatedGroups),
                         group,
-                      )}
+                      ))}
                       style={{
                         paddingLeft: 7 + 16 * (group.split("/").length - 1),
                       }}
@@ -2160,9 +2225,10 @@ function App() {
                           y: event.clientY,
                         });
                       }}
-                      aria-expanded={!folded.includes(group)}
+                      aria-expanded={!collapsed}
+                      aria-disabled={filtering}
                       onClick={() =>
-                        setFolded((current) =>
+                        !filtering && setFolded((current) =>
                           current.includes(group)
                             ? current.filter((name) => name !== group)
                             : [...current, group],
@@ -2176,13 +2242,11 @@ function App() {
                   )}
                   <div
                     className="group-connections"
-                    inert={folded.includes(group)}
-                    aria-hidden={folded.includes(group)}
+                    inert={collapsed}
+                    aria-hidden={collapsed}
                   >
                     <div>
-                      {orderedConnections
-                        .filter((item) => item.group === group)
-                        .map((item) => {
+                      {items.map((item) => {
                           const scheduledCount = (
                             scheduledByProfile.get(item.id) ?? []
                           ).filter((task) => task.enabled).length;
@@ -2191,9 +2255,11 @@ function App() {
                           return (
                             <button
                               key={item.id}
-                              {...connectionRow(item.id, group)}
+                              {...(!filtering && !pinned && connectionRow(item.id, group))}
+                              title={pinned ? item.group || tr("根目录") : undefined}
                               className={
                                 "nav " +
+                                (highlighted === item.id ? "search-hit " : "") +
                                 (group ? "" : "root-connection ") +
                                 (c.id === item.id ? "chosen" : "")
                               }
@@ -2216,8 +2282,10 @@ function App() {
                               }}
                               onClick={() => switchTo(item.id)}
                             >
-                              <Server />
-                              <span>{item.name}</span>
+                              {pinned ? <Pin /> : <Server />}
+                              <span>{item.name}
+                                {pinned && <small className="pin-path">{item.group || tr("根目录")}</small>}
+                              </span>
                               {item.unread > 0 && (
                                 <small
                                   className="unread-nav-badge"
@@ -2496,6 +2564,11 @@ function App() {
                 () => copyAddress(brokerAddress(menuConnection)),
               ],
               [<Copy />, tr("复制Host"), () => copyAddress(menuConnection.host)],
+              [
+                pins.includes(menuConnection.id) ? <PinOff /> : <Pin />,
+                pins.includes(menuConnection.id) ? tr("取消置顶") : tr("置顶"),
+                () => saveOrder(pinsKey, togglePin(pins, menuConnection.id), setPins),
+              ],
               [<Copy />, tr("复制配置"), () => cloneConnection(menuConnection)],
               [
                 <SquarePen />,

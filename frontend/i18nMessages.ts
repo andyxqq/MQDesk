@@ -933,6 +933,18 @@ export const enMessages: Record<string, string> = {
   "z_sf2_jol_irm_im0_ffx_k31_k52_n5d_w_1u_36_33_2z_2t_36_w_gk1_ikj_1edo_l7n_im0_k31_irk_ff1_fmi_r8m_gk1_9he": "Published by the broker on unexpected disconnect; not triggered by a normal disconnect.",
   // 连接成功
   "z_sf2_jol_jdc_gbj": "Connected successfully",
+  // 搜索连接
+  "z_jrw_opu_sf2_jol": "Search connections",
+  // 名称、主机或 Client ID
+  "z_glp_o34_9hd_fgb_ke2_jdi_w_1v_30_2x_2t_32_38_w_21_1w": "Name, host or Client ID",
+  // 清空搜索
+  "z_lqd_o6y_jrw_opu": "Clear search",
+  // 没有匹配的连接
+  "z_lgh_kcp_gft_sp9_nes_sf2_jol": "No matching connections",
+  // 置顶
+  "z_p66_u46": "Pin",
+  // 取消置顶
+  "z_gk6_lmw_p66_u46": "Unpin",
   // 连接操作 {{name}}
   "z_sf2_jol_jwt_foc_w_3f_3f_32_2p_31_2t_3h_3h": "Connection actions {{name}}",
   // 连接记录
