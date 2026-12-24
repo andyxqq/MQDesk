@@ -48,7 +48,7 @@ export function FailureSummary({
         <button onClick={edit}>{tr("编辑连接")}</button>
         <button onClick={logs}>{tr("查看日志")}</button>
         <button disabled={connecting} onClick={retry}>
-          {failure.retryAt ? tr("立即重试") : tr("重新连接")}
+          {failure.topics ? tr("重试订阅") : failure.retryAt ? tr("立即重试") : tr("重新连接")}
         </button>
         {failure.retryAt && <button onClick={stop}>{tr("停止重试")}</button>}
       </div>

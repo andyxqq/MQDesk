@@ -529,6 +529,8 @@ export const enMessages: Record<string, string> = {
   "z_j1e_hl9_rky_tmt_hm9_rvp_1edo_ik2_k31_irk_sf2_jol": "Failed to restore subscriptions; disconnected",
   // {{count}} 条新消息
   "z_3f_3f_2r_33_39_32_38_3h_3h_w_kf5_k34_lmw_j1r": "{{count}} new messages",
+  // 重试订阅
+  "z_sst_rmd_rky_tmt": "Retry subscriptions",
   // 恢复跟随
   "z_j1e_hl9_s0v_tqn": "Restore follow",
   // 所有连接可用

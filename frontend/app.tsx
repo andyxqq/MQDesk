@@ -1039,6 +1039,19 @@ function App() {
     session?.close();
     patchProfile(profile.id, { mqttState: "offline", online: false, connectionFailed: false, failure: undefined, rejectedTopics: [] });
   }
+  async function retrySubscriptions(session: { id: string }) {
+    subscriptionWrites.current.add(c.id);
+    try {
+      const failures = await setMQTTSubscriptions(session.id, filters(actualSubs));
+      if (sessions.current.get(c.id) === session)
+        reportSubscriptions(c, failures ?? []);
+    } catch (error) {
+      if (sessions.current.get(c.id) === session)
+        tell(redact(String(error), c.password, c.path));
+    } finally {
+      subscriptionWrites.current.delete(c.id);
+    }
+  }
   async function reorderSubscriptions(subscriptions: Sub[]) {
     if (subscriptionWrites.current.has(c.id))
       return tell(tr("正在更新订阅，请稍候"));
@@ -2347,6 +2360,8 @@ function App() {
                             <button
                               key={item.id}
                               {...(!filtering && !pinned && connectionRow(item.id, group))}
+                              aria-label={item.name}
+                              aria-description={item.failure ? tr("失败详情") : undefined}
                               title={pinned ? item.group || tr("根目录") : undefined}
                               className={
                                 "nav " +
@@ -2937,10 +2952,9 @@ function App() {
                     const session = sessions.current.get(c.id);
                     if (c.failure?.attempt && session) {
                       void retryMQTT(session.id, c.failure.attempt).catch(() => tell(tr("重试失败")));
-                    } else if (!session || c.online) {
-                      if (session) stop(c, tr("重新连接"));
-                      start(c);
-                    }
+                    } else if (session && c.online && c.failure?.topics) {
+                      void retrySubscriptions(session);
+                    } else if (!session) start(c);
                   }} />
               )}
               {messagePage === "archive" ? (

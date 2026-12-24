@@ -1126,6 +1126,7 @@ try {
             .filter(m => (!q.before || m.id < q.before) && m.topic.includes(q.topic)).slice(0,q.limit);
         }
         if (method === 'Desktop.SaveProfile') { window.savedProfile = args[0]; return; }
+        if (method === 'Desktop.RetryNow') { window.retryAttempt = args[1]; return; }
         if (method === 'Desktop.Connect') {
           window.connectConfig = args[2];
           window.emitMQTT = args.at(-1).receive;
@@ -1192,11 +1193,22 @@ try {
   assert.equal(config.sessionExpiry, 120);
   await page.evaluate(() => {
     window.emitMQTT({ state: 'connecting' });
-    window.emitMQTT({ state: 'retrying', detail: `认证失败 ${window.connectConfig.password} CONNACK 0x87` });
+    window.emitMQTT({ state: 'retrying', attempt: 1, retryAt: Date.now() + 5000,
+      detail: `连接失败: MQTT CONNACK 0x86: 认证失败 ${window.connectConfig.password} ?token=hidden` });
+  });
+  const failure = page.locator('.failure-summary');
+  await failure.locator('summary').click();
+  assert.match(await failure.innerText(), /认证失败 · MQTT 5.0 CONNACK 0x86/);
+  assert(!(await failure.innerText()).includes(config.password));
+  assert(!(await failure.innerText()).includes('hidden'));
+  await btn('立即重试').click();
+  assert.equal(await page.evaluate(() => window.retryAttempt), 1);
+  await page.evaluate(() => {
     window.emitMQTT({ state: 'connecting' });
     window.emitMQTT({ state: 'online', elapsedMs: 31, sessionPresent: true, subscriptionCount: 2 });
     window.emitMQTT({ publishError: '定时发布失败 sensor/up' });
   });
+  await failure.waitFor({state:'detached'});
   const publish = page.locator('.publish .primary');
   await page.getByLabel('发布主题').fill('test');
   await publish.click();
@@ -1220,7 +1232,7 @@ try {
   assert.match(text, /CONNACK 0x00 · 31 ms · 已恢复会话 · 有效订阅 2 个/);
   assert.match(text, /定时发布失败 sensor\/up/);
   assert.match(text, /延迟失败/);
-  assert.match(text, /认证失败 \*\*\* CONNACK 0x87/);
+  assert.match(text, /CONNACK 0x86: 认证失败 \*\*\*/);
   assert(!text.includes(config.password));
   await page.getByLabel('日志级别').selectOption('警告');
   assert.equal(await events.locator('.event-row').count(), 1);
@@ -1229,7 +1241,8 @@ try {
   await page.evaluate(() => { navigator.clipboard.writeText = async text => { window.logCopy = text; }; });
   await btn('复制筛选结果').click();
   const copied = await page.evaluate(() => window.logCopy);
-  assert.match(copied, /错误  认证失败 \*\*\*/);
+  assert.match(copied, /错误  认证失败 · MQTT 5.0 .*认证失败 \*\*\*/);
+  assert(!copied.includes(config.password) && !copied.includes('hidden'));
   assert(!copied.includes('延迟失败'));
   await btn('复制单条日志').click();
   assert.equal(await page.evaluate(() => window.logCopy), copied);
