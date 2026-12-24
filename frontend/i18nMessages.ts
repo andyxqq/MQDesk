@@ -923,6 +923,70 @@ export const enMessages: Record<string, string> = {
   "z_sf2_jol_gk8_ssv": "Connection variables",
   // 连接名称
   "z_sf2_jol_glp_o34": "Connection name",
+  // 订阅失败
+  "z_rky_tmt_hm9_rvp": "Subscription failed",
+  // 检查失败 Topic 的格式和订阅权限。
+  "z_kow_kit_hm9_rvp_w_2c_33_34_2x_2r_w_nes_kl8_irz_gp8_rky_tmt_keb_tow_9he": "Check the failed topic format and subscription permissions.",
+  // 会话被接管
+  "z_fmi_rml_qzv_jol_of5": "Session taken over",
+  // 检查其他客户端是否使用了相同的 Client ID。
+  "z_kow_kit_g3a_fkm_i3m_jef_oa7_k6n_gme_fpb_n54_fie_ni0_glo_nes_w_1v_30_2x_2t_32_38_w_21_1w_9he": "Check whether another client is using the same Client ID.",
+  // 认证失败
+  "z_rl0_rlt_hm9_rvp": "Invalid credentials",
+  // 检查用户名和密码。
+  "z_kow_kit_n54_jef_glp_gp8_i4m_npd_9he": "Check the username and password.",
+  // 无权连接
+  "z_k4g_keb_sf2_jol": "Connection not authorized",
+  // 核对账号的 Broker 连接权限。
+  "z_kl4_i61_rvq_gl3_nes_w_1u_36_33_2z_2t_36_w_sf2_jol_keb_tow_9he": "Check whether this account may connect to the broker.",
+  // Broker 拒绝连接
+  "z_1u_36_33_2z_2t_36_w_jiq_p25_sf2_jol": "Broker rejected the connection",
+  // 核对协议版本和 Broker 日志。
+  "z_kl4_i61_ggf_rla_mko_kdo_gp8_w_1u_36_33_2z_2t_36_w_k4l_ixj_9he": "Check the protocol version and broker logs.",
+  // 连接中断
+  "z_sf2_jol_ffx_k31": "Connection lost",
+  // 检查网络和 Broker 日志。
+  "z_kow_kit_p5d_p24_gp8_w_1u_36_33_2z_2t_36_w_k4l_ixj_9he": "Check the network and broker logs.",
+  // DNS 解析失败
+  "z_1w_26_2b_w_r8j_kgg_hm9_rvp": "DNS lookup failed",
+  // 检查主机拼写、DNS 和当前网络。
+  "z_kow_kit_fgb_ke2_jjw_g49_9hd_1w_26_2b_w_gp8_itv_g99_p5d_p24_9he": "Check the hostname spelling, DNS and current network.",
+  // 端口拒绝连接
+  "z_oa7_gkj_jiq_p25_sf2_jol": "Connection refused",
+  // 核对地址、端口和服务监听状态。
+  "z_kl4_i61_h80_h8g_9hd_oa7_gkj_gp8_kct_gbl_ngx_gmk_mnq_iyp_9he": "Check the address, port and whether the broker is listening.",
+  // 核对地址、端口、网络和服务监听状态。
+  "z_kl4_i61_h80_h8g_9hd_oa7_gkj_9hd_p5d_p24_gp8_kct_gbl_ngx_gmk_mnq_iyp_9he": "Check the address, port, network and whether the broker is listening.",
+  // TLS 握手失败
+  "z_2c_24_2b_w_jq9_jez_hm9_rvp": "TLS handshake failed",
+  // 核对主机名与证书中的域名。
+  "z_kl4_i61_fgb_ke2_glp_ff2_rlt_fhi_ffx_nes_hcv_glp_9he": "Check that the hostname matches the certificate.",
+  // 检查证书有效期和系统时间。
+  "z_kow_kit_rlt_fhi_kcp_k08_kdb_gp8_oor_p27_k52_tmc_9he": "Check the certificate validity dates and system clock.",
+  // 核对 TLS 设置、证书链和受信任的 CA。
+  "z_kl4_i61_w_2c_24_2b_w_rlq_p66_9hd_rlt_fhi_tfi_gp8_gk7_fs1_fln_nes_w_1v_1t_9he": "Check TLS settings, the certificate chain and trusted CA.",
+  // 核对地址、协议和 Broker 日志。
+  "z_kl4_i61_h80_h8g_9hd_ggf_rla_gp8_w_1u_36_33_2z_2t_36_w_k4l_ixj_9he": "Check the address, protocol and broker logs.",
+  // 最近失败 {{stamp}} · 连续 {{count}} 次
+  "z_kcg_sep_hm9_rvp_w_3f_3f_37_38_2p_31_34_3h_3h_w_53_w_sf2_p2l_w_3f_3f_2r_33_39_32_38_3h_3h_w_l5t": "Last failure {{stamp}} · {{count}} consecutive failures",
+  // 下次尝试 {{time}}
+  "z_fez_l5t_i71_rmd_w_3f_3f_38_2x_31_2t_3h_3h": "Next attempt {{time}}",
+  // 脱敏技术详情
+  "z_pip_k0f_jgg_kdr_rmu_j45": "Redacted technical details",
+  // 编辑连接
+  "z_p3q_scx_sf2_jol": "Edit connection",
+  // 查看日志
+  "z_kit_nij_k4l_ixj": "View logs",
+  // 立即重试
+  "z_o97_ghf_sst_rmd": "Retry now",
+  // 重新连接
+  "z_sst_k34_sf2_jol": "Reconnect",
+  // 停止重试
+  "z_fvg_l7m_sst_rmd": "Stop retrying",
+  // 失败详情
+  "z_hm9_rvp_rmu_j45": "Failure details",
+  // 重试失败
+  "z_sst_rmd_hm9_rvp": "Retry failed",
   // 连接失败
   "z_sf2_jol_hm9_rvp": "Connection failed",
   // 连接失败：桌面端仅支持 MQTT 3.1.1 和 5.0

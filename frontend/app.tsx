@@ -60,6 +60,8 @@ import {
   type LogEntry,
 } from "./connectionEvents";
 import { ConnectionLog } from "./ConnectionLog";
+import { FailureSummary } from "./FailureSummary";
+import { failureInfo, nextFailure, redact, type Failure, type SubscriptionFailure } from "./connectionFailure";
 import {
   appendLiveMessages,
   liveMessageLimit,
@@ -103,6 +105,7 @@ import {
   addBrowserHistory,
   browserPublishHistory,
   connectMQTT,
+  retryMQTT,
   deleteBrowserProfileData,
   deleteFavorite,
   deleteProfile,
@@ -241,6 +244,9 @@ function connection(
     group: "",
     real: false,
     mqttState: "offline" as MQTTState,
+    failure: undefined as Failure | undefined,
+    failureHidden: false,
+    rejectedTopics: [] as string[],
     connectionFailed: false,
     username: "",
     password: "",
@@ -835,16 +841,76 @@ function App() {
                 level,
                 lines,
                 profile.password,
+                profile.path,
               ),
             }
           : item,
       ),
     );
   }
+  function reportFailure(
+    profile: Connection,
+    raw: string,
+    attempt?: number,
+    retryAt?: number,
+    topics?: string,
+  ) {
+    const detail = redact(raw, profile.password, profile.path);
+    const stamp = new Date().toLocaleString();
+    const diagnosis = failureInfo(raw, !!topics);
+    const packet = topics
+      ? raw.match(/MQTT (SUBACK 0x[\da-f]{2})/i)?.[1]
+      : raw.match(/^(?:连接失败|连接中断): MQTT (\w+ 0x[\da-f]{2})/i)?.[1];
+    record(
+      profile,
+      "错误",
+      `${tr(diagnosis.stage)} · MQTT ${profile.version} · ${detail} · ${tr(diagnosis.hint)}`,
+    );
+    setConnections((prev) =>
+      prev.map((item) =>
+        item.id !== profile.id
+          ? item
+          : {
+              ...item,
+              failureHidden:
+                item.failure?.detail === detail && item.failureHidden,
+              failure: nextFailure(item.failure, {
+                detail,
+                stamp,
+                attempt,
+                retryAt,
+                topics,
+                diagnosis,
+                packet,
+                version: profile.version,
+              }),
+            },
+      ),
+    );
+  }
+  function reportSubscriptions(
+    profile: Connection,
+    failures: SubscriptionFailure[],
+  ) {
+    const rejectedTopics = failures.map((f) => f.topic).sort();
+    patchProfile(profile.id, { rejectedTopics });
+    if (failures.length) {
+      const lines = failures.map((f) => f.topic + " · " + f.detail).sort();
+      reportFailure(
+        profile,
+        lines.join(" | "),
+        undefined,
+        undefined,
+        redact(rejectedTopics.join(", "), profile.password, profile.path),
+      );
+    } else {
+      patchProfile(profile.id, { failure: undefined });
+    }
+  }
   function start(profile: Connection) {
     if (!supported(profile)) {
-      record(profile, "错误", tr("连接失败：桌面端仅支持 MQTT 3.1.1 和 5.0"));
-      return tell(tr("桌面端仅支持 MQTT 3.1.1 和 5.0，无法连接此配置"));
+      patchProfile(profile.id, { connectionFailed: true });
+      return reportFailure(profile, "连接失败：桌面端仅支持 MQTT 3.1.1 和 5.0");
     }
     if (sessions.current.has(profile.id)) return;
     const id = crypto.randomUUID();
@@ -911,6 +977,9 @@ function App() {
         elapsedMs,
         sessionPresent,
         subscriptionCount,
+        failures,
+        attempt,
+        retryAt,
         publishError,
       }) => {
         if (sessions.current.get(profile.id)?.id !== id) return;
@@ -933,7 +1002,8 @@ function App() {
             `${result}${profile.version === "5.0" ? " · CONNACK 0x00" : ""} · ${elapsedMs ?? 0} ms · ${sessionPresent ? tr("已恢复会话") : tr("新会话")} · ${tr("有效订阅 {{count}} 个", { count: subscriptionCount ?? 0 })}`,
           );
         }
-        if (detail) record(profile, "错误", detail);
+        if (state === "online") reportSubscriptions(profile, failures ?? []);
+        if (detail) reportFailure(profile, detail, attempt, retryAt);
         if (state === "retrying") {
           retries++;
           record(
@@ -954,8 +1024,10 @@ function App() {
             online: state === "online",
           });
         }
-        if (detail)
-          tell(tr("{{name}}：{{detail}}", { name: profile.name, detail }));
+        if (state === "connecting") {
+          setConnections((prev) => prev.map((item) => item.id === profile.id && item.failure
+            ? { ...item, failure: { ...item.failure, retryAt: undefined } } : item));
+        }
       },
     );
     sessions.current.set(profile.id, { id, close });
@@ -965,7 +1037,7 @@ function App() {
     const session = sessions.current.get(profile.id);
     sessions.current.delete(profile.id);
     session?.close();
-    patchProfile(profile.id, { mqttState: "offline", online: false });
+    patchProfile(profile.id, { mqttState: "offline", online: false, connectionFailed: false, failure: undefined, rejectedTopics: [] });
   }
   async function reorderSubscriptions(subscriptions: Sub[]) {
     if (subscriptionWrites.current.has(c.id))
@@ -1007,9 +1079,10 @@ function App() {
     const action = variables ? tr("保存变量") : tr("保存订阅");
     subscriptionWrites.current.add(c.id);
     let applied = false;
+    let failures: SubscriptionFailure[] = [];
     try {
       if (session) {
-        await setMQTTSubscriptions(session.id, filters(next));
+        failures = (await setMQTTSubscriptions(session.id, filters(next))) ?? [];
         applied = true;
       }
       if (c.real) {
@@ -1031,17 +1104,19 @@ function App() {
       }
       const reason = tr("{{action}}失败：{{error}}", {
         action,
-        error: String(error),
+        error: redact(String(error), c.password, c.path),
       });
       record(c, "错误", reason);
       return tell(reason);
     } finally {
       subscriptionWrites.current.delete(c.id);
     }
+    if (session && sessions.current.get(c.id) === session && (c.online || failures.length))
+      reportSubscriptions(c, failures);
     record(
       c,
       "信息",
-      ...subscriptionChanges(actualSubs, next, c.online).slice(-1000),
+      ...subscriptionChanges(actualSubs, next, c.online, failures).slice(-1000),
     );
     if (skippedEnabled.length) {
       record(
@@ -2296,7 +2371,10 @@ function App() {
                                   y: event.clientY,
                                 });
                               }}
-                              onClick={() => switchTo(item.id)}
+                              onClick={() => {
+                                switchTo(item.id);
+                                if (item.failure) patchProfile(item.id, { failureHidden: false });
+                              }}
                             >
                               {pinned ? <Pin /> : <Server />}
                               <span>{item.name}
@@ -2333,6 +2411,7 @@ function App() {
                                   {scheduledCount}
                                 </small>
                               )}
+                              {item.failure && <small className="failure-toggle">{tr("失败详情")}</small>}
                               <i className={statusClass(item)} />
                             </button>
                           );
@@ -2449,9 +2528,11 @@ function App() {
                           {s.alias || s.topic}
                           <small>
                             {s.enabled
-                              ? skippedSubMap.has(s.topic)
-                                ? tr("QoS {{qos}} · 待设变量", { qos: s.qos })
-                                : tr("QoS {{qos}}", { qos: s.qos })
+                              ? c.rejectedTopics.includes(actualSubMap.get(s.topic) ?? s.topic)
+                                ? tr("订阅失败")
+                                : skippedSubMap.has(s.topic)
+                                  ? tr("QoS {{qos}} · 待设变量", { qos: s.qos })
+                                  : tr("QoS {{qos}}", { qos: s.qos })
                               : tr("已禁用")}
                           </small>
                         </span>
@@ -2765,6 +2846,13 @@ function App() {
                               ? tr("连接失败")
                               : tr("未连接")}
                     </b>
+                    {c.failure && (
+                      <button className="failure-toggle" aria-expanded={!c.failureHidden}
+                        aria-controls={c.failureHidden ? undefined : "connection-failure"}
+                        onClick={() => patch({ failureHidden: !c.failureHidden })}>
+                        {tr("失败详情")} ×{c.failure.count}
+                      </button>
+                    )}
                   </div>
                   <p>
                     {brokerAddress(c, false)} <em /> MQTT {c.version}
@@ -2838,6 +2926,23 @@ function App() {
                     </button>
                   ))}
                 </nav>
+              {c.failure && !c.failureHidden && (
+                <FailureSummary key={c.id} failure={c.failure} name={redact(c.name, c.password, c.path)}
+                  connecting={c.mqttState === "connecting" || subscriptionWrites.current.has(c.id)}
+                  edit={() => dialog("连接设置")}
+                  logs={() => { setMessagePage("events"); patch({ failureHidden: true }); }}
+                  stop={() => stop(c, tr("取消重连"))}
+                  retry={() => {
+                    if (subscriptionWrites.current.has(c.id)) return;
+                    const session = sessions.current.get(c.id);
+                    if (c.failure?.attempt && session) {
+                      void retryMQTT(session.id, c.failure.attempt).catch(() => tell(tr("重试失败")));
+                    } else if (!session || c.online) {
+                      if (session) stop(c, tr("重新连接"));
+                      start(c);
+                    }
+                  }} />
+              )}
               {messagePage === "archive" ? (
                 <MessageArchive key={c.id} profileId={c.id} name={c.name}
                   fill={fillFromMessage} real={c.real} logs={c.logs} defaultView={receiveView}
@@ -3497,6 +3602,8 @@ function App() {
                     const reconnect = c.real && sessions.current.has(c.id);
                     if (reconnect) stop(c, tr("连接设置已修改，断开原连接"));
                     patch({
+                      failure: undefined,
+                      connectionFailed: false,
                       path: v.path,
                       caPem: v.caPem,
                       sessionExpiry: v.sessionExpiry,
@@ -3655,6 +3762,7 @@ function ConnectionForm({
       },
   );
   const [paste, setPaste] = useState<ReturnType<typeof parseBrokerPaste>>(null);
+  const [focus] = useState(current?.failure?.diagnosis.field ?? "name");
   const ws = draft.protocol === "ws" || draft.protocol === "wss";
   const tls = draft.protocol === "mqtts" || draft.protocol === "wss";
   const [error, setError] = useState("");
@@ -3697,7 +3805,7 @@ function ConnectionForm({
             {tr("连接名称")}
             <input
               required
-              autoFocus
+              autoFocus={focus === "name"}
               pattern=".*\S.*"
               placeholder={tr("开发环境")}
               value={draft.name}
@@ -3745,6 +3853,7 @@ function ConnectionForm({
               required
               placeholder={draft.real ? "broker.example.com" : "localhost"}
               pattern="\S+"
+              autoFocus={focus === "host"}
               value={draft.host}
               onPaste={(event) => {
                 const result = parseBrokerPaste(
@@ -3766,6 +3875,7 @@ function ConnectionForm({
               type="number"
               min="1"
               max="65535"
+              autoFocus={focus === "port"}
               value={draft.port}
               onChange={(e) => set({ ...draft, port: e.target.value })}
             />
@@ -3778,6 +3888,7 @@ function ConnectionForm({
               required
               pattern="/[^#\s]*"
               placeholder="/mqtt"
+              autoFocus={focus === "path"}
               value={draft.path}
               onChange={(e) => {
                 setPaste(null);
@@ -3817,6 +3928,7 @@ function ConnectionForm({
               rows={3}
               spellCheck={false}
               placeholder={tr("留空使用系统信任库，始终校验服务器证书和主机名")}
+              autoFocus={focus === "caPem"}
               value={draft.caPem}
               onChange={(e) => set({ ...draft, caPem: e.target.value })}
             />
@@ -3826,6 +3938,7 @@ function ConnectionForm({
           Client ID
           <input
             required
+            autoFocus={focus === "client"}
             value={draft.client}
             onChange={(e) => set({ ...draft, client: e.target.value })}
           />
@@ -3837,6 +3950,7 @@ function ConnectionForm({
                 {tr("用户名")}
                 <input
                   autoComplete="off"
+                  autoFocus={focus === "username"}
                   value={draft.username}
                   onChange={(e) => set({ ...draft, username: e.target.value })}
                 />
@@ -3868,6 +3982,7 @@ function ConnectionForm({
           <label>
             {tr("MQTT 版本")}
             <select
+              autoFocus={focus === "version"}
               value={draft.version}
               onChange={(e) => set({ ...draft, version: e.target.value })}
             >

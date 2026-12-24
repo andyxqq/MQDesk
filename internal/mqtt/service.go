@@ -56,14 +56,22 @@ type Message struct {
 	Size   int    `json:"size"`
 }
 
+type SubscriptionFailure struct {
+	Topic  string `json:"topic"`
+	Detail string `json:"detail"`
+}
+
 type Event struct {
-	State             string   `json:"state,omitempty"`
-	Detail            string   `json:"detail,omitempty"`
-	Message           *Message `json:"message,omitempty"`
-	ElapsedMS         int64    `json:"elapsedMs,omitempty"`
-	SessionPresent    bool     `json:"sessionPresent,omitempty"`
-	SubscriptionCount int      `json:"subscriptionCount,omitempty"`
-	PublishError      string   `json:"publishError,omitempty"`
+	Failures          []SubscriptionFailure `json:"failures,omitempty"`
+	Attempt           int                   `json:"attempt,omitempty"`
+	RetryAt           int64                 `json:"retryAt,omitempty"`
+	State             string                `json:"state,omitempty"`
+	Detail            string                `json:"detail,omitempty"`
+	Message           *Message              `json:"message,omitempty"`
+	ElapsedMS         int64                 `json:"elapsedMs,omitempty"`
+	SessionPresent    bool                  `json:"sessionPresent,omitempty"`
+	SubscriptionCount int                   `json:"subscriptionCount,omitempty"`
+	PublishError      string                `json:"publishError,omitempty"`
 }
 
 type sessionStore interface {
@@ -89,6 +97,8 @@ type session struct {
 	applied       map[string]byte
 	record        func(Message)
 	publishErrors chan string
+	attempt       int
+	retry         chan struct{}
 }
 
 var sequence atomic.Uint64
@@ -198,15 +208,43 @@ func (service *Service) Run(ctx context.Context, profileID, id string, cfg Confi
 		if !cfg.AutoReconnect {
 			return emit(Event{State: "offline", Detail: err.Error()})
 		}
-		if err := emit(Event{State: "retrying", Detail: err.Error()}); err != nil {
+		delay := time.Duration(cfg.RetrySeconds) * time.Second
+		retry := make(chan struct{}, 1)
+		s.mu.Lock()
+		s.attempt++
+		s.retry = retry
+		attempt := s.attempt
+		s.mu.Unlock()
+		retryAt := time.Now().Add(delay)
+		if err := emit(Event{State: "retrying", Detail: err.Error(), Attempt: attempt, RetryAt: retryAt.UnixMilli()}); err != nil {
 			return err
 		}
-		timer := time.NewTimer(time.Duration(cfg.RetrySeconds) * time.Second)
+		timer := time.NewTimer(time.Until(retryAt))
 		select {
 		case <-ctx.Done():
 			timer.Stop()
 			return ctx.Err()
+		case <-retry:
+			timer.Stop()
 		case <-timer.C:
+		}
+		if ctx.Err() != nil {
+			return ctx.Err()
+		}
+	}
+}
+
+// Wake only the wait shown in the UI. Late clicks cannot skip a later delay.
+func (service *Service) RetryNow(id string, attempt int) {
+	if value, ok := service.sessions.Load(id); ok {
+		s := value.(*session)
+		s.mu.Lock()
+		defer s.mu.Unlock()
+		if attempt == s.attempt && s.retry != nil {
+			select {
+			case s.retry <- struct{}{}:
+			default:
+			}
 		}
 	}
 }
@@ -258,10 +296,11 @@ func (s *session) runClient(cfg Config, opts paho.ClientOptions, emit func(Event
 			err = s.save(s.applied)
 		}
 	}
+	var failures []SubscriptionFailure
 	if err == nil {
-		err = s.apply(ctx, client, s.desired)
+		failures, err = s.apply(ctx, client, s.desired)
 	}
-	count := len(s.desired)
+	count := len(s.applied)
 	if err == nil {
 		s.client = client
 	}
@@ -269,7 +308,7 @@ func (s *session) runClient(cfg Config, opts paho.ClientOptions, emit func(Event
 	if err != nil {
 		return err
 	}
-	if err := emit(Event{State: "online", ElapsedMS: elapsed, SessionPresent: present, SubscriptionCount: count}); err != nil {
+	if err := emit(Event{State: "online", ElapsedMS: elapsed, SessionPresent: present, SubscriptionCount: count, Failures: failures}); err != nil {
 		return err
 	}
 	for {
@@ -302,7 +341,7 @@ func wait(ctx context.Context, token paho.Token, timeout time.Duration) error {
 }
 
 // apply holds the session mutex. Track confirmed changes for persistent sessions.
-func (s *session) apply(ctx context.Context, client brokerClient, filters map[string]byte) (err error) {
+func (s *session) apply(ctx context.Context, client brokerClient, filters map[string]byte) (failures []SubscriptionFailure, err error) {
 	if s.save != nil {
 		before := maps.Clone(s.applied)
 		defer func() {
@@ -316,7 +355,11 @@ func (s *session) apply(ctx context.Context, client brokerClient, filters map[st
 			continue
 		}
 		if err := client.subscribe(ctx, topic, qos); err != nil {
-			return fmt.Errorf("订阅 %q 失败: %w", topic, err)
+			if _, rejected := err.(subscriptionRejected); !rejected {
+				return nil, fmt.Errorf("订阅 %q 失败: %w", topic, err)
+			}
+			failures = append(failures, SubscriptionFailure{Topic: topic, Detail: err.Error()})
+			continue
 		}
 		s.applied[topic] = qos
 	}
@@ -325,11 +368,11 @@ func (s *session) apply(ctx context.Context, client brokerClient, filters map[st
 			continue
 		}
 		if err := client.unsubscribe(ctx, topic); err != nil {
-			return fmt.Errorf("取消订阅 %q 失败: %w", topic, err)
+			return nil, fmt.Errorf("取消订阅 %q 失败: %w", topic, err)
 		}
 		delete(s.applied, topic)
 	}
-	return nil
+	return failures, nil
 }
 
 // DisconnectAll gives active clients time to send DISCONNECT before an update.
@@ -350,30 +393,33 @@ func (service *Service) DisconnectAll(ctx context.Context) {
 	}
 }
 
-func (service *Service) SetSubscriptions(id string, filters map[string]byte) error {
+func (service *Service) SetSubscriptions(id string, filters map[string]byte) ([]SubscriptionFailure, error) {
 	if err := validateFilters(filters); err != nil {
-		return err
+		return nil, err
 	}
 	value, ok := service.sessions.Load(id)
 	if !ok {
-		return ErrOffline
+		return nil, ErrOffline
 	}
 	s := value.(*session)
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	if err := s.ctx.Err(); err != nil {
-		return err
+		return nil, err
 	}
+	var failures []SubscriptionFailure
 	if s.client != nil {
-		if err := s.apply(s.ctx, s.client, filters); err != nil {
-			if rollback := s.apply(s.ctx, s.client, s.desired); rollback != nil {
-				return errors.Join(err, rollback)
+		var err error
+		failures, err = s.apply(s.ctx, s.client, filters)
+		if err != nil {
+			if _, rollback := s.apply(s.ctx, s.client, s.desired); rollback != nil {
+				return nil, errors.Join(err, rollback)
 			}
-			return err
+			return nil, err
 		}
 	}
 	s.desired = filters
-	return nil
+	return failures, nil
 }
 
 func (service *Service) PublishByProfile(profileID, topic string, qos byte, retain bool, text string) (Message, error) {

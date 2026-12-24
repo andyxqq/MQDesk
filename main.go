@@ -185,7 +185,11 @@ func (d Desktop) Connect(ctx context.Context, profileID, id string, cfg mqtt.Con
 	return d.mqtt.Run(ctx, profileID, id, cfg, filters, channel.Send)
 }
 
-func (d Desktop) SetSubscriptions(id string, filters map[string]byte) error {
+func (d Desktop) RetryNow(id string, attempt int) {
+	d.mqtt.RetryNow(id, attempt)
+}
+
+func (d Desktop) SetSubscriptions(id string, filters map[string]byte) ([]mqtt.SubscriptionFailure, error) {
 	return d.mqtt.SetSubscriptions(id, filters)
 }
 

@@ -2,13 +2,16 @@ package mqtt
 
 import (
 	"context"
-	"errors"
+	"fmt"
 	"net"
 	"net/url"
 	"time"
 
 	paho "github.com/eclipse/paho.mqtt.golang"
 )
+
+// A negative SUBACK affects only the requested filter.
+type subscriptionRejected struct{ error }
 
 type brokerClient interface {
 	subscribe(context.Context, string, byte) error
@@ -35,6 +38,13 @@ func connectV3(ctx context.Context, opts paho.ClientOptions, receive func(Messag
 	token := c.Connect().(*paho.ConnectToken)
 	if err := wait(ctx, token, c.timeout); err != nil {
 		c.close()
+		select {
+		case <-token.Done():
+			if code := token.ReturnCode(); code >= 1 && code <= 5 {
+				err = fmt.Errorf("MQTT CONNACK 0x%02X: %w", code, err)
+			}
+		default:
+		}
 		return nil, false, err
 	}
 	return c, token.SessionPresent(), nil
@@ -48,8 +58,10 @@ func (c v3Client) subscribe(ctx context.Context, topic string, qos byte) error {
 	if err := wait(ctx, token, c.timeout); err != nil {
 		return err
 	}
-	if granted, ok := token.Result()[topic]; !ok || granted > 2 {
-		return errors.New("Broker 拒绝订阅")
+	if granted, ok := token.Result()[topic]; !ok {
+		return fmt.Errorf("missing MQTT SUBACK result")
+	} else if granted > 2 {
+		return subscriptionRejected{fmt.Errorf("MQTT SUBACK 0x%02X: Broker 拒绝订阅", granted)}
 	}
 	return nil
 }

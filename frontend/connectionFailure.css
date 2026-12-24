@@ -1,0 +1,40 @@
+.failure-toggle,
+.failure-summary strong {
+  color: var(--red-text, #b42332);
+}
+.failure-toggle {
+  flex-shrink: 0;
+  font-size: 12px;
+  text-decoration: underline;
+}
+.failure-summary {
+  flex: none;
+  max-height: 55%;
+  overflow: auto;
+  overflow-wrap: anywhere;
+  padding: 10px 14px;
+  border-bottom: 1px solid var(--line);
+  background: var(--field, #fff8f6);
+  color: var(--text, #242f41);
+  font-size: 13px;
+  line-height: 1.6;
+}
+.failure-summary summary {
+  cursor: pointer;
+}
+.failure-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px 16px;
+  margin-top: 5px;
+}
+.failure-actions button {
+  color: var(--blue);
+}
+.failure-actions button:disabled {
+  color: var(--mute);
+}
+.failure-toggle:focus-visible,
+.failure-summary :focus-visible {
+  outline: 2px solid var(--blue);
+}

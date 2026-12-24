@@ -1,4 +1,5 @@
 import type { ProfileSubscription } from "./profileTransfer";
+import { redact } from "./connectionFailure";
 import { tr } from "./i18n";
 
 export type Level = "信息" | "警告" | "错误";
@@ -10,10 +11,10 @@ export function appendEvents(
   level: Level,
   lines: string[],
   password: string,
+  path?: string,
 ) {
   const entries = lines.slice(-1000).map((line) => {
-    const safe = password ? line.replaceAll(password, "***") : line;
-    const text = safe.replace(/[\r\n\t]/g, " ");
+    const text = redact(line, password, path);
     return {
       stamp,
       level,
@@ -27,6 +28,7 @@ export function subscriptionChanges(
   before: ProfileSubscription[],
   after: ProfileSubscription[],
   online: boolean,
+  failures: { topic: string }[] = [],
 ) {
   const old = new Map(before.map((s) => [s.topic, s]));
   const next = new Map(after.map((s) => [s.topic, s]));
@@ -37,6 +39,7 @@ export function subscriptionChanges(
   }
   for (const s of after) {
     const prev = old.get(s.topic);
+    if (failures.some((failure) => failure.topic === s.topic)) continue;
     if (s.enabled && (!prev?.enabled || prev.qos !== s.qos))
       lines.push(
         `${tr(online ? "订阅成功" : "保存订阅配置")} ${s.topic} · QoS ${s.qos}`,

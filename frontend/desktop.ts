@@ -1,5 +1,6 @@
 import { formats, type PayloadFormat } from "./payload";
 import { tr } from "./i18n";
+import type { SubscriptionFailure } from "./connectionFailure";
 
 export type Message = {
   binary?: string;
@@ -531,6 +532,9 @@ export type MQTTConfig = {
 };
 export type MQTTState = "connecting" | "online" | "retrying" | "offline";
 type MQTTEvent = {
+  failures?: SubscriptionFailure[];
+  attempt?: number;
+  retryAt?: number;
   state?: MQTTState;
   detail?: string;
   message?: Message;
@@ -571,11 +575,15 @@ export function connectMQTT(
   return close;
 }
 
+export function retryMQTT(id: string, attempt: number) {
+  return desktop!.call("Desktop.RetryNow", id, attempt);
+}
+
 export function setMQTTSubscriptions(
   id: string,
   filters: Record<string, number>,
 ) {
-  return desktop!.call("Desktop.SetSubscriptions", id, filters);
+  return desktop!.call("Desktop.SetSubscriptions", id, filters) as Promise<SubscriptionFailure[] | null>;
 }
 
 export function publishMQTT(

@@ -96,6 +96,9 @@ func connectV5(ctx context.Context, cfg Config, receive func(Message), lost func
 		return nil, false, handshake.Err()
 	}
 	if err != nil {
+		if ack != nil && ack.ReasonCode >= 0x80 {
+			err = fmt.Errorf("MQTT CONNACK 0x%02X: %w", ack.ReasonCode, err)
+		}
 		return nil, false, err
 	}
 	go func() {
@@ -131,7 +134,7 @@ func (c *v5Client) subscribe(ctx context.Context, topic string, qos byte) error 
 	}
 	ack, err := c.client.Subscribe(ctx, &paho.Subscribe{Subscriptions: []paho.SubscribeOptions{{Topic: topic, QoS: qos}}})
 	if ack != nil && len(ack.Reasons) > 0 && ack.Reasons[0] >= 0x80 {
-		return fmt.Errorf("MQTT SUBACK 0x%02X: %w", ack.Reasons[0], err)
+		return subscriptionRejected{fmt.Errorf("MQTT SUBACK 0x%02X: %w", ack.Reasons[0], err)}
 	}
 	return err
 }
