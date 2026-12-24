@@ -44,6 +44,70 @@ try {
   await follow.getByTitle('暂停滚动').waitFor();
   await follow.close();
 
+  await testWorkspaceActions();
+  async function testWorkspaceActions() {
+    const view = await browser.newPage();
+    view.setDefaultTimeout(4000);
+    await view.goto(new URL('./dist/index.html', import.meta.url).href);
+    const button = name => view.getByRole('button', {name, exact:true});
+    const target = view.getByLabel('发布主题');
+    await target.fill('original/topic');
+    await view.getByLabel('Retain').check();
+    const originalCount = await view.locator('.messages').getAttribute('data-message-count');
+    for (const archive of [false, true]) {
+      if (archive) {
+        await button('历史消息').click();
+        await view.locator('.archive-results summary').first().click();
+      }
+      const source = view.locator(archive ? '.archive-results details[open] code' : 'article.expanded .payload strong').first();
+      const topic = await source.textContent();
+      await button('填入发布区').click();
+      assert.equal(await target.inputValue(), topic);
+      assert.equal(await view.getByLabel('Retain').isChecked(), false);
+      assert(await view.locator('.cm-content').evaluate(el => document.activeElement === el));
+      assert.equal(await view.locator('.messages').getAttribute('data-message-count'), originalCount);
+      await button('撤销').click();
+      assert.equal(await target.inputValue(), 'original/topic');
+      assert(await view.getByLabel('Retain').isChecked());
+    }
+    await button('连接设置').click();
+    const host = view.getByPlaceholder('localhost', {exact:true});
+    const paste = value => host.evaluate((el, value) => {
+      const clipboardData = new DataTransfer();
+      clipboardData.setData('text/plain', value);
+      el.dispatchEvent(new ClipboardEvent('paste', {bubbles:true, cancelable:true, clipboardData}));
+    }, value);
+    const oldHost = await host.inputValue();
+    await paste('wss://broker.example.com:443/iot?tenant=a%2Fb');
+    assert.equal(await host.inputValue(), 'broker.example.com');
+    await view.locator('dialog input').evaluateAll(inputs => inputs.map(el => el.value)).then(values => {
+      assert(values.includes('443') && values.includes('/iot?tenant=a%2Fb'));
+    });
+    await button('撤销').click();
+    await paste('mqtt://host:70000');
+    assert.equal(await host.inputValue(), oldHost);
+    await button('取消').click();
+    await button('调试环境').click();
+    await button('搜索连接').click();
+    const search = view.getByRole('textbox', {name:'搜索连接'});
+    await search.fill('127.0');
+    await search.press('ArrowDown');
+    await search.press('Enter');
+    await view.locator('.nav.chosen').filter({hasText:'本地调试'}).waitFor();
+    await search.press('Escape');
+    assert.equal(await button('调试环境').getAttribute('aria-expanded'), 'false');
+    await button('调试环境').click();
+    await button('本地调试').click({button:'right'});
+    await view.getByRole('menuitem',{name:'置顶'}).click();
+    await view.reload();
+    await view.locator('.nav').first().locator('.pin-path').waitFor();
+    assert.equal(await view.locator('.nav').count(), 3);
+    await view.locator('.nav').first().click({button:'right'});
+    await view.getByRole('menuitem',{name:'取消置顶'}).click();
+    assert.equal(await view.locator('.nav').nth(1).textContent(), '本地调试');
+    await view.close();
+  }
+
   await testBackup();
   async function testBackup() {
     const view = await browser.newPage();
