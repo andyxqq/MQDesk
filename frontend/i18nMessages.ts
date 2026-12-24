@@ -563,6 +563,22 @@ export const enMessages: Record<string, string> = {
   "z_lqd_tpg_g2w_smg_od7_sg9": "Clear all filters",
   // 正在搜索…
   "z_l7n_h7s_jrw_opu_6cm": "Searching…",
+  // 行内展开
+  "z_qx8_g3p_i8l_irk": "Inline details",
+  // 右侧详情
+  "z_gkz_fqf_rmu_j45": "Side details",
+  // 消息详情
+  "z_lmw_j1r_rmu_j45": "Message details",
+  // 选择一条消息查看详情
+  "z_sg9_jjd_feo_kf5_lmw_j1r_kit_nij_rmu_j45": "Select a message to view its details",
+  // 已被筛选隐藏，显示快照
+  "z_ik2_qzv_od7_sg9_tqo_qfj_1edo_k72_ny2_iy3_mef": "Hidden by filters. Showing a snapshot.",
+  // 已从实时缓存淘汰，显示快照
+  "z_ik2_fke_i3i_k52_p3n_i1k_lp4_lf4_1edo_k72_ny2_iy3_mef": "No longer in the live cache. Showing a snapshot.",
+  // 调整详情宽度
+  "z_rnn_k1g_rmu_j45_i4d_ip2": "Resize message details",
+  // 关闭详情
+  "z_g37_tm5_rmu_j45": "Close details",
   // 消息显示密度
   "z_lmw_j1r_k72_ny2_i4m_ip2": "Message density",
   // 紧凑

@@ -96,6 +96,81 @@ try {
   await find.getByRole('button', {name:'停止推送'}).click();
   await find.close();
 
+  {
+  const side = await browser.newPage({ viewport: { width: 1540, height: 900 } });
+  side.setDefaultTimeout(5000);
+  await side.goto(new URL('./dist/index.html', import.meta.url).href);
+  const sideAction = name => side.getByRole('button', {name, exact:true});
+  const panel = side.locator('.side-detail');
+  const entries = side.locator('.messages article .entry');
+  await sideAction('右侧详情').click();
+  await panel.getByText('选择一条消息查看详情').waitFor();
+  const divider = side.getByRole('separator', {name:'调整详情宽度'});
+  const handle = await divider.boundingBox();
+  const initialWidth = (await panel.boundingBox()).width;
+  await side.mouse.move(handle.x + 5, handle.y + 80);
+  await side.mouse.down();
+  await side.mouse.move(handle.x - 35, handle.y + 80);
+  await side.mouse.up();
+  assert.equal((await panel.boundingBox()).width, initialWidth + 40);
+  await side.reload();
+  await divider.waitFor();
+  assert.equal((await panel.boundingBox()).width, initialWidth + 40);
+  for (const index of [20, 21, 22]) {
+    const entry = entries.nth(index);
+    const topic = await entry.locator('strong').getAttribute('title');
+    await entry.click();
+    assert.equal(await panel.locator('.detail-scroll > strong').textContent(), topic);
+    assert.equal(await side.locator('article.expanded').count(), 0);
+  }
+  const snapshot = await panel.locator('pre').textContent();
+  await sideAction('模拟推送').click();
+  await side.locator('.new-messages').waitFor();
+  await sideAction('停止推送').click();
+  await side.getByPlaceholder('搜索主题或消息').fill('not-a-match-999');
+  await panel.getByText('已被筛选隐藏，显示快照').waitFor();
+  assert.equal(await panel.locator('pre').textContent(), snapshot);
+  await side.keyboard.press('Escape');
+  await side.locator('.messages:focus').waitFor();
+  await side.getByPlaceholder('搜索主题或消息').fill('');
+  await sideAction('右侧详情').click();
+  await entries.nth(2).click();
+  await changeDensity(side, 'compact');
+  await panel.locator('pre').waitFor();
+  await side.setViewportSize({width:680,height:820});
+  await side.locator('.side-detail.overlay').waitFor();
+  await side.keyboard.press('Escape');
+  await side.locator('.entry:focus').waitFor();
+  await side.setViewportSize({width:1540,height:900});
+  await sideAction('右侧详情').click();
+  if (await side.getByTitle('暂停滚动').count()) await side.getByTitle('暂停滚动').click();
+  await side.getByLabel('发布主题').fill('test/long-body');
+  await side.getByLabel('消息格式').selectOption('Text');
+  const sideEditor = side.locator('.publish .cm-content');
+  await sideEditor.press('ControlOrMeta+a');
+  await side.keyboard.insertText(JSON.stringify({text:'abcdef'.repeat(3000)}));
+  await side.locator('.publish .primary').click();
+  await side.locator('.publish .primary span').filter({hasText:'已发送'}).waitFor();
+  await side.locator('.messages').evaluate(el => { el.scrollTop = el.scrollHeight; });
+  await side.locator('.messages .payload p').filter({hasText:'abcdef'}).last().click();
+  await panel.locator('pre').filter({hasText:'abcdef'}).waitFor();
+  const beforeScroll = await side.locator('.messages').evaluate(el => el.scrollTop);
+  assert(await panel.locator('.detail-scroll').evaluate(el => { el.scrollTop = 300; return el.scrollTop > 0; }));
+  assert.equal(await side.locator('.messages').evaluate(el => el.scrollTop), beforeScroll);
+  await side.locator('.messages').evaluate(el => { el.scrollTop = 0; });
+  await side.locator('.messages article[data-index="3"] .entry').click();
+  assert.equal(await panel.locator('.detail-scroll').evaluate(el => el.scrollTop), 0);
+  await panel.getByText('填入发布区').click();
+  await side.getByText('已填入发布区').first().waitFor();
+  await side.locator('.nav').filter({hasText:'本地调试'}).click();
+  await panel.getByText('选择一条消息查看详情').waitFor();
+  await entries.last().click();
+  await sideAction('清空记录').click();
+  await sideAction('确认清空').click();
+  await panel.getByText('选择一条消息查看详情').waitFor();
+  await side.close();
+  }
+
   const presets = await browser.newPage();
   presets.setDefaultTimeout(5000);
   await presets.goto(new URL('./dist/index.html', import.meta.url).href);
@@ -1408,6 +1483,10 @@ try {
   await btn('连接').click();
   await page.locator('.name i.connecting').waitFor();
   await btn('暂停滚动').click();
+  await btn('右侧详情').click();
+  assert((await page.locator('.messages').boundingBox()).height >= 76);
+  await page.locator('.messages article .entry').click();
+  const evictedBody = await page.locator('.side-detail pre').textContent();
   await page.evaluate(() => {
     window.emitMQTT({ state: 'online' });
     for (let i = 0; i < 501; i++) {
@@ -1417,6 +1496,9 @@ try {
   });
   await page.locator('.messages[data-message-count="500"]').waitFor();
   assert.match(await page.locator('.stats').textContent(), /接收\s*501\s*1503 B\s*发送\s*1\s*2 B/);
+  await page.getByText('已从实时缓存淘汰，显示快照').waitFor();
+  assert.equal(await page.locator('.side-detail pre').textContent(), evictedBody);
+  await btn('关闭详情').click();
   await btn('501 条新消息').click();
   await btn('历史消息').click();
   await btn('下一页').click();

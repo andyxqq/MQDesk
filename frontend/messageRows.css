@@ -49,6 +49,48 @@ main > .settings-page { position: absolute; inset: 14px 16px; z-index: 3; }
   overflow-wrap: anywhere;
   line-height: 17px;
 }
+.message-panel .failure-summary { max-height: min(55%, max(74px, 100% - 310px)); }
+.message-panel .log { overflow: auto; }
+.log > .messages { min-height: 76px; flex: 1 0 76px; }
+.message-pages .mode-toggle { margin-left: auto; white-space: nowrap; gap: 5px; }
+.message-pages .mode-toggle svg { width: 15px; }
+.messages .selected-message > .entry { background: color-mix(in srgb, var(--blue) 12%, transparent); box-shadow: inset 3px 0 var(--blue); }
+main.split-details .publish footer { gap: 3px; padding-inline: 6px; overflow-x: auto; }
+main.split-details .publish footer button:not(.btn) { padding-inline: 4px; }
+main.split-details .publish footer kbd { display: none; }
+main.split-details .log > header { gap: 5px; padding-inline: 10px; }
+main.split-details .log > header .search { flex: 1 1 120px; min-width: 90px; }
+main.split-details .entry :is(.rx, .tx) { font-size: 11px; padding-inline: 3px; }
+main.split-details .message-panel .gridrow { grid-template-columns: 92px 76px minmax(0, 1fr) 32px 64px 16px; }
+main.split-details > .connection { grid-column: 1/-1; }
+main.split-details > :is(.message-panel, .publish, .panel-splitter) { grid-column: 1; }
+.detail-divider {
+  grid-area: 2 / 2 / -1 / 3;
+  cursor: col-resize;
+  touch-action: none;
+  display: grid;
+  place-items: center;
+}
+.detail-divider::before { content: ""; width: 3px; height: 48px; border-radius: 4px; background: var(--mute); opacity: .4; }
+.detail-divider:is(:hover, :focus-visible, :active)::before { background: var(--blue); opacity: 1; }
+.side-detail { grid-area: 2 / 3 / -1 / 4; }
+main:has(.side-detail.overlay) { position: relative; }
+.side-detail.overlay {
+  position: absolute;
+  grid-area: auto;
+  inset: var(--header-height) 8px 8px auto;
+  width: min(440px, 100% - 16px);
+  z-index: 5;
+  box-shadow: 0 10px 36px #10234538;
+}
+.side-detail header { justify-content: space-between; border-bottom: 1px solid var(--line); }
+.detail-scroll { overflow: auto; overscroll-behavior: contain; padding: 16px; overflow-wrap: anywhere; }
+.detail-scroll > strong { font: 600 14px var(--mono); }
+.detail-scroll [role="status"] { margin-bottom: 12px; border-left: 3px solid var(--blue); padding-left: 8px; }
+.detail-meta { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin: 12px 0; font: 12px var(--mono); }
+.side-detail .detail { margin: 0; }
+.side-detail .detail-actions { order: -1; margin: 0 0 10px; justify-content: start; }
+.side-detail pre { max-height: none; overflow: visible; }
 .message-panel { container: messages / inline-size; }
 @container messages (max-width: 610px) {
   .message-panel .headings { display: none; }

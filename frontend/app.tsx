@@ -17,6 +17,7 @@ import {
   Download,
   Plus,
   PanelLeft,
+  PanelRight,
   Power,
   SlidersHorizontal,
   Radio,
@@ -79,6 +80,7 @@ import { readMessages, clearLiveMessages } from "./archive";
 import { MessageArchive } from "./MessageArchive";
 import { FilterPresets, presetKey } from "./FilterPresets";
 import { useMessageSearch } from "./useMessageSearch";
+import { SideDetail, useSideDetail } from "./SideDetail";
 import { MessageList } from "./MessageList";
 import { messageDraft, snapshotDraft, type ComposerDraft } from "./messageDraft";
 import "./messageDraft.css";
@@ -582,6 +584,8 @@ function App() {
       connections[0] ??
       blankConnection,
     timer = useRef<number>(0);
+  const side = useSideDetail(c.id);
+  const split = side.enabled && !side.overlay && messagePage === "live" && connections.length > 0;
   const [sidebarRatio, setSidebarRatio] = useState(() => {
     const ratio = Number(localStorage.getItem(sidebarRatioKey));
     return ratio > 0 && ratio < 1 ? ratio : null;
@@ -1273,6 +1277,7 @@ function App() {
     if (!draft) return tell(tr("原始消息内容缺失或损坏，已保留草稿"));
     notice(null);
     patch(draft);
+    if (side.overlay) side.select(undefined);
     setUndoFill(snapshotDraft(c));
     setMessagePage("live");
     setEditorVersion((version) => version + 1);
@@ -2758,7 +2763,8 @@ function App() {
             }
           />
         )}
-        <main data-density={density}>
+        <main ref={side.main} data-density={density} className={split ? 'split-details' : undefined}
+          style={split ? { gridTemplateColumns: `minmax(0, 1fr) 12px ${side.width}px` } : undefined}>
           {settingsOpen && (
             <section className="panel workspace-page settings-page" aria-label={t("settings")}>
               <header>
@@ -2986,6 +2992,10 @@ function App() {
                       {page === "live" ? t("ui.messageHistory") : page === "archive" ? t("ui.history") : t("connectionLog")}
                     </button>
                   ))}
+                  {messagePage === 'live' && <button className="mode-toggle"
+                    title={side.enabled ? tr("行内展开") : tr("右侧详情")}
+                    aria-label={side.enabled ? tr("行内展开") : tr("右侧详情")}
+                    onClick={side.toggle}><PanelRight />{side.enabled ? tr("行内展开") : tr("右侧详情")}</button>}
                 </nav>
               {c.failure && !c.failureHidden && (
                 <FailureSummary key={c.id} failure={c.failure} name={redact(c.name, c.password, c.path)}
@@ -3093,6 +3103,9 @@ function App() {
                     {badQuery && <span role="alert">{tr("搜索正则表达式无效")}</span>}
                     {badExclude && <span role="alert">{tr("排除正则表达式无效")}</span>}
                     {timedOut && <span role="alert">{tr("正则搜索已中止，请修改表达式")}</span>}
+                    {side.enabled && side.overlay && !side.selected && (
+                      <span role="status">{tr("选择一条消息查看详情")}</span>
+                    )}
                     <FilterPresets key={c.id} id={c.id} subscriptions={actualSubMap}
                       current={{ filter, direction, query, exclude, matchCase, regex }}
                       invalid={badQuery || badExclude || timedOut || (!!filter && !actualFilter)}
@@ -3120,6 +3133,9 @@ function App() {
                   <MessageList
                     density={density}
                     readingPosition={readingPosition}
+                    sideMode={side.enabled}
+                    selectedId={side.selected?.id}
+                    select={side.select}
                     messages={visible}
                     matcher={matcher}
                     clearFilters={clearMessageFilters}
@@ -3372,6 +3388,11 @@ function App() {
                   </button>
                 </footer>
               </section>
+              {side.enabled && messagePage === 'live' && !settingsOpen && (
+                <SideDetail panel={side} logs={c.logs} visible={visible} matcher={matcher}
+                  receiveView={receiveView} tolerant={tolerant} fill={fillFromMessage}
+                  favorite={favoriteFromMessage} tell={tell} />
+              )}
             </>
           )}
         </main>
@@ -3478,6 +3499,7 @@ function App() {
                         return;
                       }
                       setExpanded(new Set());
+                      side.select(undefined);
                       pause(false);
                       patch({ logs: [], totals: countMessages([]) });
                       close();

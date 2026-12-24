@@ -84,6 +84,9 @@ function CopyButton({
 }
 
 export function MessageList({
+  sideMode,
+  selectedId,
+  select,
   density,
   readingPosition,
   messages,
@@ -102,6 +105,9 @@ export function MessageList({
   favorite,
   tell,
 }: {
+  sideMode: boolean;
+  selectedId?: string;
+  select: (message: Message) => void;
   density: string;
   readingPosition: { current: { id: string; offset: number } | null };
   messages: Message[];
@@ -183,6 +189,25 @@ export function MessageList({
     scrollTop.current = el.scrollTop;
   }, [messages, paused, virtual, virtualizer, rowHeight, readingPosition]);
 
+  const lastSide = useRef({ sideMode, selectedId });
+  useLayoutEffect(() => {
+    const previous = lastSide.current;
+    lastSide.current = { sideMode, selectedId };
+    if (!previous.sideMode || sideMode) return;
+    const el = list.current;
+    if (!el) return;
+    const index = messages.findIndex(m => m.id === previous.selectedId);
+    if (index < 0) {
+      el.focus({ preventScroll: true });
+      return;
+    }
+    if (virtual) virtualizer.scrollToIndex(index, { align: 'auto' });
+    requestAnimationFrame(() => {
+      const button = el.querySelector<HTMLElement>(`article[data-index="${index}"] .entry`);
+      (button ?? el).focus({ preventScroll: true });
+      button?.scrollIntoView({ block: 'nearest' });
+    });
+  }, [sideMode, selectedId, messages, virtual, virtualizer]);
   function trackScroll(el: HTMLDivElement) {
     const delta = el.scrollTop - scrollTop.current;
     scrollTop.current = el.scrollTop;
@@ -198,6 +223,7 @@ export function MessageList({
     <div
       ref={list}
       className="messages"
+      tabIndex={-1}
       data-message-count={messages.length}
       onScroll={(event) => trackScroll(event.currentTarget)}
     >
@@ -229,11 +255,12 @@ export function MessageList({
               ? "Hex"
               : "Text"
             : receiveView;
-          const active = expanded.has(m.id);
+          const active = !sideMode && expanded.has(m.id);
+          const selected = sideMode && selectedId === m.id;
           return (
             <article
               key={m.id}
-              className={active ? "expanded" : ""}
+              className={selected ? "selected-message" : active ? "expanded" : ""}
               data-index={index}
               data-message-id={m.id}
               ref={virtual ? virtualizer.measureElement : undefined}
@@ -250,12 +277,14 @@ export function MessageList({
               }
             >
               <button
-                aria-expanded={active}
+                aria-expanded={sideMode ? undefined : active}
+                aria-pressed={sideMode ? selected : undefined}
                 className="gridrow entry"
                 onClick={() => {
                   if (!paused && !active && index < messages.length - 1)
                     pause("auto");
-                  toggleMessage(m.id);
+                  if (sideMode) select(m);
+                  else toggleMessage(m.id);
                 }}
               >
                 <time>{m.stamp}</time>
