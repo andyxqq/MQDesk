@@ -8,6 +8,7 @@ import {
 } from "react";
 import { useVirtualizer } from "@tanstack/react-virtual";
 import {
+  ArrowDown,
   ArrowDownLeft,
   ArrowUpRight,
   Check,
@@ -79,6 +80,8 @@ export function MessageList({
   receiveView,
   hasLogs,
   paused,
+  pause,
+  filterKey,
   tolerant,
   expanded,
   toggleMessage,
@@ -89,7 +92,9 @@ export function MessageList({
   messages: Message[];
   receiveView: View;
   hasLogs: boolean;
-  paused: boolean;
+  paused: false | "manual" | "auto";
+  pause: (value: false | "auto") => void;
+  filterKey: string;
   tolerant: boolean;
   expanded: ReadonlySet<string>;
   toggleMessage: (id: string) => void;
@@ -99,6 +104,9 @@ export function MessageList({
 }) {
   const { t } = useTranslation();
   const list = useRef<HTMLDivElement>(null);
+  const [pending, setPending] = useState(0);
+  const previous = useRef({ filterKey, last: messages.at(-1) });
+  const scrollTop = useRef(0);
   const virtual = messages.length > 32;
   const virtualizer = useVirtualizer({
     count: messages.length,
@@ -115,16 +123,37 @@ export function MessageList({
   const totalSize = virtualizer.getTotalSize();
   useLayoutEffect(() => {
     const el = list.current;
-    if (!el || paused) return;
-    if (virtual) virtualizer.scrollToEnd();
-    else el.scrollTop = el.scrollHeight;
-  }, [messages, paused, virtual, virtualizer]);
+    if (!el) return;
+    const { last, filterKey: previousFilter } = previous.current;
+    previous.current = { last: messages.at(-1), filterKey };
+    if (!paused || filterKey !== previousFilter) setPending(0);
+    else if (messages.length && messages.at(-1) !== last) {
+      // Count the appended tail even when retention removes as many rows.
+      const added = last ? messages.length - messages.lastIndexOf(last) - 1 : messages.length;
+      setPending(count => count + added);
+    }
+    if (!paused) {
+      if (virtual) virtualizer.scrollToEnd();
+      else el.scrollTop = el.scrollHeight;
+    }
+    scrollTop.current = el.scrollTop;
+  }, [messages, paused, filterKey, virtual, virtualizer]);
+
+  function trackScroll(el: HTMLDivElement) {
+    const delta = el.scrollTop - scrollTop.current;
+    scrollTop.current = el.scrollTop;
+    const gap = el.scrollHeight - el.clientHeight - el.scrollTop;
+    if (!paused && delta < 0 && gap > 65) pause("auto");
+    else if (paused === "auto" && delta > 0 && gap <= 2) pause(false);
+  }
   const rows = virtual
     ? virtualizer.getVirtualItems()
     : messages.map((_, index) => ({ index, start: 0 }));
 
   return (
-    <div ref={list} className="messages" data-message-count={messages.length}>
+    <>
+    <div ref={list} className="messages" data-message-count={messages.length}
+      onScroll={event => trackScroll(event.currentTarget)}>
       {!messages.length && (
         <div className="empty">
           {hasLogs
@@ -163,7 +192,10 @@ export function MessageList({
               <button
                 aria-expanded={active}
                 className="gridrow entry"
-                onClick={() => toggleMessage(m.id)}
+                onClick={() => {
+                  if (!paused && !active && index < messages.length - 1) pause("auto");
+                  toggleMessage(m.id);
+                }}
               >
                 <time>{m.stamp}</time>
                 <span className={m.sent ? "tx" : "rx"}>
@@ -201,6 +233,12 @@ export function MessageList({
         })}
       </div>
     </div>
+    {paused && pending > 0 && (
+      <button className="btn primary new-messages" onClick={() => pause(false)}>
+        <ArrowDown /> {tr("{{count}} 条新消息", { count: pending })}
+      </button>
+    )}
+    </>
   );
 }
 

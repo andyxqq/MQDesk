@@ -680,6 +680,14 @@ em {
 .event-row [data-level="错误"] { color: #ba303b; }
 [data-theme="dark"] .event-row [data-level="警告"] { color: #ffc16b; }
 [data-theme="dark"] .event-row [data-level="错误"] { color: #ff949e; }
+.message-panel .log { position: relative; }
+.new-messages {
+  position: absolute;
+  bottom: 12px;
+  align-self: center;
+  border-radius: 20px;
+  box-shadow: 0 2px 8px #10254e33;
+}
 .messages {
   overflow: auto;
   overflow-anchor: none;

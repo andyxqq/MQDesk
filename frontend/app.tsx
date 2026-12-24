@@ -515,7 +515,7 @@ function App() {
       () => new Set<string>(seed.slice(-1).map((message) => message.id)),
     ),
     [messagePage, setMessagePage] = useState<"live" | "archive" | "events">("live"),
-    [paused, pause] = useState(false),
+    [paused, pause] = useState<false | "manual" | "auto">(false),
     [modal, dialog] = useState(""),
     [editing, edit] = useState(-1),
     [note, notice] = useState<ReactNode>(null),
@@ -2776,9 +2776,9 @@ function App() {
                     </label>
                     <Icon
                       title={paused ? tr("恢复跟随") : tr("暂停滚动")}
-                      active={paused}
+                      active={!!paused}
                       onClick={() => {
-                        pause(!paused);
+                        pause(paused ? false : "manual");
                       }}
                     >
                       {paused ? <Play /> : <Pause />}
@@ -2806,6 +2806,8 @@ function App() {
                     receiveView={receiveView}
                     hasLogs={c.logs.length > 0}
                     paused={paused}
+                    pause={pause}
+                    filterKey={JSON.stringify([c.id, filter, actualFilter, direction, query, receiveView])}
                     tolerant={tolerant}
                     expanded={expanded}
                     toggleMessage={toggleMessage}
@@ -3146,6 +3148,7 @@ function App() {
                         return;
                       }
                       setExpanded(new Set());
+                      pause(false);
                       patch({ logs: [], totals: countMessages([]) });
                       close();
                     }}

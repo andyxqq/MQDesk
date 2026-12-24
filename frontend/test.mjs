@@ -17,7 +17,32 @@ try {
   await replay.getByRole('button', { name: '模拟推送' }).click();
   await replay.locator('article[data-message-id="history-50000"]:not([data-index="50000"])').waitFor({ state: 'attached' });
   assert(Math.abs(await anchorTop() - beforeTrim) < 3, 'Paused row moved during retention');
+  await replay.locator('.new-messages').waitFor();
   await replay.close();
+
+  const follow = await browser.newPage();
+  follow.setDefaultTimeout(5000);
+  await follow.goto(new URL('./dist/index.html', import.meta.url).href);
+  const stream = follow.locator('.messages');
+  await stream.evaluate(el => { el.scrollTop = 0; });
+  await follow.getByTitle('恢复跟随').waitFor();
+  await follow.getByRole('button', {name:'模拟推送'}).click();
+  const badge = follow.locator('.new-messages');
+  await badge.waitFor();
+  await follow.getByRole('button', {name:'停止推送'}).click();
+  assert.equal(await stream.evaluate(el => el.scrollTop), 0);
+  assert.equal(parseInt(await badge.innerText()), Number(await stream.getAttribute('data-message-count')) - 24);
+  await follow.getByPlaceholder('搜索主题或消息').fill('telemetry');
+  await badge.waitFor({state:'hidden'});
+  await follow.getByPlaceholder('搜索主题或消息').fill('');
+  await stream.evaluate(el => { el.scrollTop = el.scrollHeight; });
+  await follow.getByTitle('暂停滚动').waitFor();
+  await stream.locator('article').nth(20).locator('.entry').click();
+  await follow.getByTitle('恢复跟随').waitFor();
+  await follow.getByRole('button', {name:'模拟推送'}).click();
+  await badge.click();
+  await follow.getByTitle('暂停滚动').waitFor();
+  await follow.close();
 
   await testBackup();
   async function testBackup() {
@@ -559,6 +584,7 @@ try {
   await page.getByRole('menuitem', { name: '复制 Topic' }).click();
   assert.equal(await page.evaluate(() => window.copiedTopic), 'factory/+/command');
   await page.evaluate(() => { delete navigator.clipboard.writeText; });
+  await page.getByLabel('发布主题').fill('factory/line1/command');
   await page.getByLabel('Retain').check();
   await page.locator('.publish .primary').click();
   await page.locator('article .tx + .payload .retain-flag').waitFor();
@@ -1108,6 +1134,7 @@ try {
     window.emitMQTT({ publishError: '定时发布失败 sensor/up' });
   });
   const publish = page.locator('.publish .primary');
+  await page.getByLabel('发布主题').fill('test');
   await publish.click();
   await publish.getByText('发送中').waitFor();
   assert.equal(await publish.locator('svg').evaluate(el => getComputedStyle(el).animationName), 'spin');
