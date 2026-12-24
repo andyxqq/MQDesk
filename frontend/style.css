@@ -657,6 +657,18 @@ em {
 .preset-row > :first-child { flex: 1; min-width: 0; overflow-wrap: anywhere; }
 .preset-row p { margin: 4px 0; font-size: 12px; }
 .preset-row [role="alert"] { color: var(--red, #c34040); }
+.message-filters:empty { display: none; }
+.match-count { color: var(--mute); font: 12px var(--mono); white-space: nowrap; }
+.log .preset-trigger { font-size: 12px; white-space: nowrap; }
+.log .preset-trigger svg { display: none; }
+@container messages (max-width: 1000px) {
+  .log .preset-trigger span { display: none; }
+  .log .preset-trigger svg { display: block; }
+  .log .preset-trigger { padding: 6px; }
+  .message-panel .log > header { gap: 5px; padding-inline: 10px; }
+  .log > header .search { flex: 1 1 100px; min-width: 80px; }
+  .log .tabs button { padding-inline: 7px; }
+}
 .message-filters {
   display: flex;
   align-items: center;

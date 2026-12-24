@@ -1,4 +1,4 @@
-.nav.chosen { font-weight: 700; box-shadow: inset 3px 0 var(--blue); }
+.nav.chosen { font-weight: 700; }
 .connection h1 { font-weight: 700; }
 :root:not([data-theme="dark"]) {
   .nav.chosen { color: #154eaa; }
@@ -17,7 +17,6 @@
   text-overflow: ellipsis;
 }
 .entry:focus-visible { outline: 2px solid var(--blue); outline-offset: -2px; }
-:is(.expanded, details[open]) > .entry { box-shadow: inset 3px 0 var(--blue); }
 :is(.expanded, details[open]) > .entry .topic-tail,
 .entry:focus-visible .topic-tail {
   direction: ltr;
@@ -54,7 +53,7 @@ main > .settings-page { position: absolute; inset: 14px 16px; z-index: 3; }
 .log > .messages { min-height: 76px; flex: 1 0 76px; }
 .message-pages .mode-toggle { margin-left: auto; white-space: nowrap; gap: 5px; }
 .message-pages .mode-toggle svg { width: 15px; }
-.messages .selected-message > .entry { background: color-mix(in srgb, var(--blue) 12%, transparent); box-shadow: inset 3px 0 var(--blue); }
+.messages .selected-message > .entry { background: color-mix(in srgb, var(--blue) 12%, transparent); }
 main.split-details .publish footer { gap: 3px; padding-inline: 6px; overflow-x: auto; }
 main.split-details .publish footer button:not(.btn) { padding-inline: 4px; }
 main.split-details .publish footer kbd { display: none; }

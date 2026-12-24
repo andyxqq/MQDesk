@@ -85,7 +85,7 @@ try {
   await find.locator('.messages[data-message-count="24"]').waitFor();
   await keyword.fill('^(.*)+NEVER$');
   await find.getByText('正则搜索已中止，请修改表达式').waitFor();
-  await find.locator('.message-filters .clear-filters').click();
+  await find.locator('.log header .clear-filters').click();
   await find.locator('.messages[data-message-count="24"]').waitFor();
   await keyword.fill('^');
   await find.getByRole('button', {name:'正则表达式', exact:true}).click();
@@ -200,7 +200,7 @@ try {
   for (const title of ['接收', '区分大小写', '正则表达式']) {
     assert.equal(await action(title).getAttribute('aria-pressed'), 'true');
   }
-  await presets.locator('.message-filters .clear-filters').filter({hasText:'清除全部筛选'}).click();
+  await presets.locator('.log header .clear-filters').click();
   await termField.fill('updated');
   await openPresets();
   await nameField.fill('设备');
@@ -232,6 +232,11 @@ try {
   follow.setDefaultTimeout(5000);
   await follow.goto(new URL('./dist/index.html', import.meta.url).href);
   const stream = follow.locator('.messages');
+  const extraFilters = follow.locator('.message-filters');
+  assert(await extraFilters.isHidden());
+  const countBox = await follow.locator('.log header .match-count').boundingBox();
+  const tabsBox = await follow.locator('.log header .tabs').boundingBox();
+  assert(countBox.x >= tabsBox.x + tabsBox.width && countBox.y < tabsBox.y + tabsBox.height);
   await stream.evaluate(el => { el.scrollTop = 0; });
   await follow.getByTitle('恢复跟随').waitFor();
   await follow.getByRole('button', {name:'模拟推送'}).click();
@@ -245,12 +250,15 @@ try {
   const matched = Number(await stream.getAttribute('data-message-count'));
   assert(matched > 0);
   const excludeButton = follow.getByRole('button', {name:'内容排除', exact:true});
+  assert(await extraFilters.isHidden());
   await excludeButton.click();
+  assert(await extraFilters.isVisible());
   const exclude = follow.getByPlaceholder('隐藏正文包含该内容的消息');
   await exclude.fill('TELEMETRY');
   assert.equal(Number(await stream.getAttribute('data-message-count')), matched);
   await excludeButton.click();
   await follow.locator('.message-filters .chip').click();
+  assert(await extraFilters.isHidden());
   await follow.getByPlaceholder('搜索主题或消息').fill('TELEMETRY');
   await follow.getByRole('button', {name:'区分大小写'}).click();
   await stream.getByText('清除全部筛选').click();

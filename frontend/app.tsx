@@ -28,6 +28,7 @@ import {
   ArrowUpRight,
   Search,
   ListFilter,
+  FilterX,
   Pin,
   PinOff,
   Pause,
@@ -3039,6 +3040,22 @@ function App() {
                         </button>
                       ))}
                     </div>
+                    <span className="match-count">{tr("匹配 {{shown}} / 共 {{total}} 条", { shown: visible.length, total: c.logs.length })}</span>
+                    <FilterPresets key={c.id} id={c.id} subscriptions={actualSubMap}
+                      current={{ filter, direction, query, exclude, matchCase, regex }}
+                      invalid={badQuery || badExclude || timedOut || (!!filter && !actualFilter)}
+                      apply={preset => {
+                        filterBy(preset.filter);
+                        show(preset.direction);
+                        search(preset.query);
+                        setExclude(preset.exclude);
+                        setExcludeOpen(!!preset.exclude);
+                        setMatchCase(preset.matchCase);
+                        setRegex(preset.regex);
+                      }} />
+                    {(messageFilter || matchCase || regex) && (
+                      <button className="icon clear-filters" title={tr("清除全部筛选")} aria-label={tr("清除全部筛选")} onClick={clearMessageFilters}><FilterX /></button>
+                    )}
                     <div className="grow" />
                     <select
                       aria-label={t("receiveEncoding")}
@@ -3099,27 +3116,11 @@ function App() {
                         <span>{tr("内容排除")} · {exclude}</span><X />
                       </button>
                     )}
-                    <span>{tr("匹配 {{shown}} / 共 {{total}} 条", { shown: visible.length, total: c.logs.length })}</span>
                     {badQuery && <span role="alert">{tr("搜索正则表达式无效")}</span>}
                     {badExclude && <span role="alert">{tr("排除正则表达式无效")}</span>}
                     {timedOut && <span role="alert">{tr("正则搜索已中止，请修改表达式")}</span>}
                     {side.enabled && side.overlay && !side.selected && (
                       <span role="status">{tr("选择一条消息查看详情")}</span>
-                    )}
-                    <FilterPresets key={c.id} id={c.id} subscriptions={actualSubMap}
-                      current={{ filter, direction, query, exclude, matchCase, regex }}
-                      invalid={badQuery || badExclude || timedOut || (!!filter && !actualFilter)}
-                      apply={preset => {
-                        filterBy(preset.filter);
-                        show(preset.direction);
-                        search(preset.query);
-                        setExclude(preset.exclude);
-                        setExcludeOpen(!!preset.exclude);
-                        setMatchCase(preset.matchCase);
-                        setRegex(preset.regex);
-                      }} />
-                    {(messageFilter || matchCase || regex) && (
-                      <button className="clear-filters" onClick={clearMessageFilters}>{tr("清除全部筛选")}</button>
                     )}
                   </div>
                   <div className="gridrow headings">

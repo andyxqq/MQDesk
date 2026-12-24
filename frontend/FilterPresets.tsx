@@ -1,3 +1,4 @@
+import { Bookmark } from "lucide-react";
 import { useState } from "react";
 import { createPortal } from "react-dom";
 import { Modal } from "./Modal";
@@ -83,8 +84,8 @@ export function FilterPresets({
   const label = name.trim();
   return (
     <>
-      <button className="preset-trigger" onClick={open}>
-        {tr("筛选方案")}
+      <button className="preset-trigger" onClick={open} title={tr("筛选方案")} aria-label={tr("筛选方案")}>
+        <Bookmark /><span>{tr("筛选方案")}</span>
       </button>
       {!items && error && <span role="alert">{error}</span>}
       {items &&
