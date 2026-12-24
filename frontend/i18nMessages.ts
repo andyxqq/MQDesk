@@ -149,8 +149,6 @@ export const enMessages: Record<string, string> = {
   "z_ik2_rly_g8b_ggf_rla_9hd_fgb_ke2_9hd_oa7_gkj_gp8_w_2f_2t_2q_2b_33_2r_2z_2t_38_w_s1b_iv8": "Filled in protocol, host, port and WebSocket path.",
   // 已识别协议、主机和端口
   "z_ik2_rly_g8b_ggf_rla_9hd_fgb_ke2_gp8_oa7_gkj": "Filled in protocol, host and port.",
-  // 撤销
-  "z_jvo_tfk": "Undo",
   // 主机地址
   "z_fgb_ke2_h80_h8g": "Host address",
   // 主题
