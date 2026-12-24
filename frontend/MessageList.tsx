@@ -84,6 +84,8 @@ function CopyButton({
 }
 
 export function MessageList({
+  density,
+  readingPosition,
   messages,
   receiveView,
   hasLogs,
@@ -100,6 +102,8 @@ export function MessageList({
   favorite,
   tell,
 }: {
+  density: string;
+  readingPosition: { current: { id: string; offset: number } | null };
   messages: Message[];
   receiveView: View;
   hasLogs: boolean;
@@ -120,12 +124,14 @@ export function MessageList({
   const list = useRef<HTMLDivElement>(null);
   const scrollTop = useRef(0);
   const virtual = messages.length > 32;
+  const rowHeight = density === "compact" ? 36 : density === "relaxed" ? 84 : 65;
+  const previousHeight = useRef(rowHeight);
   const virtualizer = useVirtualizer({
     count: messages.length,
     enabled: virtual,
     getScrollElement: () => list.current,
     getItemKey: useCallback((index: number) => messages[index].id, [messages]),
-    estimateSize: () => 65,
+    estimateSize: () => rowHeight,
     overscan: 8,
     // Preserve the visible message when retention trims the head, without
     // pinning the bottom when the reader expands a long message.
@@ -136,18 +142,52 @@ export function MessageList({
   useLayoutEffect(() => {
     const el = list.current;
     if (!el) return;
+    const resized = previousHeight.current !== rowHeight;
+    if (resized) {
+      previousHeight.current = rowHeight;
+      const anchor = readingPosition.current;
+      readingPosition.current = null;
+      if (virtual) {
+        virtualizer.measure();
+        el.querySelectorAll<HTMLElement>('article').forEach(row => virtualizer.measureElement(row));
+      }
+      if (paused && anchor) {
+        const index = messages.findIndex(m => m.id === anchor.id);
+        if (index >= 0) {
+          const offset = Math.min(anchor.offset, rowHeight - 1);
+          if (virtual) {
+            // The browser clamps scrollTop until the new virtual height is committed.
+            requestAnimationFrame(() => {
+              if (list.current !== el || previousHeight.current !== rowHeight) return;
+              const top = virtualizer.getOffsetForIndex(index, 'start')?.[0];
+              if (top !== undefined) virtualizer.scrollToOffset(top + offset);
+              scrollTop.current = el.scrollTop;
+            });
+          } else {
+            const row = el.querySelector<HTMLElement>(`article[data-index="${index}"]`);
+            if (row) el.scrollTop += row.getBoundingClientRect().top - el.getBoundingClientRect().top + offset;
+          }
+        }
+      }
+    }
     if (!paused) {
-      if (virtual) virtualizer.scrollToEnd();
-      else el.scrollTop = el.scrollHeight;
+      if (virtual) {
+        virtualizer.scrollToEnd();
+        if (resized) requestAnimationFrame(() => {
+          if (list.current !== el || previousHeight.current !== rowHeight) return;
+          virtualizer.scrollToEnd();
+          scrollTop.current = el.scrollTop;
+        });
+      } else el.scrollTop = el.scrollHeight;
     }
     scrollTop.current = el.scrollTop;
-  }, [messages, paused, virtual, virtualizer]);
+  }, [messages, paused, virtual, virtualizer, rowHeight, readingPosition]);
 
   function trackScroll(el: HTMLDivElement) {
     const delta = el.scrollTop - scrollTop.current;
     scrollTop.current = el.scrollTop;
     const gap = el.scrollHeight - el.clientHeight - el.scrollTop;
-    if (!paused && delta < 0 && gap > 65) pause("auto");
+    if (!paused && delta < 0 && gap > rowHeight) pause("auto");
     else if (paused === "auto" && delta > 0 && gap <= 2) pause(false);
   }
   const rows = virtual

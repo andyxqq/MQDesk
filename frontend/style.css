@@ -1657,7 +1657,7 @@ output {
 .subscription-menu button:focus-visible {
   background: var(--menu-hover);
 }
-main:has(> .workspace-page) {
+main:has(> .workspace-page:not(.settings-page)) {
   grid-template-rows: minmax(0, 1fr);
   padding-top: 14px;
 }

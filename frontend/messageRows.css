@@ -27,6 +27,28 @@
 .entry > span:nth-child(5) { font-family: var(--mono); overflow-wrap: anywhere; }
 .entry .payload p { font-weight: 400; }
 .entry :is(.tx, .rx) { white-space: nowrap; }
+/* Keep list and archive mounted while editing appearance. */
+main:has(> .settings-page) { position: relative; overflow: hidden; }
+main:has(> .settings-page) > :not(.settings-page) { visibility: hidden; }
+main > .settings-page { position: absolute; inset: 14px 16px; z-index: 3; }
+[data-density="compact"] .entry { min-height: 35px; padding-block: 5px; }
+[data-density="compact"] .entry .payload {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  gap: 10px;
+  align-items: center;
+}
+[data-density="compact"] .entry .payload strong:only-child { grid-column: 1/-1; }
+[data-density="compact"] .entry .payload p { margin-top: 0; }
+[data-density="relaxed"] .entry { min-height: 83px; padding-block: 12px; }
+[data-density="relaxed"] .payload p {
+  white-space: normal;
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  overflow-wrap: anywhere;
+  line-height: 17px;
+}
 .message-panel { container: messages / inline-size; }
 @container messages (max-width: 610px) {
   .message-panel .headings { display: none; }

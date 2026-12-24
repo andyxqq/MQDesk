@@ -7,12 +7,33 @@ try {
   replay.setDefaultTimeout(10000);
   await replay.goto(new URL('./dist/index.html?benchmark=100', import.meta.url).href);
   await replay.locator('article[data-index="99999"]').waitFor({ state: 'attached' });
+  const anchor = replay.locator('article[data-message-id="history-50000"]');
+  const anchorTop = () => anchor.evaluate(el => el.getBoundingClientRect().top);
+  async function changeDensity(view, value) {
+    await view.locator('aside button[title="设置"]').click();
+    await view.getByLabel('消息显示密度').selectOption(value);
+    await view.getByTitle('返回工作台').click();
+    await view.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))));
+  }
+  const firstVisible = view => view.locator('.messages').evaluate(el => {
+    const top = el.getBoundingClientRect().top;
+    return [...el.querySelectorAll('article')].find(row => row.getBoundingClientRect().bottom > top)?.dataset.messageId;
+  });
+  for (const density of ['compact', 'relaxed', 'standard']) {
+    await changeDensity(replay, density);
+    await replay.locator('article[data-index="99999"]').waitFor({state:'attached'});
+    assert(await replay.locator('.messages').evaluate(el => el.scrollHeight - el.scrollTop - el.clientHeight < 3));
+  }
   await replay.getByTitle('暂停滚动').click();
   await replay.locator('.messages').evaluate(el => { el.scrollTop = el.scrollHeight / 2; });
-  const anchor = replay.locator('article[data-message-id="history-50000"]');
   await anchor.locator('button.entry').click();
   await anchor.locator('pre').waitFor();
-  const anchorTop = () => anchor.evaluate(el => el.getBoundingClientRect().top);
+  const reading = await firstVisible(replay);
+  for (const density of ['compact', 'relaxed', 'standard']) {
+    await changeDensity(replay, density);
+    assert.equal(await firstVisible(replay), reading, `Reading position changed in ${density}`);
+    await anchor.locator('pre').waitFor();
+  }
   const beforeTrim = await anchorTop();
   await replay.getByRole('button', { name: '模拟推送' }).click();
   await replay.locator('article[data-message-id="history-50000"]:not([data-index="50000"])').waitFor({ state: 'attached' });
@@ -28,6 +49,15 @@ try {
   const find = await browser.newPage();
   find.setDefaultTimeout(5000);
   await find.goto(new URL('./dist/index.html', import.meta.url).href);
+  const heights = [];
+  for (const density of ['standard', 'compact', 'relaxed']) {
+    await changeDensity(find, density);
+    heights.push((await find.locator('.messages article').first().boundingBox()).height);
+    assert(await find.locator('.messages').evaluate(el => el.scrollHeight - el.scrollTop - el.clientHeight < 2));
+  }
+  assert(heights[1] < heights[0] && heights[0] < heights[2], heights.join(','));
+  await find.reload();
+  assert.equal(await find.locator('main').getAttribute('data-density'), 'relaxed');
   const keyword = find.getByPlaceholder('搜索主题或消息');
   await keyword.fill('pressure');
   const summary = find.locator('.payload p').first();

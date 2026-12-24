@@ -563,6 +563,14 @@ export const enMessages: Record<string, string> = {
   "z_lqd_tpg_g2w_smg_od7_sg9": "Clear all filters",
   // 正在搜索…
   "z_l7n_h7s_jrw_opu_6cm": "Searching…",
+  // 消息显示密度
+  "z_lmw_j1r_k72_ny2_i4m_ip2": "Message density",
+  // 紧凑
+  "z_opz_g5t": "Compact",
+  // 标准
+  "z_kjr_g5i": "Standard",
+  // 宽松
+  "z_i4d_kfy": "Relaxed",
   // 筛选方案
   "z_od7_sg9_k3d_klk": "Filter presets",
   // 无法读取筛选方案

@@ -34,6 +34,8 @@ export type { Preferences } from "./desktop";
 
 export type SettingsProps = {
   picker: RefObject<HTMLInputElement | null>;
+  density: string;
+  onDensityChange: (value: string) => void;
   tolerant: boolean;
   onToleranceChange: (enabled: boolean) => void;
   preferences: Preferences;
@@ -64,6 +66,8 @@ const themes = {
 } satisfies Record<Preferences["theme"], string>;
 
 export function Settings({
+  density,
+  onDensityChange,
   tolerant,
   onToleranceChange,
   preferences,
@@ -294,6 +298,14 @@ export function Settings({
                 {tr(label)}
               </option>
             ))}
+          </select>
+        </label>
+        <label className="settings-row">
+          <span>{tr("消息显示密度")}</span>
+          <select value={density} onChange={event => onDensityChange(event.currentTarget.value)}>
+            <option value="compact">{tr("紧凑")}</option>
+            <option value="standard">{tr("标准")}</option>
+            <option value="relaxed">{tr("宽松")}</option>
           </select>
         </label>
         <label className="settings-row">

@@ -1414,6 +1414,11 @@ function App() {
     window.addEventListener("keydown", onEscape);
     return () => window.removeEventListener("keydown", onEscape);
   }, [settingsOpen, messagePage]);
+  const [density, setDensity] = useState(() => {
+    const saved = localStorage.getItem("mqdesk.messageDensity");
+    return saved === "compact" || saved === "relaxed" ? saved : "standard";
+  });
+  const readingPosition = useRef<{ id: string; offset: number } | null>(null);
   const backupPicker = useRef<HTMLInputElement>(null);
   function openSettings() {
     void flushDraft();
@@ -2753,9 +2758,9 @@ function App() {
             }
           />
         )}
-        <main>
-          {settingsOpen ? (
-            <section className="panel workspace-page" aria-label={t("settings")}>
+        <main data-density={density}>
+          {settingsOpen && (
+            <section className="panel workspace-page settings-page" aria-label={t("settings")}>
               <header>
                 <Icon title={tr("返回工作台")} onClick={() => setSettingsOpen(false)}>
                   <ArrowLeft />
@@ -2771,6 +2776,23 @@ function App() {
                     createdGroups.includes(group) ||
                     !matchesSource(group, demoGroupSource),
                 )}
+                density={density}
+                onDensityChange={value => {
+                  const list = document.querySelector('.message-panel .messages');
+                  if (list) {
+                    const top = list.getBoundingClientRect().top;
+                    const row = Array.from(list.querySelectorAll<HTMLElement>('article, details'))
+                      .find(item => item.getBoundingClientRect().bottom > top);
+                    if (row?.dataset.messageId && paused) {
+                      readingPosition.current = { id: row.dataset.messageId, offset: top - row.getBoundingClientRect().top };
+                    } else if (row?.tagName === 'DETAILS') {
+                      const before = row.getBoundingClientRect().top;
+                      requestAnimationFrame(() => { list.scrollTop += row.getBoundingClientRect().top - before; });
+                    }
+                  }
+                  localStorage.setItem("mqdesk.messageDensity", value);
+                  setDensity(value);
+                }}
                 preferences={preferences}
                 tolerant={tolerant}
                 onToleranceChange={(enabled) => {
@@ -2797,7 +2819,8 @@ function App() {
                 tell={tell}
               />
             </section>
-          ) : !connections.length ? (
+          )}
+          {!connections.length ? (
             <section className="panel workspace-page">
               <header className="welcome-header">
                 <button
@@ -3095,6 +3118,8 @@ function App() {
                     <span />
                   </div>
                   <MessageList
+                    density={density}
+                    readingPosition={readingPosition}
                     messages={visible}
                     matcher={matcher}
                     clearFilters={clearMessageFilters}
