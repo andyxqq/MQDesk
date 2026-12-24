@@ -18,7 +18,15 @@ import {
 } from "lucide-react";
 import { formatPayload } from "./formatPayload";
 import type { Message } from "./desktop";
-import { displayPayload, messageSize, views, viewLabel, type View } from "./payload";
+import {
+  displayPayload,
+  messageSize,
+  views,
+  viewLabel,
+  type View,
+} from "./payload";
+import type { MessageSearch } from "./useMessageSearch";
+import type { Range } from "./searchRanges";
 import { tr } from "./i18n";
 
 function CopyButton({
@@ -79,6 +87,8 @@ export function MessageList({
   messages,
   receiveView,
   hasLogs,
+  searchStatus,
+  matcher,
   clearFilters,
   paused,
   pause,
@@ -93,6 +103,8 @@ export function MessageList({
   messages: Message[];
   receiveView: View;
   hasLogs: boolean;
+  searchStatus?: string;
+  matcher: MessageSearch;
   clearFilters: () => void;
   paused: false | "manual" | "auto";
   pause: (value: false | "auto") => void;
@@ -151,11 +163,18 @@ export function MessageList({
     >
       {!messages.length && (
         <div className="empty">
-          {hasLogs
-            ? <>{tr("没有匹配的消息")}<br />
-                <button className="clear-filters" onClick={clearFilters}>{tr("清除全部筛选")}</button>
+          {searchStatus ??
+            (hasLogs ? (
+              <>
+                {tr("没有匹配的消息")}
+                <br />
+                <button className="clear-filters" onClick={clearFilters}>
+                  {tr("清除全部筛选")}
+                </button>
               </>
-            : tr("暂无消息，发送一条指令试试")}
+            ) : (
+              tr("暂无消息，发送一条指令试试")
+            ))}
         </div>
       )}
       <div
@@ -165,7 +184,11 @@ export function MessageList({
       >
         {rows.map(({ index, start }) => {
           const m = messages[index];
-          const initialView = m.sent ? (m.binary ? "Hex" : "Text") : receiveView;
+          const initialView = m.sent
+            ? m.binary
+              ? "Hex"
+              : "Text"
+            : receiveView;
           const active = expanded.has(m.id);
           return (
             <article
@@ -190,7 +213,8 @@ export function MessageList({
                 aria-expanded={active}
                 className="gridrow entry"
                 onClick={() => {
-                  if (!paused && !active && index < messages.length - 1) pause("auto");
+                  if (!paused && !active && index < messages.length - 1)
+                    pause("auto");
                   toggleMessage(m.id);
                 }}
               >
@@ -207,9 +231,17 @@ export function MessageList({
                       }}
                     />
                     {m.retain && <small className="retain-flag">Retain</small>}
-                    {m.topic}
+                    <Marked text={m.topic} matcher={matcher} />
                   </strong>
-                  {!active && <p>{displayPayload(m, initialView)}</p>}
+                  {!active && (
+                    <p>
+                      <Marked
+                        text={displayPayload(m, initialView)}
+                        matcher={matcher}
+                        preview
+                      />
+                    </p>
+                  )}
                 </div>
                 <span>{m.qos}</span>
                 <span>{messageSize(m)} B</span>
@@ -218,6 +250,7 @@ export function MessageList({
               {active && (
                 <MessageDetail
                   key={initialView}
+                  matcher={matcher}
                   initialView={initialView}
                   m={m}
                   tolerant={tolerant}
@@ -234,7 +267,89 @@ export function MessageList({
   );
 }
 
+function Marked({
+  text,
+  matcher,
+  preview,
+  json,
+}: {
+  text: string;
+  matcher?: MessageSearch;
+  preview?: boolean;
+  json?: boolean;
+}) {
+  const [result, setResult] = useState<{
+    matcher: MessageSearch;
+    text: string;
+    hits: Range[];
+  }>();
+  useEffect(() => {
+    if (!matcher?.asyncSearch || !matcher.query) return;
+    let current = true;
+    matcher.highlight(text, (hits) => {
+      if (current) setResult({ matcher, text, hits });
+    });
+    return () => {
+      current = false;
+    };
+  }, [matcher, text]);
+  const hits = matcher?.asyncSearch
+    ? result?.matcher === matcher && result.text === text
+      ? result.hits
+      : []
+    : (matcher?.literalHits(text) ?? []);
+  const start = preview && hits.length && hits[0][0] > 24 ? hits[0][0] - 12 : 0;
+  let offset = start;
+  let index = 0;
+  function mark(part: string) {
+    const end = offset + part.length;
+    const nodes = [];
+    while (index < hits.length && hits[index][0] < end) {
+      const [from, to] = hits[index];
+      if (offset < from) nodes.push(text.slice(offset, from));
+      nodes.push(
+        <mark key={index}>
+          {text.slice(Math.max(offset, from), Math.min(end, to))}
+        </mark>,
+      );
+      offset = Math.min(end, to);
+      if (to > end) break;
+      index++;
+    }
+    if (offset < end) nodes.push(text.slice(offset, end));
+    offset = end;
+    return nodes;
+  }
+  if (!json)
+    return (
+      <>
+        {start > 0 && "…"}
+        {mark(text.slice(start))}
+      </>
+    );
+  return text
+    .split(/("(?:\\.|[^"\\])*"\s*:|"(?:\\.|[^"\\])*"|-?\d+(?:\.\d+)?)/g)
+    .map((p, i) => (
+      <span
+        key={i}
+        style={{
+          color:
+            i % 2
+              ? p.endsWith(":")
+                ? "var(--json-key, #235ec9)"
+                : p.startsWith('"')
+                  ? "var(--json-string, #037b62)"
+                  : "var(--json-literal, #b44b12)"
+              : undefined,
+        }}
+      >
+        {mark(p)}
+      </span>
+    ));
+}
+
 export function MessageDetail({
+  matcher,
   initialView,
   m,
   fill,
@@ -243,6 +358,7 @@ export function MessageDetail({
   tell,
 }: {
   initialView: View;
+  matcher?: MessageSearch;
   m: Message;
   tolerant: boolean;
   fill: (message: Message) => void;
@@ -252,7 +368,10 @@ export function MessageDetail({
   const { t } = useTranslation();
   const [view, setView] = useState<View>(initialView);
   const text = displayPayload(m, view);
-  const formatted = view === "Text" || view === "GBK" ? formatPayload(text, tolerant) : undefined;
+  const formatted =
+    view === "Text" || view === "GBK"
+      ? formatPayload(text, tolerant)
+      : undefined;
   return (
     <div className="detail">
       <div className="detail-actions" role="group" aria-label={tr("消息操作")}>
@@ -261,11 +380,19 @@ export function MessageDetail({
           value={view}
           onChange={(e) => setView(e.target.value as View)}
         >
-          {views.map((v) => <option key={v} value={v}>{viewLabel(v)}</option>)}
+          {views.map((v) => (
+            <option key={v} value={v}>
+              {viewLabel(v)}
+            </option>
+          ))}
         </select>
         <CopyButton label={tr("复制内容")} text={text} tell={tell} />
         <CopyButton label={tr("复制 Topic")} text={m.topic} tell={tell} />
-        <CopyButton label={tr("复制全部")} text={`${m.topic}\n${text}`} tell={tell} />
+        <CopyButton
+          label={tr("复制全部")}
+          text={`${m.topic}\n${text}`}
+          tell={tell}
+        />
         <button type="button" onClick={() => fill(m)}>
           <ClipboardPaste /> {tr("填入发布区")}
         </button>
@@ -279,29 +406,11 @@ export function MessageDetail({
         <small>{formatted.warning}</small>
       )}
       <pre>
-        {!formatted
-          ? text
-          : formatted.body
-              .split(
-                /("(?:\\.|[^"\\])*"\s*:|"(?:\\.|[^"\\])*"|-?\d+(?:\.\d+)?)/g,
-              )
-              .map((p, i) => (
-                <span
-                  key={i}
-                  style={{
-                    color:
-                      i % 2
-                        ? p.endsWith(":")
-                          ? "var(--json-key, #235ec9)"
-                          : p.startsWith('"')
-                            ? "var(--json-string, #037b62)"
-                            : "var(--json-literal, #b44b12)"
-                        : undefined,
-                  }}
-                >
-                  {p}
-                </span>
-              ))}
+        <Marked
+          text={formatted?.body ?? text}
+          json={!!formatted}
+          matcher={matcher}
+        />
       </pre>
     </div>
   );

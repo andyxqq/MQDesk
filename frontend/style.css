@@ -645,6 +645,9 @@ em {
   color: var(--blue);
   font-weight: 600;
 }
+.messages mark { background: #ffe28a; color: #392900; border-radius: 2px; }
+.message-filters [role="alert"] { color: var(--red, #c34040); }
+.log .search:has([aria-invalid="true"]) { box-shadow: 0 0 0 2px #db5757; }
 .message-filters {
   display: flex;
   align-items: center;

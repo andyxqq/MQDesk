@@ -561,6 +561,16 @@ export const enMessages: Record<string, string> = {
   "z_gft_sp9_w_3f_3f_37_2w_33_3b_32_3h_3h_w_1b_w_g35_w_3f_3f_38_33_38_2p_30_3h_3h_w_kf5": "{{shown}} / {{total}} matched",
   // 清除全部筛选
   "z_lqd_tpg_g2w_smg_od7_sg9": "Clear all filters",
+  // 正在搜索…
+  "z_l7n_h7s_jrw_opu_6cm": "Searching…",
+  // 正则表达式
+  "z_l7n_g7t_qy0_se6_irz": "Regular expression",
+  // 搜索正则表达式无效
+  "z_jrw_opu_l7n_g7t_qy0_se6_irz_k4g_k08": "Invalid search expression",
+  // 排除正则表达式无效
+  "z_jo2_tpg_l7n_g7t_qy0_se6_irz_k4g_k08": "Invalid exclusion expression",
+  // 正则搜索已中止，请修改表达式
+  "z_l7n_g7t_jrw_opu_ik2_ffx_l7m_1edo_rnb_fse_jzt_qy0_se6_irz": "Regex search stopped. Edit the expression.",
   // 搜索主题或消息
   "z_jrw_opu_fgb_u54_jdi_lmw_j1r": "Search topic or message",
   // 搜索名称或主题

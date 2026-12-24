@@ -77,6 +77,7 @@ import {
 } from "./payload";
 import { readMessages, clearLiveMessages } from "./archive";
 import { MessageArchive } from "./MessageArchive";
+import { useMessageSearch } from "./useMessageSearch";
 import { MessageList } from "./MessageList";
 import { messageDraft, snapshotDraft, type ComposerDraft } from "./messageDraft";
 import "./messageDraft.css";
@@ -532,6 +533,7 @@ function App() {
     [query, search] = useState(""),
     [exclude, setExclude] = useState(""),
     [excludeOpen, setExcludeOpen] = useState(false),
+    [regex, setRegex] = useState(false),
     [matchCase, setMatchCase] = useState(false),
     [direction, show] = useState("全部"),
     [expanded, setExpanded] = useState(
@@ -1655,32 +1657,27 @@ function App() {
     setExclude("");
     setExcludeOpen(false);
     setMatchCase(false);
+    setRegex(false);
   }
-  const messageFilter = useMemo(() => {
-    if (!filter && direction === "全部" && !query && !exclude) return null;
-    const normalize = (value: string) => matchCase ? value : value.toLowerCase();
-    const term = normalize(query);
-    const omitted = normalize(exclude);
-    return (m: Message) => {
-      if (filter && (!actualFilter || !matches(actualFilter, m.topic))) return false;
-      if (direction !== "全部" && m.sent !== (direction === "发送")) return false;
-      const topicMatch = !term || normalize(m.topic).includes(term);
-      if (topicMatch && !omitted) return true;
-      const body = normalize(displayPayload(m, m.sent ? undefined : receiveView));
-      return (!omitted || !body.includes(omitted)) && (topicMatch || body.includes(term));
-    };
-  }, [filter, actualFilter, direction, query, exclude, matchCase, receiveView]);
+  const { search: matcher, revision, badQuery, badExclude, searching, timedOut } = useMessageSearch(
+    { query, exclude, matchCase, regex }, receiveView, c.id, c.logs,
+  );
+  const scope = useMemo(() => (m: Message) =>
+    (!filter || (!!actualFilter && matches(actualFilter, m.topic))) &&
+    (direction === "全部" || m.sent === (direction === "发送")),
+  [filter, actualFilter, direction]);
+  const messageFilter = !!filter || direction !== "全部" || !!query || !!exclude;
   const visible = useMemo(
-    () => messageFilter ? c.logs.filter(messageFilter) : c.logs,
-    [c.logs, messageFilter],
+    () => messageFilter || matcher.asyncSearch ? c.logs.filter(m => scope(m) && matcher.matches(m)) : c.logs,
+    [c.logs, messageFilter, scope, matcher, revision],
   );
   const [pendingMessages, setPendingMessages] = useState(0);
-  // Long-lived MQTT callbacks need the current view, before retention trims a burst.
-  const pausedView = useRef<{ id: string; filter: typeof messageFilter } | null>(null);
+  // Count the complete incoming batch before retention trims it.
+  const pausedView = useRef<{ id: string; scope: typeof scope; matcher: typeof matcher } | null>(null);
   useLayoutEffect(() => {
-    pausedView.current = paused ? { id: c.id, filter: messageFilter } : null;
+    pausedView.current = paused ? { id: c.id, scope, matcher } : null;
     setPendingMessages(0);
-  }, [c.id, paused, messageFilter]);
+  }, [c.id, paused, scope, matcher]);
   const simulationTopic = (
     actualSubs.find(
       (s) => s.enabled && (!filter || s.topic === actualFilter),
@@ -1689,8 +1686,12 @@ function App() {
   function appendTo(id: string, items: Message[]) {
     const view = pausedView.current;
     if (view?.id === id) {
-      const added = view.filter ? items.filter(view.filter).length : items.length;
-      if (added) setPendingMessages(count => count + added);
+      const scoped = items.filter(view.scope);
+      const add = (added: number) => {
+        if (added && pausedView.current === view) setPendingMessages(count => count + added);
+      };
+      if (view.matcher.asyncSearch) view.matcher.scan(scoped, add);
+      else add(scoped.filter(view.matcher.matches).length);
     }
     const received =
       id !== activeIdRef.current
@@ -3016,6 +3017,7 @@ function App() {
                       <input
                         type="search"
                         placeholder={tr("搜索主题或消息")}
+                        aria-invalid={badQuery}
                         value={query}
                         onChange={(e) => search(e.target.value)}
                       />
@@ -3023,6 +3025,9 @@ function App() {
                     <button className={matchCase ? "icon active" : "icon"}
                       title={tr("区分大小写")} aria-label={tr("区分大小写")} aria-pressed={matchCase}
                       onClick={() => setMatchCase(!matchCase)}>Aa</button>
+                    <button className={regex ? "icon active" : "icon"}
+                      title={tr("正则表达式")} aria-label={tr("正则表达式")} aria-pressed={regex}
+                      onClick={() => setRegex(!regex)}>.*</button>
                     <button className={excludeOpen || exclude ? "icon active" : "icon"}
                       title={tr("内容排除")} aria-label={tr("内容排除")} aria-expanded={excludeOpen}
                       onClick={() => setExcludeOpen(!excludeOpen)}><ListFilter /></button>
@@ -3045,7 +3050,7 @@ function App() {
                     </button>}
                     {excludeOpen ? (
                       <label className="search">
-                        <input autoFocus type="search" aria-label={tr("内容排除")}
+                        <input autoFocus type="search" aria-invalid={badExclude} aria-label={tr("内容排除")}
                           placeholder={tr("隐藏正文包含该内容的消息")} value={exclude}
                           onChange={(e) => setExclude(e.target.value)} />
                       </label>
@@ -3055,7 +3060,10 @@ function App() {
                       </button>
                     )}
                     <span>{tr("匹配 {{shown}} / 共 {{total}} 条", { shown: visible.length, total: c.logs.length })}</span>
-                    {(messageFilter || matchCase) && (
+                    {badQuery && <span role="alert">{tr("搜索正则表达式无效")}</span>}
+                    {badExclude && <span role="alert">{tr("排除正则表达式无效")}</span>}
+                    {timedOut && <span role="alert">{tr("正则搜索已中止，请修改表达式")}</span>}
+                    {(messageFilter || matchCase || regex) && (
                       <button className="clear-filters" onClick={clearMessageFilters}>{tr("清除全部筛选")}</button>
                     )}
                   </div>
@@ -3069,8 +3077,10 @@ function App() {
                   </div>
                   <MessageList
                     messages={visible}
+                    matcher={matcher}
                     clearFilters={clearMessageFilters}
                     receiveView={receiveView}
+                    searchStatus={searching ? tr("正在搜索…") : timedOut ? "" : undefined}
                     hasLogs={c.logs.length > 0}
                     paused={paused}
                     pause={pause}
