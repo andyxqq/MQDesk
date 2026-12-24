@@ -66,6 +66,63 @@ try {
   await find.getByRole('button', {name:'停止推送'}).click();
   await find.close();
 
+  const presets = await browser.newPage();
+  presets.setDefaultTimeout(5000);
+  await presets.goto(new URL('./dist/index.html', import.meta.url).href);
+  const action = name => presets.getByRole('button', { name, exact: true });
+  const openPresets = () => action('筛选方案').click();
+  const nameField = presets.getByRole('textbox', { name: '方案名称' });
+  const termField = presets.getByPlaceholder('搜索主题或消息');
+  const excluded = presets.getByPlaceholder('隐藏正文包含该内容的消息');
+  await presets.locator('.subscription button.grow').first().click();
+  const topic = await presets.locator('.message-filters .chip').innerText();
+  await action('接收').click();
+  await termField.fill('temp.*');
+  await action('内容排除').click();
+  await excluded.fill('heartbeat');
+  await action('区分大小写').click();
+  await action('正则表达式').click();
+  await openPresets();
+  await nameField.fill('设备');
+  await action('保存当前筛选').click();
+  await action('应用方案').waitFor();
+  await presets.reload();
+  await openPresets();
+  await action('应用方案').click();
+  assert.equal(await termField.inputValue(), 'temp.*');
+  assert.equal(await excluded.inputValue(), 'heartbeat');
+  assert.equal(await presets.locator('.message-filters .chip').innerText(), topic);
+  for (const title of ['接收', '区分大小写', '正则表达式']) {
+    assert.equal(await action(title).getAttribute('aria-pressed'), 'true');
+  }
+  await presets.locator('.message-filters .clear-filters').filter({hasText:'清除全部筛选'}).click();
+  await termField.fill('updated');
+  await openPresets();
+  await nameField.fill('设备');
+  await action('保存当前筛选').click();
+  await presets.locator('dialog').getByText(/heartbeat/).waitFor();
+  await action('确认覆盖').click();
+  await action('应用方案').click();
+  assert.equal(await termField.inputValue(), 'updated');
+  await presets.locator('.nav').filter({hasText:'本地调试'}).click();
+  await openPresets();
+  await presets.getByText('暂无筛选方案').waitFor();
+  await presets.keyboard.press('Escape');
+  await presets.locator('.nav').filter({hasText:'工厂网关'}).click();
+  await presets.evaluate(() => {
+    const key = 'mqdesk.messageFilters.demo-0';
+    const items = JSON.parse(localStorage.getItem(key));
+    items[0].filter = 'deleted/topic';
+    localStorage.setItem(key, JSON.stringify(items));
+  });
+  await openPresets();
+  await presets.getByText(/订阅已失效/).waitFor();
+  assert(await action('应用方案').isDisabled());
+  await presets.locator('dialog').getByRole('button', {name:'删除', exact:true}).click();
+  await presets.getByText('暂无筛选方案').waitFor();
+  assert.equal(await presets.evaluate(() => localStorage.getItem('mqdesk.messageFilters.demo-0')), null);
+  await presets.close();
+
   const follow = await browser.newPage();
   follow.setDefaultTimeout(5000);
   await follow.goto(new URL('./dist/index.html', import.meta.url).href);

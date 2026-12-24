@@ -77,6 +77,7 @@ import {
 } from "./payload";
 import { readMessages, clearLiveMessages } from "./archive";
 import { MessageArchive } from "./MessageArchive";
+import { FilterPresets, presetKey } from "./FilterPresets";
 import { useMessageSearch } from "./useMessageSearch";
 import { MessageList } from "./MessageList";
 import { messageDraft, snapshotDraft, type ComposerDraft } from "./messageDraft";
@@ -1551,6 +1552,11 @@ function App() {
         setSimTasks(loadLocalScheduledTasks());
         if (initial.some((profile) => profile.id === c.id))
           localStorage.setItem(hiddenDemoKey(c.id), "1");
+      }
+      try {
+        localStorage.removeItem(presetKey(c.id));
+      } catch {
+        tell(tr("无法删除筛选方案"));
       }
       if (pins.includes(c.id)) {
         const next = togglePin(pins, c.id);
@@ -3063,6 +3069,18 @@ function App() {
                     {badQuery && <span role="alert">{tr("搜索正则表达式无效")}</span>}
                     {badExclude && <span role="alert">{tr("排除正则表达式无效")}</span>}
                     {timedOut && <span role="alert">{tr("正则搜索已中止，请修改表达式")}</span>}
+                    <FilterPresets key={c.id} id={c.id} subscriptions={actualSubMap}
+                      current={{ filter, direction, query, exclude, matchCase, regex }}
+                      invalid={badQuery || badExclude || timedOut || (!!filter && !actualFilter)}
+                      apply={preset => {
+                        filterBy(preset.filter);
+                        show(preset.direction);
+                        search(preset.query);
+                        setExclude(preset.exclude);
+                        setExcludeOpen(!!preset.exclude);
+                        setMatchCase(preset.matchCase);
+                        setRegex(preset.regex);
+                      }} />
                     {(messageFilter || matchCase || regex) && (
                       <button className="clear-filters" onClick={clearMessageFilters}>{tr("清除全部筛选")}</button>
                     )}

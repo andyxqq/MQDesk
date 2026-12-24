@@ -563,6 +563,30 @@ export const enMessages: Record<string, string> = {
   "z_lqd_tpg_g2w_smg_od7_sg9": "Clear all filters",
   // 正在搜索…
   "z_l7n_h7s_jrw_opu_6cm": "Searching…",
+  // 筛选方案
+  "z_od7_sg9_k3d_klk": "Filter presets",
+  // 无法读取筛选方案
+  "z_k4g_lhx_rnf_gk6_od7_sg9_k3d_klk": "Could not load filter presets",
+  // 无法保存筛选方案
+  "z_k4g_lhx_frx_i1k_od7_sg9_k3d_klk": "Could not save filter presets",
+  // 无法删除筛选方案
+  "z_k4g_lhx_g80_tpg_od7_sg9_k3d_klk": "Could not remove filter presets",
+  // 方案名称
+  "z_k3d_klk_glp_o34": "Preset name",
+  // 确认覆盖
+  "z_nse_rl0_r5y_nh2": "Confirm overwrite",
+  // 保存当前筛选
+  "z_frx_i1k_itv_g99_od7_sg9": "Save current filters",
+  // 已存在同名方案，确认覆盖？
+  "z_ik2_i1k_h7s_glo_glp_k3d_klk_1edo_nse_rl0_r5y_nh2_1ee7": "A preset with this name already exists. Overwrite it?",
+  // 请先修正当前筛选条件
+  "z_rnb_g20_fse_l7n_itv_g99_od7_sg9_kf5_fli": "Fix the current filters before saving.",
+  // 暂无筛选方案
+  "z_k8y_k4g_od7_sg9_k3d_klk": "No saved presets",
+  // 订阅已失效，请重新选择订阅后同名保存
+  "z_rky_tmt_ik2_hm9_k08_1edo_rnb_sst_k34_sg9_jjd_rky_tmt_glq_glo_glp_frx_i1k": "Subscription unavailable. Select a subscription and save under the same name.",
+  // 应用方案
+  "z_iok_n54_k3d_klk": "Apply preset",
   // 正则表达式
   "z_l7n_g7t_qy0_se6_irz": "Regular expression",
   // 搜索正则表达式无效
