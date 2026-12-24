@@ -131,6 +131,26 @@ export const enMessages: Record<string, string> = {
   "z_ff1_jzj_jk1_nes_i3e_k52_fln_gbl_kl8_irz": "Unsupported scheduled task format",
   // 主机
   "z_fgb_ke2": "Host",
+  // 请在认证字段中填写用户名和密码
+  "z_rnb_h7s_rl0_rlt_i1j_l9x_ffx_hgr_g49_n54_jef_glp_gp8_i4m_npd": "Enter the username and password in the authentication fields.",
+  // 仅支持 MQTT、MQTTS、WS 和 WSS 协议
+  "z_fk5_jzj_jk1_w_25_29_2c_2c_9hd_25_29_2c_2c_2b_9hd_2f_2b_w_gp8_w_2f_2b_2b_w_ggf_rla": "Only MQTT, MQTTS, WS and WSS are supported.",
+  // 连接地址不能包含片段（#）
+  "z_sf2_jol_h80_h8g_ff1_ph9_ged_gmj_mkn_l9x_1edk_z_1edl": "Connection URLs cannot contain a fragment (#).",
+  // 请输入有效的主机地址
+  "z_rnb_scz_g2t_kcp_k08_nes_fgb_ke2_h80_h8g": "Enter a valid host address.",
+  // 端口必须是 1 到 65535 的整数
+  "z_oa7_gkj_ix1_u4b_k6n_w_1d_w_g8g_w_1i_1h_1h_1f_1h_w_nes_k1g_k1c": "Port must be an integer from 1 to 65535.",
+  // MQTT 和 MQTTS 地址不能包含业务路径或查询参数
+  "z_25_29_2c_2c_w_gp8_w_25_29_2c_2c_2b_w_h80_h8g_ff1_ph9_ged_gmj_ffe_gbl_s1b_iv8_jdi_kit_rmq_gjm_k1c": "MQTT and MQTTS URLs cannot include a custom path or query.",
+  // WebSocket 路径或查询参数无效
+  "z_2f_2t_2q_2b_33_2r_2z_2t_38_w_s1b_iv8_jdi_kit_rmq_gjm_k1c_k4g_k08": "Invalid WebSocket path or query.",
+  // 已识别协议、主机、端口和 WebSocket 路径
+  "z_ik2_rly_g8b_ggf_rla_9hd_fgb_ke2_9hd_oa7_gkj_gp8_w_2f_2t_2q_2b_33_2r_2z_2t_38_w_s1b_iv8": "Filled in protocol, host, port and WebSocket path.",
+  // 已识别协议、主机和端口
+  "z_ik2_rly_g8b_ggf_rla_9hd_fgb_ke2_gp8_oa7_gkj": "Filled in protocol, host and port.",
+  // 撤销
+  "z_jvo_tfk": "Undo",
   // 主机地址
   "z_fgb_ke2_h80_h8g": "Host address",
   // 主题

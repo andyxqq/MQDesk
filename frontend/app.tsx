@@ -93,6 +93,7 @@ import {
   type ParsedBackup,
   type ProfileSubscription as Sub,
 } from "./profileTransfer";
+import { brokerAddress, defaultPorts, parseBrokerPaste } from "./brokerAddress";
 import {
   addBrowserHistory,
   browserPublishHistory,
@@ -2492,10 +2493,7 @@ function App() {
               [
                 <Link />,
                 tr("复制链接"),
-                () =>
-                  copyAddress(
-                    `${menuConnection.protocol}://${menuConnection.host}:${menuConnection.port}`,
-                  ),
+                () => copyAddress(brokerAddress(menuConnection)),
               ],
               [<Copy />, tr("复制Host"), () => copyAddress(menuConnection.host)],
               [<Copy />, tr("复制配置"), () => cloneConnection(menuConnection)],
@@ -2680,7 +2678,7 @@ function App() {
                     </b>
                   </div>
                   <p>
-                    {c.protocol}://{c.host}:{c.port} <em /> MQTT {c.version}
+                    {brokerAddress(c, false)} <em /> MQTT {c.version}
                   </p>
                 </div>
                 <div className="stats">
@@ -3563,6 +3561,7 @@ function ConnectionForm({
         real: isDesktop,
       },
   );
+  const [paste, setPaste] = useState<ReturnType<typeof parseBrokerPaste>>(null);
   const ws = draft.protocol === "ws" || draft.protocol === "wss";
   const tls = draft.protocol === "mqtts" || draft.protocol === "wss";
   const [error, setError] = useState("");
@@ -3627,7 +3626,7 @@ function ConnectionForm({
             </select>
           </label>
         </div>
-        <div className="address">
+        <div className="address" onChange={() => setPaste(null)}>
           <label>
             {tr("协议")}
             <select
@@ -3636,13 +3635,13 @@ function ConnectionForm({
                 set({
                   ...draft,
                   protocol: e.target.value,
-                  port: ["1883", "8883", "8083", "8084"][
-                    e.target.selectedIndex
+                  port: defaultPorts[
+                    e.target.value as keyof typeof defaultPorts
                   ],
                 })
               }
             >
-              {["mqtt", "mqtts", "ws", "wss"].map((p) => (
+              {Object.keys(defaultPorts).map((p) => (
                 <option key={p}>{p}</option>
               ))}
             </select>
@@ -3654,6 +3653,16 @@ function ConnectionForm({
               placeholder={draft.real ? "broker.example.com" : "localhost"}
               pattern="\S+"
               value={draft.host}
+              onPaste={(event) => {
+                const result = parseBrokerPaste(
+                  event.clipboardData.getData("text/plain"),
+                  draft,
+                );
+                if (!result) return;
+                event.preventDefault();
+                setPaste(result);
+                if (result.address) set({ ...draft, ...result.address });
+              }}
               onChange={(e) => set({ ...draft, host: e.target.value })}
             />
           </label>
@@ -3677,9 +3686,35 @@ function ConnectionForm({
               pattern="/[^#\s]*"
               placeholder="/mqtt"
               value={draft.path}
-              onChange={(e) => set({ ...draft, path: e.target.value })}
+              onChange={(e) => {
+                setPaste(null);
+                set({ ...draft, path: e.target.value });
+              }}
             />
           </label>
+        )}
+        {paste && (
+          <div
+            role={paste.error ? "alert" : "status"}
+            className={`flex flex-wrap items-center gap-2 mt-2 text-sm ${paste.error ? "red" : ""}`}
+          >
+            {paste.error ??
+              (ws
+                ? tr("已识别协议、主机、端口和 WebSocket 路径")
+                : tr("已识别协议、主机和端口"))}
+            {paste.previous && (
+              <button
+                type="button"
+                className="link"
+                onClick={() => {
+                  set({ ...draft, ...paste.previous });
+                  setPaste(null);
+                }}
+              >
+                {tr("撤销")}
+              </button>
+            )}
+          </div>
         )}
         {tls && (
           <label>
