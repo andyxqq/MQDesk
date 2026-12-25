@@ -29,12 +29,13 @@ import {
 import {
   clearMessages,
   exportMessages,
+  formatStamp,
   readMessages,
   type ArchiveMessage,
   type MessageQuery,
 } from "./archive";
 import "./archive.css";
-import i18n, { tr } from "./i18n";
+import { tr } from "./i18n";
 
 const pageSizes = [50, 200, 500] as const;
 
@@ -450,17 +451,7 @@ export function MessageArchive({
           </div>
         ) : (
           rows.slice(0, pageSize).map((m) => {
-            const stamp = new Date(m.timestamp).toLocaleString(
-              i18n.language === "en-US" ? "en-US" : "zh-CN",
-              {
-                month: "2-digit",
-                day: "2-digit",
-                hour: "2-digit",
-                minute: "2-digit",
-                second: "2-digit",
-                hour12: false,
-              },
-            );
+            const stamp = formatStamp(new Date(m.timestamp));
             const msg: Message = {
               id: `archive-${m.id}`,
               stamp,

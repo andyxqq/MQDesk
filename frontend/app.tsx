@@ -91,7 +91,7 @@ import {
   simulatedPayload,
   type PayloadFormat,
 } from "./payload";
-import { readMessages, clearLiveMessages } from "./archive";
+import { readMessages, clearLiveMessages, formatStamp } from "./archive";
 import { MessageArchive } from "./MessageArchive";
 import { FilterPresets, presetKey } from "./FilterPresets";
 import { useMessageSearch } from "./useMessageSearch";
@@ -203,10 +203,7 @@ import i18n, { textKey, tr } from "./i18n";
 i18n.use(initReactI18next);
 initReactI18next.init?.(i18n);
 const palette = ["#347cf5", "#9461df", "#ec922e", "#13a590", "#e66080"];
-const time = (d = new Date()) =>
-  d.toTimeString().slice(0, 8) +
-  "." +
-  String(d.getMilliseconds()).padStart(3, "0");
+const time = formatStamp;
 const bytes = (s: string) => new TextEncoder().encode(s).length;
 const topics = [
   "factory/line01/telemetry",
@@ -1768,7 +1765,28 @@ function App() {
       (s) => s.enabled && (!filter || s.topic === actualFilter),
     ) ?? actualSubs.find((s) => s.enabled)
   )?.topic.replace(/[+#]/g, "01");
-  function appendTo(id: string, items: Message[]) {
+  function insertSentBeforeEcho(previous: Message[], sent: Message) {
+    const next = appendLiveMessages(previous, [sent]);
+    const idx = next.length - 1;
+    let target = idx;
+    for (let i = idx - 1; i >= 0; i--) {
+      const m = next[i];
+      if (m.sent || m.stamp < sent.stamp) break;
+      if (
+        m.topic === sent.topic &&
+        m.text === sent.text &&
+        m.binary === sent.binary
+      ) {
+        target = i;
+      }
+    }
+    if (target < idx) {
+      next.splice(idx, 1);
+      next.splice(target, 0, sent);
+    }
+    return next;
+  }
+  function appendTo(id: string, items: Message[], beforeEcho = false) {
     if (items.length) statsStore.recordMessages(id, items);
     const view = pausedView.current;
     if (view?.id === id) {
@@ -1790,7 +1808,9 @@ function App() {
               ...item,
               logs: replayRate
                 ? item.logs.concat(items).slice(-logLimit)
-                : appendLiveMessages(item.logs, items),
+                : beforeEcho && items.length === 1 && items[0].sent
+                  ? insertSentBeforeEcho(item.logs, items[0])
+                  : appendLiveMessages(item.logs, items),
               totals: countMessages(items, item.totals),
               unread: received
                 ? Math.min(1000, item.unread + received)
@@ -2243,7 +2263,7 @@ function App() {
       input.retain,
       renderedPayload,
     );
-    appendTo(c.id, [{ ...message, format: input.format }]);
+    appendTo(c.id, [{ ...message, format: input.format }], true);
     return tr("已发送");
   }
   function publishFailed(topic: string, error: unknown) {

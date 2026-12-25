@@ -99,6 +99,10 @@ type session struct {
 	record        func(Message)
 	sent          chan Message
 	publishErrors chan string
+	orderMu       sync.Mutex
+	inFlight      map[string]int
+	held          []Message
+	deliver       func(Message)
 	attempt       int
 	retry         chan struct{}
 }
@@ -107,8 +111,12 @@ var sequence atomic.Uint64
 var ErrOffline = errors.New("MQTT 连接已断开")
 
 func message(topic string, qos byte, retain bool, text string, sent bool) Message {
+	return messageAt(topic, qos, retain, text, sent, time.Now())
+}
+
+func messageAt(topic string, qos byte, retain bool, text string, sent bool, at time.Time) Message {
 	m := Message{ID: fmt.Sprintf("mqtt-%d", sequence.Add(1)), Sent: sent, Topic: topic, QoS: qos,
-		Retain: retain, Stamp: time.Now().Format("15:04:05.000"), Size: len(text)}
+		Retain: retain, Stamp: at.Format("01-02 15:04:05.000"), Size: len(text)}
 	// JSON replaces invalid UTF-8. Use its lossless Base64 encoding for binary data.
 	if !utf8.ValidString(text) || strings.IndexFunc(text, func(r rune) bool {
 		return r == 127 || (r < 32 && r != '\n' && r != '\r' && r != '\t')
@@ -176,7 +184,7 @@ func (service *Service) Run(ctx context.Context, profileID, id string, cfg Confi
 	ctx, cancel := context.WithCancel(ctx)
 	defer cancel()
 	s := &session{ctx: ctx, cancel: cancel, done: make(chan struct{}), clientID: cfg.ClientID, desired: filters, applied: make(map[string]byte),
-		sent: make(chan Message, 256), publishErrors: make(chan string, 32)}
+		sent: make(chan Message, 256), publishErrors: make(chan string, 32), inFlight: make(map[string]int)}
 	if service.Sessions != nil && profileID != "" {
 		// Do not persist credentials or signed WebSocket URLs in the session key.
 		endpoint := fmt.Sprintf("%x", sha256.Sum256([]byte(strings.Join([]string{cfg.Version, opts.Servers[0].String(), cfg.ClientID, cfg.Username}, "\x00"))))
@@ -262,7 +270,7 @@ func (s *session) runClient(cfg Config, opts paho.ClientOptions, emit func(Event
 		}
 	}
 	incoming := make(chan Message, 256)
-	receive := func(msg Message) {
+	deliver := func(msg Message) {
 		if s.record != nil {
 			s.record(msg)
 		}
@@ -270,6 +278,25 @@ func (s *session) runClient(cfg Config, opts paho.ClientOptions, emit func(Event
 		case incoming <- msg:
 		case <-ctx.Done():
 		}
+	}
+	s.orderMu.Lock()
+	s.deliver = deliver
+	s.orderMu.Unlock()
+	defer func() {
+		s.orderMu.Lock()
+		s.deliver = nil
+		s.held = nil
+		s.orderMu.Unlock()
+	}()
+	receive := func(msg Message) {
+		s.orderMu.Lock()
+		if s.inFlight[msg.Topic] > 0 {
+			s.held = append(s.held, msg)
+			s.orderMu.Unlock()
+			return
+		}
+		s.orderMu.Unlock()
+		deliver(msg)
 	}
 	started := time.Now()
 	var client brokerClient
@@ -508,12 +535,44 @@ func (service *Service) Publish(id, topic string, qos byte, retain bool, text st
 	if s.ctx.Err() != nil || client == nil {
 		return Message{}, ErrOffline
 	}
-	if err := client.publish(s.ctx, topic, qos, retain, text); err != nil {
-		return Message{}, fmt.Errorf("发布失败: %w", err)
+	sentAt := time.Now()
+	s.orderMu.Lock()
+	s.inFlight[topic]++
+	s.orderMu.Unlock()
+	err := client.publish(s.ctx, topic, qos, retain, text)
+	var msg Message
+	if err == nil {
+		msg = messageAt(topic, qos, retain, text, true, sentAt)
 	}
-	msg := message(topic, qos, retain, text, true)
-	if s.record != nil {
+	s.orderMu.Lock()
+	if err == nil && s.record != nil {
 		s.record(msg)
+	}
+	s.inFlight[topic]--
+	if s.inFlight[topic] == 0 {
+		delete(s.inFlight, topic)
+	}
+	var ready []Message
+	if len(s.held) > 0 {
+		remaining := s.held[:0]
+		for _, h := range s.held {
+			if s.inFlight[h.Topic] == 0 {
+				ready = append(ready, h)
+			} else {
+				remaining = append(remaining, h)
+			}
+		}
+		s.held = remaining
+	}
+	deliver := s.deliver
+	s.orderMu.Unlock()
+	if deliver != nil {
+		for _, h := range ready {
+			deliver(h)
+		}
+	}
+	if err != nil {
+		return Message{}, fmt.Errorf("发布失败: %w", err)
 	}
 	return msg, nil
 }

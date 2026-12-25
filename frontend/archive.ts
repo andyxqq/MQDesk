@@ -27,6 +27,11 @@ export const clearLiveMessages = (profileId: string) =>
 export const clearMessages = (profileId: string) =>
   desktopCall<void>("ClearMessages", profileId);
 
+export function formatStamp(d = new Date()) {
+  const pad = (n: number) => String(n).padStart(2, "0");
+  return `${pad(d.getMonth() + 1)}-${pad(d.getDate())} ${pad(d.getHours())}:${pad(d.getMinutes())}:${pad(d.getSeconds())}.${String(d.getMilliseconds()).padStart(3, "0")}`;
+}
+
 export async function readMessages(
   profileId: string,
   query: MessageQuery,
@@ -82,10 +87,19 @@ export async function readMessages(
       if (term && !normalize(m.topic).includes(term) && !body.includes(term))
         continue;
     }
-    const [h, min, s = 0, ms = 0] = m.stamp.split(/[:.]/).map(Number);
+    const full = /^(\d{2})-(\d{2})\s+(\d{2}):(\d{2}):(\d{2})(?:\.(\d{1,3}))?$/.exec(m.stamp);
     const when = new Date(now);
-    when.setHours(h, min, s, ms);
-    if (when > now) when.setDate(when.getDate() - 1);
+    if (full) {
+      const [, mo, day, h, min, s] = full.map(Number);
+      const ms = full[6] ? Number(full[6].padEnd(3, "0")) : 0;
+      when.setMonth(mo - 1, day);
+      when.setHours(h, min, s, ms);
+      if (when > now) when.setFullYear(when.getFullYear() - 1);
+    } else {
+      const [h, min, s = 0, ms = 0] = m.stamp.split(/[:.]/).map(Number);
+      when.setHours(h, min, s, ms);
+      if (when > now) when.setDate(when.getDate() - 1);
+    }
     const timestamp = when.getTime();
     if (
       (query.from && timestamp < query.from) ||

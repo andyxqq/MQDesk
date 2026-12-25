@@ -599,7 +599,7 @@ em {
 }
 .gridrow {
   display: grid;
-  grid-template-columns: 100px 70px minmax(0, 1fr) 44px 60px 18px;
+  grid-template-columns: 144px 70px minmax(0, 1fr) 44px 60px 18px;
   align-items: center;
   gap: 8px;
   padding: 0 18px;
@@ -749,6 +749,7 @@ em {
 }
 .entry time {
   font: 12px var(--mono);
+  white-space: nowrap;
 }
 .rx,
 .tx {
@@ -1450,7 +1451,7 @@ output {
     gap: 7px;
   }
   .gridrow {
-    grid-template-columns: 89px 55px minmax(0, 1fr) 30px 50px 16px;
+    grid-template-columns: 138px 55px minmax(0, 1fr) 30px 50px 16px;
     gap: 6px;
     padding-inline: 12px;
   }
@@ -1538,7 +1539,7 @@ output {
     min-width: 0;
   }
   .entry {
-    grid-template-columns: 80px 54px 1fr;
+    grid-template-columns: 130px 54px 1fr;
     gap: 4px;
     padding: 9px;
   }

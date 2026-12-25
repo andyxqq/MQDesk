@@ -30,7 +30,7 @@
 }
 
 .archive-grid {
-  grid-template-columns: 118px 70px minmax(0, 1fr) 44px 60px 18px;
+  grid-template-columns: 144px 70px minmax(0, 1fr) 44px 60px 18px;
 }
 
 .archive-results {
@@ -334,7 +334,7 @@
 
 @media (max-width: 720px) {
   .archive-grid {
-    grid-template-columns: 92px 62px minmax(0, 1fr) 36px 52px 16px;
+    grid-template-columns: 132px 62px minmax(0, 1fr) 36px 52px 16px;
   }
   .archive-results .detail {
     margin: 0 16px 12px 16px;
