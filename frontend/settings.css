@@ -88,17 +88,216 @@
   color: var(--mute);
 }
 
+dialog.update-dialog {
+  width: min(760px, 94vw);
+}
+dialog.update-dialog > header {
+  margin-bottom: 14px;
+}
+.update-meta {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+.update-meta strong {
+  font-size: 14px;
+  font-variant-numeric: tabular-nums;
+}
+.update-meta small {
+  color: var(--mute);
+  font-size: 12.5px;
+  font-variant-numeric: tabular-nums;
+}
 .update-notes {
-  white-space: pre-wrap;
   overflow-wrap: anywhere;
-  max-height: 34vh;
+  max-height: min(50vh, 460px);
   overflow: auto;
-  padding: 12px;
+  overscroll-behavior: contain;
+  padding: 14px 16px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: #f8fafc;
+  color: #202735;
+}
+.update-notes > :first-child {
+  margin-top: 0;
+}
+.update-notes > :last-child {
+  margin-bottom: 0;
+}
+.update-notes h1,
+.update-notes h2,
+.update-notes h3,
+.update-notes h4,
+.update-notes h5,
+.update-notes h6 {
+  margin: 16px 0 8px;
+  font-weight: 650;
+  line-height: 1.35;
+  letter-spacing: -0.2px;
+  white-space: normal;
+  color: inherit;
+}
+.update-notes h1 {
+  font-size: 16px;
+  padding-bottom: 5px;
+  border-bottom: 1px solid var(--line);
+}
+.update-notes h2 {
+  font-size: 14.5px;
+  padding-bottom: 4px;
+  border-bottom: 1px solid var(--line);
+}
+.update-notes h3 {
+  font-size: 13.5px;
+}
+.update-notes h4,
+.update-notes h5,
+.update-notes h6 {
+  font-size: 13px;
+}
+.update-notes p {
+  margin: 8px 0;
+  color: inherit;
+  font-size: 13px;
+  line-height: 1.6;
+}
+.update-notes ul,
+.update-notes ol {
+  margin: 8px 0;
+  padding-left: 20px;
+  display: grid;
+  gap: 5px;
+}
+.update-notes ul {
+  list-style-type: disc;
+}
+.update-notes ol {
+  list-style-type: decimal;
+}
+.update-notes li {
+  line-height: 1.6;
+}
+.update-notes li > p {
+  margin: 0;
+}
+.update-notes li > p + p,
+.update-notes li > ul,
+.update-notes li > ol,
+.update-notes li > pre,
+.update-notes li > blockquote,
+.update-notes li > .update-table-wrap {
+  margin-top: 6px;
+}
+.update-notes strong {
+  font-weight: 650;
+}
+.update-notes em {
+  display: inline;
+  height: auto;
+  vertical-align: baseline;
+  border-left: 0;
+  margin: 0;
+  font-style: italic;
+}
+.update-notes del {
+  text-decoration: line-through;
+  opacity: 0.78;
+}
+.update-notes a {
+  color: var(--blue);
+  text-decoration: none;
+  text-underline-offset: 2px;
+}
+.update-notes a:hover {
+  text-decoration: underline;
+}
+.update-notes code {
+  font-family: var(--mono);
+  font-size: 0.9em;
+  background: #eaf0f7;
+  padding: 1px 5px;
+  border-radius: 4px;
+  overflow-wrap: break-word;
+}
+.update-notes pre {
+  margin: 10px 0;
+  padding: 10px 12px;
+  overflow-x: auto;
   border: 1px solid var(--line);
   border-radius: 8px;
+  background: #f1f4f9;
+  line-height: 1.5;
 }
-.update-dialog p, .update-notes, .update-progress {
-  margin-top: 14px;
+.update-notes pre code {
+  display: block;
+  background: transparent;
+  padding: 0;
+  border-radius: 0;
+  font-size: 12.5px;
+  white-space: pre;
+  overflow-wrap: normal;
+}
+.update-notes blockquote {
+  margin: 10px 0;
+  padding: 2px 0 2px 12px;
+  border-left: 3px solid var(--line);
+  color: var(--mute);
+}
+.update-notes blockquote > :first-child {
+  margin-top: 0;
+}
+.update-notes blockquote > :last-child {
+  margin-bottom: 0;
+}
+.update-notes hr {
+  margin: 14px 0;
+  border: 0;
+  border-top: 1px solid var(--line);
+}
+.update-table-wrap {
+  margin: 10px 0;
+  overflow-x: auto;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: #fff;
+}
+.update-notes table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 12.5px;
+  line-height: 1.5;
+}
+.update-notes th,
+.update-notes td {
+  padding: 7px 10px;
+  text-align: left;
+  vertical-align: top;
+  border-bottom: 1px solid var(--line);
+}
+.update-notes th + th,
+.update-notes td + td {
+  border-left: 1px solid var(--line);
+}
+.update-notes tbody tr:last-child td {
+  border-bottom: 0;
+}
+.update-notes th {
+  font-weight: 650;
+  background: #f1f4f9;
+  white-space: nowrap;
+}
+.update-notes td code {
+  white-space: nowrap;
+}
+.update-notes tbody tr:nth-child(even) {
+  background: #f8fafc;
+}
+.update-dialog > p,
+.update-notes,
+.update-progress {
+  margin-top: 12px;
   font-size: 13px;
   line-height: 1.6;
 }
@@ -106,7 +305,10 @@
   width: 100%;
   accent-color: var(--blue);
 }
-.update-dialog footer { flex-wrap: wrap; }
+.update-dialog footer {
+  margin-top: 18px;
+  flex-wrap: wrap;
+}
 
 .settings-repository {
   display: inline-flex;

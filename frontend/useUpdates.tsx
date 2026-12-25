@@ -1,7 +1,8 @@
 import { useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
-import { desktopCall, updateChannel, isWindows } from "./desktop";
+import { desktopCall, updateChannel, isDesktop, isWindows } from "./desktop";
 import { Modal } from "./Modal";
+import { ReleaseNotes } from "./ReleaseNotes";
 import { version } from "./package.json";
 
 type Release = {
@@ -184,11 +185,21 @@ export function useUpdates() {
       </p>
     </section>
   );
+  const openLink = isDesktop
+    ? (url: string) => {
+        void desktopCall("OpenExternal", url).catch(() =>
+          setError("update.openFailed"),
+        );
+      }
+    : undefined;
   const dialog = release && !hidden && (
     <Modal title={label} close={close} className="update-dialog">
-      <strong>
-        v{version} → v{release.version}
-      </strong>
+      <div className="update-meta">
+        <strong>
+          v{version} → v{release.version}
+        </strong>
+        {!progress && release.size > 0 && <small>{mb(release.size)}</small>}
+      </div>
       {progress ? (
         <div className="update-progress">
           <progress
@@ -202,10 +213,9 @@ export function useUpdates() {
           </div>
         </div>
       ) : (
-        <>
-          {release.size > 0 && <small> · {mb(release.size)}</small>}{" "}
-          {release.notes && <div className="update-notes">{release.notes}</div>}
-        </>
+        release.notes && (
+          <ReleaseNotes notes={release.notes} onOpenLink={openLink} />
+        )
       )}
       <p>
         {t(

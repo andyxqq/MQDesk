@@ -10,6 +10,7 @@ import (
 	"encoding/pem"
 	"errors"
 	"io"
+	"net/url"
 	"os"
 	"path/filepath"
 	"runtime"
@@ -88,7 +89,23 @@ func readUpdate(ctx context.Context, url string, limit int64) ([]byte, error) {
 	return b, err
 }
 
+func safeExternalURL(raw string) (string, error) {
+	u, err := url.Parse(strings.TrimSpace(raw))
+	if err != nil || (u.Scheme != "https" && u.Scheme != "http") || u.Host == "" || u.User != nil {
+		return "", errors.New("invalid external url")
+	}
+	return u.String(), nil
+}
+
 func (Desktop) OpenReleases() error { return mygo.Shell.OpenExternal(releasesURL + "/latest") }
+
+func (Desktop) OpenExternal(raw string) error {
+	target, err := safeExternalURL(raw)
+	if err != nil {
+		return err
+	}
+	return mygo.Shell.OpenExternal(target)
+}
 
 func (Desktop) CheckUpdate(ctx context.Context) (UpdateInfo, error) {
 	ctx, cancel := context.WithTimeout(ctx, 15*time.Second)

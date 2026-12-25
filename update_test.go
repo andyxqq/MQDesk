@@ -65,6 +65,31 @@ func TestUpdateVersion(t *testing.T) {
 	}
 }
 
+func TestSafeExternalURL(t *testing.T) {
+	for _, ok := range []string{
+		"https://github.com/andyxqq/MQDesk/releases",
+		"http://example.com/path?a=1#frag",
+		"  https://github.com/andyxqq/MQDesk/issues  ",
+	} {
+		if _, err := safeExternalURL(ok); err != nil {
+			t.Fatalf("expected valid url %q: %v", ok, err)
+		}
+	}
+	for _, bad := range []string{
+		"",
+		"javascript:alert(1)",
+		"data:text/html,<script>alert(1)</script>",
+		"file:///C:/Windows/System32/calc.exe",
+		"https://user:pass@example.com/",
+		"https://",
+		"/relative/path",
+	} {
+		if _, err := safeExternalURL(bad); err == nil {
+			t.Fatalf("expected invalid url %q", bad)
+		}
+	}
+}
+
 func TestEmbeddedUpdateKey(t *testing.T) {
 	if publicKey() == nil {
 		t.Fatal("packaging/update-public-key.pem must contain an Ed25519 public key")

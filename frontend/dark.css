@@ -341,4 +341,34 @@
   .publish footer button.scheduled-running {
     color: var(--blue);
   }
+
+  .update-notes {
+    background: var(--field);
+    color: var(--text);
+    scrollbar-color: var(--scroll-thumb) transparent;
+  }
+
+  .update-notes code {
+    background: var(--hover);
+  }
+
+  .update-notes pre {
+    background: var(--sidebar);
+  }
+
+  .update-notes pre code {
+    background: transparent;
+  }
+
+  .update-table-wrap {
+    background: var(--panel);
+  }
+
+  .update-notes th {
+    background: var(--sidebar);
+  }
+
+  .update-notes tbody tr:nth-child(even) {
+    background: var(--field);
+  }
 }
