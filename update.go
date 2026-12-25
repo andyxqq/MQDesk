@@ -10,7 +10,6 @@ import (
 	"encoding/pem"
 	"errors"
 	"io"
-	"net/http"
 	"os"
 	"path/filepath"
 	"runtime"
@@ -76,7 +75,7 @@ func assetName(version string, portable bool) string {
 }
 
 func readUpdate(ctx context.Context, url string, limit int64) ([]byte, error) {
-	res, err := openAsset(ctx, http.DefaultClient, url, 0, 0)
+	res, err := openAsset(ctx, updateClient(0), url, 0, 0)
 	if err != nil {
 		return nil, err
 	}
@@ -270,7 +269,7 @@ func (d Desktop) DownloadUpdate(ctx context.Context, version string, ch *mygo.Ch
 	if err != nil {
 		return err
 	}
-	client := &http.Client{Timeout: 5 * time.Minute}
+	client := updateClient(5 * time.Minute)
 	err = retryDownload(ctx, ch.Send, func() error { return resumeAsset(ctx, client, base+name, f, info.Size, digest, ch.Send) })
 	closeErr := f.Close()
 	if err != nil {
