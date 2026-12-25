@@ -3,7 +3,7 @@
 </p>
 
 <p align="center">
-  轻量级桌面 MQTT 调试工具
+  轻量、高效、专为高频调试打造的桌面 MQTT 客户端
 </p>
 
 <p align="center">
@@ -27,32 +27,114 @@
 
 # MQDesk
 
-MQDesk 是一款桌面 MQTT 调试工具，用于连接 MQTT Broker、管理订阅、查看和发布消息、检查文本或二进制 Payload，并保留本地消息记录。
+MQDesk 是一款面向物联网与后端开发者的跨平台桌面 MQTT 调试工具。除了完整的协议与连接管理外，它围绕**变量体系、动态 Payload 模板、键盘工作流、实时统计与高效消息排查**做了深度打磨，让你在多设备、多环境和高流量场景下也能轻松调试。
 
-> MQDesk 目前仍处于早期开发阶段，打包目标为 Windows x64、macOS（arm64 和 x64） 和 Linux x64。
+> MQDesk 目前仍处于早期开发阶段，预构建安装包覆盖 Windows x64、macOS（Apple Silicon 与 Intel x64）以及 Linux x64。
 
 <p align="center">
-  <img src="docs/images/workspace.png" alt="MQDesk 消息工作区" width="920">
+  <img src="docs/images/workspace.png" alt="MQDesk 主工作区（浅色主题）：置顶连接、彩色订阅、快捷指令栏与右侧消息详情" width="960">
+</p>
+
+---
+
+## 核心特色
+
+### 1. 变量体系与动态 Payload 模板
+
+在物联网联调中，同一套指令与主题往往需要频繁切换站点、产线或设备编号，并附带不重复的时间戳、序号和追踪 ID。MQDesk 将**连接级变量**与**内置动态变量**深度整合到发布区、快捷指令、收藏夹和定时任务中，真正做到一次定义、处处复用。
+
+- **连接级自定义变量 `${name}`**：在每个连接中集中管理 `site`、`line`、`deviceId`、`tenant`、`fwVer` 等参数；同时支持在**订阅主题、发布主题和 Payload** 中复用，并在输入时实时预览解析后的真实 Topic。变量随连接备份一同导出，切换环境更省心。
+- **动态 Payload 模板（Text / JSON）**：
+  - 编辑器输入 `${` 自动弹出**候选补全框**，也可通过「插入变量」菜单一次性查看自定义变量与全部内置动态变量及说明。
+  - 自动检测内容中的占位符并给出**一键开启**提示。
+  - **实时渲染预览**不消耗自增序号，正式发送时才会重新生成时间、UUID 与随机数；并自动校验 JSON 语法和转义规则（字符串外仅允许数值型变量）。
+  - 支持在**快捷指令、收藏夹、定时发布**中直接启用动态模板，轻松模拟连续遥测上报或压测指令。
+
+| 内置变量 | 说明 | 示例输出 |
+| --- | --- | --- |
+| `${$clientId}` | 当前连接使用的 Client ID | `mqdesk-factory-ops` |
+| `${$timestamp}` | 当前 Unix 秒级时间戳（整数） | `1798187936` |
+| `${$timestampMs}` | 当前 Unix 毫秒级时间戳（整数） | `1798187936836` |
+| `${$datetime}` | 当前 UTC ISO-8601 时间字符串 | `2026-12-25T08:38:56.836Z` |
+| `${$uuid}` | 随机 UUID v4 | `631da841-c37b-4300-9390-171fb3110b67` |
+| `${$randomInt(min,max)}` | 指定闭区间内的随机整数 | `22` |
+| `${$increment}` | 按连接与来源独立递增的序号 | `1`, `2`, `3` … |
+
+<p align="center">
+  <img src="docs/images/variables.png" alt="MQDesk 连接变量管理弹窗" width="760">
 </p>
 
 <p align="center">
-  <img src="docs/images/connection.png" alt="MQDesk 连接设置" width="720">
+  <img src="docs/images/payload-templates.png" alt="深色主题下动态 Payload 模板与变量插入菜单" width="900">
 </p>
 
-## 功能
+<p align="center">
+  <img src="docs/images/payload-preview.png" alt="动态 Payload 模板实时渲染预览" width="900">
+</p>
 
-- 支持 MQTT 3.1.1 和 MQTT 5.0
-- 支持 MQTT、MQTTS、WebSocket 和安全 WebSocket
-- 支持多个连接、分组、订阅和自动重连
-- 支持持久会话和会话恢复状态查看
-- 支持 Text、JSON、HEX 和 Base64 Payload
-- 支持实时消息列表、Topic 搜索和收发统计
-- 支持本地消息历史、筛选以及 JSON / CSV 导出
-- 支持遗嘱消息配置
-- 支持定时发布、变量、收藏和快捷指令
-- 支持明文连接备份和加密连接备份
-- 使用本地 SQLite 保存连接配置和归档消息
-- 支持简体中文和英文界面
+### 2. 高效调试工作流与键盘优先
+
+- **快捷指令栏**：把常用指令做成多色按钮，支持拖拽排序、悬停查看完整 Topic 与 Payload、一键发送，也可快速填入发布区、收藏或复制。
+- **收藏夹与定时发布**：收藏支持**当前连接**与**全局收藏**两个作用域；定时任务支持自定义发送间隔与手动立即执行，并完整兼容变量和动态 Payload 模板。
+- **快速查找弹窗（`Ctrl/⌘ + K`）**：无需离开键盘即可搜索并切换连接，或检索快捷指令直接填入发布区。
+- **全局快捷键体系**：内置常用操作快捷键，设置页提供完整速查表。
+- **顺手的小细节**：支持粘贴完整 Broker URL（自动解析协议、主机、端口与 WebSocket 路径，支持**撤销**）；支持从实时消息或归档消息一键**填入发布区**（支持**撤销**）。
+
+| 快捷键 | 功能 | 说明 |
+| --- | --- | --- |
+| `Ctrl/⌘ + K` | 打开快速查找 | 搜连接仅切换，搜快捷指令仅填入 |
+| `Ctrl/⌘ + Enter` | 发送当前草稿 | 焦点在发布区且满足发送条件 |
+| `Ctrl/⌘ + F` | 聚焦消息搜索框 | 实时页搜实时列表，归档页搜归档 |
+| `Ctrl/⌘ + Shift + F` | 格式化 JSON | 焦点在发布编辑器且为 JSON 格式 |
+| `Ctrl/⌘ + S` | 收藏当前消息 | 发布区收藏草稿，列表/详情收藏选中项 |
+| `Ctrl/⌘ + N` | 新建连接 | 无阻塞弹窗且配置加载完成 |
+| `Alt/⌥ + ↑ / ↓` | 上一条 / 下一条消息 | 按当前筛选结果快速浏览 |
+| `Esc` | 逐层退出 | 依次关闭菜单/弹窗，退出搜索/详情/展开行 |
+
+<p align="center">
+  <img src="docs/images/quick-palette.png" alt="MQDesk 快速查找弹窗（Ctrl/⌘ + K）" width="760">
+</p>
+
+### 3. 专业的消息查看与筛选体验
+
+- **多格式发布与多编码查看**：发布编辑器支持 **Text / JSON / HEX / Base64**（含 JSON 格式化）；接收与发送消息支持 **UTF-8 / GBK / ASCII / HEX / Base64** 切换查看（针对国内串口透传、工控设备调试尤其友好）。
+- **右侧详情面板与消息快照**：支持可拖拽调宽的右侧详情分栏（窄屏自动切为浮层），并可保留消息快照方便对照排查。
+- **强力筛选与方案保存**：支持按订阅、方向、关键词、**正文排除**、区分大小写和**可中止的正则筛选**，并实时高亮命中关键词；筛选条件可**按连接保存为方案**，随时一键切换。
+- **大流量依然从容**：统一毫秒级时间戳保证收发顺序准确；上滚自动暂停滚动跟随并提示新增消息数；支持**三档显示密度**（紧凑 / 标准 / 宽松）且切换时保持阅读位置；长主题智能保留末级路径，关键设备名一眼可见。
+
+### 4. 实时流量统计与连接排障
+
+- **连接消息统计面板**：实时展示在线时长、累计收发条数与字节、异常断线与重连记录、**5 秒滑动窗口**收发速率与字节速率，以及按 Topic 拆解的可排序明细表。
+- **连接失败诊断引导**：按连接阶段给出清晰的排查建议与**脱敏技术详情**；当部分订阅被 Broker 拒绝时自动隔离，支持**单个订阅重试**而无需整条重连。
+- **独立连接日志**：记录连接、重连、订阅变更与发布错误，支持按级别（信息 / 警告 / 错误）筛选、搜索与一键复制。
+
+<p align="center">
+  <img src="docs/images/stats-panel.png" alt="MQDesk 实时消息统计面板：5 秒滑动窗口速率与 Topic 明细" width="780">
+</p>
+
+### 5. 本地消息归档、导出与数据安全
+
+- **本地 SQLite 归档**：自动保存连接配置、草稿、发送历史与归档消息，可配置全局归档开关、单连接最大条数与保留天数。
+- **高级历史搜索与导出**：支持按 Topic、排除词、区分大小写、正则、时间范围与方向筛选归档消息，一键导出全部或筛选结果为 **JSON / CSV**（二进制 Payload 以 Base64 保存）。
+- **明文与加密备份**：连接备份可包含分组、订阅、变量、遗嘱消息、收藏、定时任务、偏好设置和快捷指令；加密备份采用独立备份密码，安全迁移连接密码。
+- **本地凭据与传输安全**：Windows 连接密码使用 **Windows DPAPI** 保护；macOS 与 Linux 使用独立的 **AES-256-GCM** 密钥文件（`profile.key`，权限 `0600`）；TLS 连接强制 TLS 1.2+ 并验证证书链与主机名，支持为单个连接配置私有 CA。
+
+<p align="center">
+  <img src="docs/images/archive.png" alt="MQDesk 本地消息历史归档与高级筛选导出" width="940">
+</p>
+
+### 6. 多连接管理、跨平台与细节打磨
+
+- **多连接并行管理**：支持多级分组与折叠、侧栏连接搜索、**本地置顶**；后台在线连接显示**未读消息数角标（上限 `999+`）**；订阅支持**别名、颜色标签**与单独启停开关。
+- **完整 MQTT 支持**：MQTT 3.1.1 / 5.0，支持 MQTT、MQTTS、WS、WSS 四种传输方式、遗嘱消息（LWT）、Clean Session / Clean Start 与会话过期时间（可查看会话恢复状态）以及自动重连。
+- **原生轻量体验**：Go 后端 + React 前端单文件嵌入，支持**浅色 / 深色 / 跟随系统**主题、**简体中文 / English** 界面切换以及关闭到系统托盘。
+- **Windows 应用内安全更新**：基于 **Ed25519** 签名校验，支持后台下载、断点续传、失败自动回滚（保留 `mqdesk.sqlite3.pre-update`），并自动适配环境变量代理及 Windows 系统代理（PAC / 手动代理 / WPAD）。
+
+<p align="center">
+  <img src="docs/images/connection.png" alt="MQDesk 连接设置：MQTT 5.0、MQTTS、私有 CA 与会话过期配置" width="760">
+</p>
+
+---
 
 ## 下载
 
@@ -93,9 +175,9 @@ Windows 10/11 x64 的安装版和免安装版都需要 [WebView2 Runtime](https:
 ## 快速开始
 
 1. 启动 `MQDesk.exe`，点击「新建连接」。
-2. 填写自己的 Broker 地址、端口和唯一的客户端 ID，建立连接。
+2. 填写自己的 Broker 地址、端口和唯一的客户端 ID（或直接粘贴完整地址如 `wss://broker.example.com:8084/mqtt` 自动填充），建立连接。
 3. 订阅 `mqdesk/demo/your-id`，将 `your-id` 换成随机字符串，等待订阅成功。
-4. 向同一主题发布 `{"hello":"MQDesk"}`，保持默认订阅选项。消息列表中应出现一条发送记录和一条内容相同的接收记录。
+4. 向同一主题发布 `{"hello":"MQDesk","ts":${$timestampMs},"id":"${$uuid}"}`，开启「动态变量」后即可体验变量预览与自动替换。消息列表中应出现一条发送记录和一条内容相同的接收记录。
 
 没有自己的 Broker 时，可用 `broker.emqx.io:1883` 测试。该公共服务使用明文 TCP，其他人可以读取或发布消息。仅使用模拟数据，不要发送凭据或隐私信息。
 
@@ -112,12 +194,6 @@ TLS 连接要求 TLS 1.2 或更高版本，并始终验证证书链和主机名�
 
 MQTT 3.1.1 使用 Clean Session 控制会话行为。MQTT 5.0 使用 Clean Start 和会话过期时间。测试会话恢复时，应保持 Broker 地址、Client ID 和会话配置一致。
 
-## 消息和历史记录
-
-发布编辑器支持 Text、JSON、HEX 和 Base64。收到和发布的 Payload 可以使用 UTF-8、ASCII、HEX 或 Base64 查看。消息历史支持按 Topic、时间和方向筛选，并可导出为 JSON 或 CSV。导出文件中的二进制 Payload 使用 Base64 表示。
-
-桌面端使用本地 SQLite 保存连接配置和消息历史。可以设置全局归档规则，也可以按保留策略或删除连接清理归档消息。
-
 ## 连接备份
 
 连接备份可以包含分组、订阅、变量、遗嘱消息、收藏、定时任务、偏好设置和快捷指令。
@@ -130,7 +206,7 @@ MQTT 3.1.1 使用 Clean Session 控制会话行为。MQTT 5.0 使用 Clean Start
 
 ### macOS 和 Linux
 
-安装下方列出的 Go 和 Node.js，在仓库根目录运行 `./build.sh`，按当前架构打包到 `build/release/`。macOS 需要 Xcode 命令行工具、启用 CGO 并安装 `create-dmg`（`brew install create-dmg`）。若系统提示终端请求控制 Finder，请允许，以便设置 DMG 窗口布局。Linux 需要 `shasum`（Ubuntu 的 `libdigest-sha-perl`）。Linux x64 安装 `dpkg` 后会同时生成 `.deb` 和 `.tar.gz`，缺少 `dpkg-deb` 时仅生成便携包。
+安装下方列出的 Go 和 Node.js，在仓库根目录运行 `./build.sh`，按当前架构打包到 `build/release/`。macOS 需要 Xcode Command Line Tools、启用 CGO 并安装 `create-dmg`（`brew install create-dmg`）。若系统提示终端请求控制 Finder，请允许，以便设置 DMG 窗口布局。Linux 需要 `shasum`（Ubuntu 的 `libdigest-sha-perl`）。Linux x64 安装 `dpkg` 后会同时生成 `.deb` 和 `.tar.gz`，缺少 `dpkg-deb` 时仅生成便携包。
 
 ### Windows 环境要求
 

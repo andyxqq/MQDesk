@@ -3,7 +3,7 @@
 </p>
 
 <p align="center">
-  A lightweight desktop MQTT debugging tool
+  A lightweight, high-efficiency desktop MQTT client built for everyday debugging
 </p>
 
 <p align="center">
@@ -27,32 +27,116 @@
 
 # MQDesk
 
-MQDesk is a desktop MQTT debugging tool for inspecting, publishing, and testing MQTT messages. It provides a focused workspace for connecting to MQTT brokers, managing subscriptions, reviewing message history, and working with text or binary payloads.
+MQDesk is a cross-platform desktop MQTT debugging tool for IoT and backend developers. Beyond complete protocol and connection management, it focuses on **reusable variables, dynamic payload templates, keyboard-driven workflows, live traffic statistics, and fast message inspection** so debugging stays effortless across multiple devices, environments, and high-throughput streams.
 
-> MQDesk is currently an early-stage project. Builds target Windows x64, macOS (arm64 and x64) and Linux x64.
+> MQDesk is currently an early-stage project. Prebuilt packages target Windows x64, macOS (Apple Silicon and Intel x64), and Linux x64.
 
 <p align="center">
-  <img src="docs/images/workspace.png" alt="MQDesk message workspace" width="920">
+  <img src="docs/images/workspace.png" alt="MQDesk workspace (light theme) with pinned connections, color-coded subscriptions, quick commands, and side detail pane" width="960">
+</p>
+
+> Note: Screenshots below show the Simplified Chinese interface using mock data. MQDesk supports both English and Simplified Chinese.
+
+---
+
+## Highlights
+
+### 1. Reusable Variables & Dynamic Payload Templates
+
+During IoT integration, the same commands and topics are frequently reused across sites, lines, and devices—often requiring unique timestamps, sequence numbers, and trace IDs. MQDesk deeply integrates **per-connection variables** and **built-in dynamic template variables** across the composer, quick commands, favorites, and scheduled tasks so you define them once and reuse them everywhere.
+
+- **Per-connection variables `${name}`**: Manage parameters such as `site`, `line`, `deviceId`, `tenant`, and `fwVer` in one place. Reuse them in **subscription topics, publish topics, and payloads**, with live topic preview as you type. Variables are exported alongside connection backups for painless environment switching.
+- **Dynamic Payload Templates (Text / JSON)**:
+  - Typing `${` inside the editor triggers an **autocomplete popup**, or open the **Insert variable** menu to browse custom variables and all built-in dynamic variables with descriptions.
+  - Automatically detects dynamic placeholders in your payload and offers a **one-click enable** prompt.
+  - **Live render preview** never consumes your sequence counter—timestamps, UUIDs, and random integers are regenerated when actually sent. Syntax and JSON escaping are validated automatically (only numeric variables are permitted outside JSON strings).
+  - Works seamlessly inside **quick commands, favorites, and scheduled publishes** to simulate continuous telemetry or repeat test commands.
+
+| Built-in variable | Description | Example output |
+| --- | --- | --- |
+| `${$clientId}` | Active connection Client ID | `mqdesk-factory-ops` |
+| `${$timestamp}` | Current Unix timestamp in seconds (integer) | `1798187936` |
+| `${$timestampMs}` | Current Unix timestamp in milliseconds (integer) | `1798187936836` |
+| `${$datetime}` | Current UTC ISO-8601 datetime string | `2026-12-25T08:38:56.836Z` |
+| `${$uuid}` | Random UUID v4 | `631da841-c37b-4300-9390-171fb3110b67` |
+| `${$randomInt(min,max)}` | Random integer within the inclusive range | `22` |
+| `${$increment}` | Monotonic counter scoped per connection and source | `1`, `2`, `3` … |
+
+<p align="center">
+  <img src="docs/images/variables.png" alt="MQDesk per-connection variables dialog" width="760">
 </p>
 
 <p align="center">
-  <img src="docs/images/connection.png" alt="MQDesk connection settings" width="720">
+  <img src="docs/images/payload-templates.png" alt="Dynamic payload templates and variable insert menu in dark mode" width="900">
 </p>
 
-## Features
+<p align="center">
+  <img src="docs/images/payload-preview.png" alt="Live rendered preview of a dynamic payload template" width="900">
+</p>
 
-- MQTT 3.1.1 and MQTT 5.0
-- MQTT, MQTTS, WebSocket, and secure WebSocket transports
-- Multiple connections, groups, subscriptions, and automatic reconnect
-- Persistent MQTT sessions with session recovery status
-- Publish and inspect Text, JSON, HEX, and Base64 payloads
-- Real-time message list with topic search and receive/send statistics
-- Local message history with filtering and JSON or CSV export
-- Last Will and Testament configuration
-- Scheduled publishing, variables, favorites, and quick commands
-- Plain and password-protected connection backups
-- Local SQLite storage for profiles and archived messages
-- English and Simplified Chinese interface
+### 2. Fast Debugging Workflow & Keyboard-First Navigation
+
+- **Quick command bar**: Turn frequent commands into color-coded buttons with drag-and-drop reordering, hover previews for full topic and payload, one-click publishing, and actions to apply to composer, favorite, or copy.
+- **Favorites & scheduled publishing**: Save favorites scoped to either the **current connection** or **globally**. Schedule recurring publishes with custom intervals and manual run-now triggers—fully compatible with variables and dynamic payload templates.
+- **Quick finder palette (`Ctrl/⌘ + K`)**: Jump to any connection or fill any quick command into the composer without leaving the keyboard.
+- **Global shortcuts**: Consistent shortcuts across core actions, with a built-in cheat sheet in Settings.
+- **Everyday time-savers**: Paste a full broker URL to auto-fill protocol, host, port, and WebSocket path (with **undo**); fill the composer directly from any live or archived message (with **undo**).
+
+| Shortcut | Action | Scope |
+| --- | --- | --- |
+| `Ctrl/⌘ + K` | Open quick finder | Switch connections or fill quick commands |
+| `Ctrl/⌘ + Enter` | Send current draft | Composer focused and ready to publish |
+| `Ctrl/⌘ + F` | Focus message search | Live list on live tab, archive on archive tab |
+| `Ctrl/⌘ + Shift + F` | Format JSON | Composer focused in JSON format |
+| `Ctrl/⌘ + S` | Save favorite | Draft in composer, or selected row in list/detail |
+| `Ctrl/⌘ + N` | New connection | No blocking dialog open |
+| `Alt/⌥ + ↑ / ↓` | Previous / next message | Step through the currently filtered list |
+| `Esc` | Layered dismiss | Menus/dialogs first, then search, detail pane, or expanded rows |
+
+<p align="center">
+  <img src="docs/images/quick-palette.png" alt="MQDesk quick finder palette (Ctrl/⌘ + K)" width="760">
+</p>
+
+### 3. Powerful Message Inspection & Filtering
+
+- **Multi-format publishing & multi-encoding viewing**: Publish **Text / JSON / HEX / Base64** (with JSON formatting). Inspect received and sent payloads as **UTF-8 / GBK / ASCII / HEX / Base64**.
+- **Resizable side detail pane & message snapshots**: Inspect formatted payloads in an adjustable side panel (automatically switches to an overlay on narrow windows) and keep message snapshots for comparison.
+- **Advanced filtering & saved presets**: Filter by subscription, direction, keyword, **body exclusion**, case sensitivity, and **abortable regular expressions**, with live match highlighting. Save and manage filter presets **per connection**.
+- **Built for busy streams**: Millisecond timestamps preserve exact send/receive ordering; scrolling up auto-pauses follow mode and counts incoming messages; switch between **three display densities** (compact / standard / relaxed) without losing your reading position; long topics preserve trailing path segments so device IDs remain visible.
+
+### 4. Live Traffic Statistics & Troubleshooting
+
+- **Per-connection statistics panel**: Track uptime, total received/sent counts and bytes, unexpected disconnects/reconnects, **5-second rolling message and byte rates**, and a sortable per-topic breakdown table.
+- **Guided connection diagnostics**: Failure summaries explain what went wrong by stage and offer **redacted technical details**. Rejected subscriptions are isolated and can be **retried individually** without reconnecting everything.
+- **Dedicated connection log**: Records connect, reconnect, subscription changes, and publish errors with level filtering (info / warning / error), search, and one-click copy.
+
+<p align="center">
+  <img src="docs/images/stats-panel.png" alt="MQDesk live message statistics panel with 5-second rolling rates and topic breakdown" width="780">
+</p>
+
+### 5. Local Archiving, Export & Security
+
+- **Local SQLite storage**: Persists profiles, drafts, publish history, and archived messages locally, with configurable global archiving toggle, per-connection row limits, and retention days.
+- **Advanced archive search & export**: Filter archived messages by topic, exclusion, case sensitivity, regex, time range, and direction, then export all or filtered results as **JSON / CSV** (binary payloads encoded as Base64).
+- **Plain & encrypted backups**: Connection backups can include groups, subscriptions, variables, Last Will settings, favorites, scheduled tasks, preferences, and quick commands. Encrypted exports protect connection passwords with an independent backup password.
+- **Credential & transport security**: Windows passwords are protected via **Windows DPAPI**; macOS and Linux store an **AES-256-GCM** key file (`profile.key`, mode `0600`) beside the database. TLS requires TLS 1.2+, verifies certificate chains and host names, and supports per-connection private CAs.
+
+<p align="center">
+  <img src="docs/images/archive.png" alt="MQDesk local message archive with filtering and JSON/CSV export" width="940">
+</p>
+
+### 6. Multi-Connection Management & Cross-Platform Polish
+
+- **Multiple connections in parallel**: Organize with collapsible groups, sidebar search, and **local pinning**. Background online connections show **unread message badges (capped at `999+`)**. Subscriptions support **aliases, color labels**, and individual enable toggles.
+- **Full MQTT support**: MQTT 3.1.1 and 5.0 over MQTT, MQTTS, WS, and WSS, with Last Will and Testament (LWT), Clean Session / Clean Start and Session Expiry (with session recovery status), and automatic reconnect.
+- **Lightweight native desktop experience**: Go backend with single-file embedded React frontend, **Light / Dark / System** themes, **English / Simplified Chinese** UI, and close-to-tray support.
+- **Signed in-app updates on Windows**: Verified with **Ed25519** signatures, supporting background downloads, resume after interruption, automatic rollback (with `mqdesk.sqlite3.pre-update` snapshot), environment proxy variables, and Windows system proxies (PAC, manual, WPAD).
+
+<p align="center">
+  <img src="docs/images/connection.png" alt="MQDesk connection settings with MQTT 5.0, MQTTS, private CA, and session expiry" width="760">
+</p>
+
+---
 
 ## Download
 
@@ -93,9 +177,9 @@ Uninstall keeps data by default. Confirming deletion twice removes the default d
 ## Quick start
 
 1. Start `MQDesk.exe` and select **New connection**.
-2. Enter your broker host, port and a unique client ID, then connect.
+2. Enter your broker host, port and a unique client ID (or paste a full URL such as `wss://broker.example.com:8084/mqtt`), then connect.
 3. Subscribe to `mqdesk/demo/your-id`, replacing `your-id` with a random string. Wait for the subscription to succeed.
-4. Publish `{"hello":"MQDesk"}` to that same topic. With default subscription options, you should see both a sent message and a received copy in the message list.
+4. Publish `{"hello":"MQDesk","ts":${$timestampMs},"id":"${$uuid}"}` to that same topic with **Dynamic variables** enabled to preview and auto-populate values. With default subscription options, you should see both a sent message and a received copy in the message list.
 
 For a quick test without your own broker, try `broker.emqx.io:1883`. This public broker uses unencrypted TCP. Others can read and publish messages. Use synthetic data and never send credentials or private information.
 
@@ -111,12 +195,6 @@ For a quick test without your own broker, try `broker.emqx.io:1883`. This public
 TLS connections require TLS 1.2 or later and validate the certificate chain and host name. A private CA can be supplied for an individual connection. Never paste a private key into the connection settings.
 
 MQTT 3.1.1 uses Clean Session for session behavior. MQTT 5.0 uses Clean Start and session expiry. Keep the broker address, client ID, and session settings consistent when testing session recovery.
-
-## Messages and history
-
-The message editor supports Text, JSON, HEX, and Base64 input. Received and published payloads can be viewed as UTF-8, ASCII, HEX, or Base64. Message history can be filtered by topic, time, and direction, then exported as JSON or CSV. Binary payloads are stored as Base64 in exports.
-
-The desktop application stores profiles and message history in a local SQLite database. Message archiving can be configured globally, and archived messages can be removed by retention policy or connection deletion.
 
 ## Backups
 
