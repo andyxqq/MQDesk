@@ -4,15 +4,15 @@
     14px "Segoe UI",
     "Microsoft YaHei UI",
     sans-serif;
-  color: #202735;
+  color: #182230;
   --sidebar-width: clamp(238px, 20vw, 290px);
   --titlebar-height: max(36px, var(--mygo-titlebar-height, 0px));
   --blue: #116ceb;
-  --sidebar: #ebedf3;
-  --mute: #657185;
+  --sidebar: #eff1f5;
+  --mute: #5e6b7e;
   --line: #e6eaf0;
   --mono: Consolas, "SFMono-Regular", monospace;
-  background: #f3f4f8;
+  background: #f5f6f8;
 }
 button[draggable="true"].folder,
 button[draggable="true"].nav,
@@ -230,14 +230,14 @@ aside {
   flex: none;
 }
 aside > section:not(.subs) {
-  flex: 1 1 auto;
-  min-height: 0;
+  flex: 0 1 auto;
+  min-height: min(100px, 20%);
   overflow-y: auto;
 }
 .brand {
   font-size: 21px;
   letter-spacing: -0.8px;
-  min-height: 82px;
+  min-height: 66px;
   padding: 0 6px;
   gap: 11px;
 }
@@ -349,9 +349,8 @@ aside header small {
 }
 .subs {
   margin-bottom: 12px;
-  flex: 0 1 auto;
-  min-height: 0;
-  max-height: 40%;
+  flex: 1 1 auto;
+  min-height: min(100px, 20%);
   overflow-y: auto;
 }
 .subs > header {
@@ -389,7 +388,7 @@ aside header small {
 }
 aside footer {
   border-top: 1px solid #dbe0e9;
-  padding: 18px 5px;
+  padding: 10px 5px;
   flex: none;
   margin-top: auto;
   font-size: 12px;
@@ -412,21 +411,21 @@ i {
   flex: none;
 }
 main {
-  padding: 0 22px 19px;
+  padding: 0 22px 12px;
   flex: 1;
   min-width: 0;
   display: grid;
   grid-template-columns: minmax(0, 1fr);
-  --publish-min: 164px;
-  --publish-default: clamp(212px, 28vh, 310px);
+  --publish-min: 130px;
+  --publish-default: 174px;
   --log-min: 164px;
-  --header-height: 70px;
-  --split-height: 14px;
+  --header-height: 56px;
+  --split-height: 10px;
   grid-template-rows:
     var(--header-height) minmax(var(--log-min), 1fr)
     var(--split-height) clamp(
       var(--publish-min),
-      var(--publish-height, var(--publish-default)),
+      var(--publish-fixed, var(--publish-height, var(--publish-default))),
       100% - var(--header-height) - var(--split-height) - var(--log-min)
     );
   overflow: auto;
@@ -455,14 +454,6 @@ main {
 .panel-splitter:is(:hover, :active, :focus-visible)::before {
   background: var(--blue);
   opacity: 1;
-}
-.connection p {
-  font-size: 12px;
-  margin-top: 4px;
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  color: var(--mute);
 }
 em {
   display: inline-block;
@@ -547,7 +538,7 @@ em {
   overflow: hidden;
   border: 1px solid #e2e6ed;
   background: #fff;
-  border-radius: 16px;
+  border-radius: 11px;
   box-shadow: 0 2px 4px #14255204;
 }
 .panel header {
@@ -613,7 +604,7 @@ em {
   margin-right: 7px;
 }
 .headings {
-  min-height: 32px;
+  min-height: 28px;
   background: #f7f8fb;
   border-block: 1px solid #edf0f5;
 }
@@ -632,7 +623,8 @@ em {
   flex: none;
 }
 .message-pages button {
-  padding: 10px 12px;
+  padding: 6px 12px;
+  min-height: 35px;
   border-radius: 0;
   border-bottom: 2px solid transparent;
   font-size: 13px;
@@ -683,6 +675,7 @@ em {
 .clear-filters { color: var(--blue); padding: 5px 0; }
 .clear-filters:hover { text-decoration: underline; }
 .message-panel .log > header {
+  padding-block: 5px;
   flex-wrap: wrap;
 }
 .connection-log header {
@@ -737,7 +730,8 @@ em {
 }
 .entry {
   border-radius: 0;
-  padding-block: 13px;
+  padding-block: 6px;
+  min-height: 49px;
   font-variant-numeric: tabular-nums;
 }
 .entry:hover {
@@ -985,10 +979,10 @@ input[role="switch"]:checked:before {
   padding-top: 7px;
 }
 .publish footer {
-  padding: 10px 17px;
-  gap: 13px;
-  row-gap: 6px;
-  flex-wrap: wrap;
+  padding: 3px 12px;
+  gap: 6px;
+  flex: none;
+  white-space: nowrap;
 }
 .publish footer button:not(.btn) {
   padding: 6px;
@@ -1495,14 +1489,10 @@ output {
     padding: 0 7px 7px;
     --header-height: 62px;
     --log-min: 190px;
-    --publish-min: 210px;
-    --publish-default: 230px;
+    --publish-min: 150px;
   }
   .connection {
     padding: 0 4px;
-  }
-  .connection p {
-    font-size: 10px;
   }
   .panel:not(.workspace-page) h2,
   kbd,
@@ -1541,7 +1531,7 @@ output {
   .entry {
     grid-template-columns: 130px 54px 1fr;
     gap: 4px;
-    padding: 9px;
+    padding-inline: 9px;
   }
   .payload {
     grid-column: 1/-1;
@@ -1553,13 +1543,7 @@ output {
   .detail {
     margin: 0 9px 9px;
   }
-  .publish header {
-    flex-wrap: wrap;
-    gap: 5px 14px;
-  }
-  .publish .topic {
-    flex-basis: 100%;
-  }
+
   .publish .btn {
     gap: 4px;
     padding: 0 6px;

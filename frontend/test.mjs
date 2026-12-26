@@ -3,6 +3,80 @@ import { chromium } from "playwright-core";
 import assert from "node:assert/strict";
 const browser = await chromium.launch({ channel: process.platform === 'darwin' ? 'chrome' : 'msedge' });
 try {
+  const layout = await browser.newPage({viewport: {width:1320, height:870}});
+  layout.setDefaultTimeout(4000);
+  await layout.goto(new URL('./dist/index.html', import.meta.url).href);
+  const publisher = layout.locator('.publish');
+  const control = name => publisher.getByRole('button', {name, exact:true});
+  const heightOf = async selector => (await layout.locator(selector).boundingBox()).height;
+  const readingHeight = await heightOf('.messages');
+  assert(readingHeight >= 500);
+  const info = layout.locator('.connection-info');
+  const link = info.locator('.broker-link');
+  assert(await info.evaluate(el => el.clientHeight < 30));
+  assert.equal(await link.getAttribute('title'), 'mqtt://192.168.1.100:1883');
+  await layout.evaluate(() => { navigator.clipboard.writeText = async text => { window.address = text; }; });
+  await link.click();
+  assert.equal(await layout.evaluate(() => window.address), await link.getAttribute('title'));
+  await layout.setViewportSize({width: 1100, height: 870});
+  assert(await info.evaluate(el => el.querySelector('.broker-link').getBoundingClientRect().top >=
+    el.querySelector('.name').getBoundingClientRect().bottom));
+  assert.equal(await heightOf('.messages'), readingHeight);
+  await layout.setViewportSize({width: 1320, height: 870});
+  assert.equal(await heightOf('.publish'), 174);
+  assert(await heightOf('.messages article:first-child') <= 50);
+  assert.equal(await heightOf('.log > header'), 44);
+  const stamp = layout.locator('.messages time').last();
+  assert.match(await stamp.getAttribute('title'), /^\d{2}-\d{2} \d{2}:\d{2}:\d{2}\.\d{3}$/);
+  assert.match(await stamp.innerText(), /\d{2}:\d{2}:\d{2}\.\d{3}$/);
+  await layout.getByTitle('暂停滚动').click();
+  await layout.getByText('已暂停', {exact:true}).waitFor();
+  assert.equal(await heightOf('.messages'), readingHeight);
+  await layout.getByTitle('恢复跟随').click();
+  await control('发送').click();
+  await publisher.getByRole('alert').waitFor();
+  await layout.locator('.topic input:focus').waitFor();
+  await layout.getByLabel('发布主题').fill('test/draft');
+  await publisher.locator('.cm-content').click();
+  await layout.keyboard.insertText('{"test":42}');
+  await control('折叠发送区').click();
+  assert.equal(await heightOf('.publish'), 40);
+  assert(await heightOf('.messages') >= readingHeight + 130);
+  await control('展开发送区').click();
+  await control('最大化发送区').click();
+  assert(await heightOf('.editor') > 650);
+  await control('还原发送区').click();
+  await layout.waitForFunction(() => {
+    const el = document.querySelector('.messages');
+    return el.clientHeight && el.scrollHeight - el.scrollTop - el.clientHeight < 2;
+  });
+  assert.equal(await layout.getByLabel('发布主题').inputValue(), 'test/draft');
+  assert.equal(await publisher.locator('.cm-content').innerText(), '{"test":42}');
+  await layout.locator('.panel-splitter').press('ArrowUp');
+  await control('折叠发送区').click();
+  await layout.reload();
+  await control('展开发送区').click();
+  assert.equal(await heightOf('.publish'), 190);
+  await layout.locator('.panel-splitter').dblclick();
+  assert.equal(await heightOf('.publish'), 174);
+  for (const width of [960, 390]) {
+    await layout.setViewportSize({width,height: width === 390 ? 540 : 680});
+    await layout.getByRole('button', {name:'区分大小写'}).click();
+    assert(await layout.locator('.log > header').evaluate(el => el.scrollWidth <= el.clientWidth));
+    await layout.getByTitle('清除全部筛选').click();
+    await control('更多发布操作').click();
+    await control('历史').waitFor();
+    await layout.keyboard.press('Escape');
+    for (const checked of [true, false]) {
+      await publisher.locator('.template-toggle input').setChecked(checked);
+      assert(await publisher.locator('footer').evaluate(el => {
+        const gap = el.getBoundingClientRect().right - el.querySelector('.primary').getBoundingClientRect().right;
+        return gap >= 0 && gap <= 16 && el.scrollWidth <= el.clientWidth;
+      }));
+    }
+  }
+  await layout.close();
+
   const replay = await browser.newPage();
   replay.setDefaultTimeout(10000);
   await replay.goto(new URL('./dist/index.html?benchmark=100', import.meta.url).href);
@@ -103,7 +177,7 @@ try {
   const sideAction = name => side.getByRole('button', {name, exact:true});
   const panel = side.locator('.side-detail');
   const entries = side.locator('.messages article .entry');
-  await sideAction('右侧详情').click();
+  await sideAction('行内展开').waitFor();
   await panel.getByText('选择一条消息查看详情').waitFor();
   const divider = side.getByRole('separator', {name:'调整详情宽度'});
   const handle = await divider.boundingBox();
@@ -170,6 +244,7 @@ try {
   await side.locator('.nav').filter({hasText:'本地调试'}).click();
   await panel.getByText('选择一条消息查看详情').waitFor();
   await entries.last().click();
+  await sideAction('更多消息操作').click();
   await sideAction('清空记录').click();
   await sideAction('确认清空').click();
   await panel.getByText('选择一条消息查看详情').waitFor();
@@ -726,15 +801,20 @@ try {
   const sidebarBar = page.locator('.sidebar-splitter');
   const sidebarHeight = () => page.locator('.subs').evaluate(el => el.getBoundingClientRect().height);
   const autoHeight = await sidebarHeight();
+  const connectionList = page.locator('aside > section').first();
+  assert(await connectionList.evaluate(el => {
+    const last = Array.from(el.querySelectorAll('.nav')).at(-1);
+    return Math.abs(el.getBoundingClientRect().bottom - last.getBoundingClientRect().bottom) < 12;
+  }));
   await sidebarBar.hover();
   const sidebarBox = await sidebarBar.boundingBox();
   await page.mouse.down();
-  await page.mouse.move(sidebarBox.x + sidebarBox.width / 2, sidebarBox.y + sidebarBox.height / 2 - 150, { steps: 5 });
+  await page.mouse.move(sidebarBox.x + sidebarBox.width / 2, sidebarBox.y + sidebarBox.height / 2 + 150, { steps: 5 });
   await page.mouse.up();
-  assert(Math.abs(await sidebarHeight() - autoHeight - 150) < 2);
+  assert(Math.abs(await sidebarHeight() - autoHeight + 150) < 2);
   await page.reload();
   await sidebarBar.waitFor();
-  assert(Math.abs(await sidebarHeight() - autoHeight - 150) < 2);
+  assert(Math.abs(await sidebarHeight() - autoHeight + 150) < 2);
   const ratio = () => page.locator('.subs').evaluate(el =>
     el.offsetHeight / (el.offsetHeight + el.previousElementSibling.previousElementSibling.offsetHeight));
   const manualRatio = await ratio();
@@ -742,7 +822,7 @@ try {
   assert(Math.abs(await ratio() - manualRatio) < 0.005);
   await page.setViewportSize({ width: 1320, height: 870 });
   await sidebarBar.press('ArrowUp');
-  assert(Math.abs(await sidebarHeight() - autoHeight - 166) < 2);
+  assert(Math.abs(await sidebarHeight() - autoHeight + 134) < 2);
   await sidebarBar.dblclick();
   assert.equal(await sidebarHeight(), autoHeight);
   const splitter = page.locator(".panel-splitter");
@@ -1310,6 +1390,7 @@ try {
   await btn('展开导航').click();
   assert(await page.locator('aside').isVisible());
 
+  await btn('更多消息操作').click();
   await btn('清空记录').click();
   await btn('确认清空').click();
   await page.getByLabel('发布主题').fill('binary/check');
@@ -1419,6 +1500,7 @@ try {
   assert.equal(await encoding.inputValue(), 'Text');
   await encoding.selectOption('Hex');
   await page.locator('.messages p').filter({hasText:'3D 31 2B'}).first().waitFor();
+  await btn('更多消息操作').click();
   await btn('清空记录').click();
   await btn('确认清空').click();
   await page.locator('.messages[data-message-count="0"]').waitFor();

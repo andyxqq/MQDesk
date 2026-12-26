@@ -16,6 +16,7 @@ import {
   ClipboardPaste,
   Star,
 } from "lucide-react";
+import { formatStamp } from "./archive";
 import { formatPayload } from "./formatPayload";
 import type { Message } from "./desktop";
 import {
@@ -130,7 +131,7 @@ export function MessageList({
   const list = useRef<HTMLDivElement>(null);
   const scrollTop = useRef(0);
   const virtual = messages.length > 32;
-  const rowHeight = density === "compact" ? 36 : density === "relaxed" ? 84 : 65;
+  const rowHeight = density === "compact" ? 32 : density === "relaxed" ? 64 : 50;
   const previousHeight = useRef(rowHeight);
   const virtualizer = useVirtualizer({
     count: messages.length,
@@ -189,6 +190,20 @@ export function MessageList({
     scrollTop.current = el.scrollTop;
   }, [messages, paused, virtual, virtualizer, rowHeight, readingPosition]);
 
+  // Resizing or folding the publisher changes the viewport without adding rows.
+  useLayoutEffect(() => {
+    const el = list.current;
+    if (!el || paused) return;
+    const observer = new ResizeObserver(() => {
+      if (!el.clientHeight) return;
+      if (virtual) virtualizer.scrollToEnd();
+      else el.scrollTop = el.scrollHeight;
+      scrollTop.current = el.scrollTop;
+    });
+    observer.observe(el);
+    return () => observer.disconnect();
+  }, [paused, virtual, virtualizer]);
+
   const lastSide = useRef({ sideMode, selectedId });
   useLayoutEffect(() => {
     const previous = lastSide.current;
@@ -215,6 +230,7 @@ export function MessageList({
     if (!paused && delta < 0 && gap > rowHeight) pause("auto");
     else if (paused === "auto" && delta > 0 && gap <= 2) pause(false);
   }
+  const today = formatStamp().slice(0, 5);
   const rows = virtual
     ? virtualizer.getVirtualItems()
     : messages.map((_, index) => ({ index, start: 0 }));
@@ -250,6 +266,8 @@ export function MessageList({
       >
         {rows.map(({ index, start }) => {
           const m = messages[index];
+          const day = m.stamp.length === 18 ? m.stamp.slice(0, 5) : "";
+          const dayChanged = day && index > 0 && messages[index - 1].stamp.slice(0, 5) !== day;
           const initialView = m.sent
             ? m.binary
               ? "Hex"
@@ -287,7 +305,10 @@ export function MessageList({
                   else toggleMessage(m.id);
                 }}
               >
-                <time>{m.stamp}</time>
+                <time title={m.stamp} aria-label={m.stamp}>
+                  {day && (day !== today || dayChanged) && <small>{day}</small>}
+                  {day ? m.stamp.slice(6) : m.stamp}
+                </time>
                 <span className={m.sent ? "tx" : "rx"}>
                   {m.sent ? <ArrowUpRight /> : <ArrowDownLeft />}
                   {m.sent ? tr("发送") : tr("接收")}

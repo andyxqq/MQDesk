@@ -1,6 +1,26 @@
 // English translations generated from the Chinese UI source strings.
 // Keys match textKey(source) from i18n.ts.
 export const enMessages: Record<string, string> = {
+  // 开启后，服务器会保留该主题的最后一条消息。发送空消息可清除保留消息。
+  "z_irk_gmn_glq_1edo_kct_gbl_h2g_fmi_frx_n6h_rmt_fgb_u54_nes_kcg_glq_feo_kf5_lmw_j1r_9he_gk1_sg1_o6y_lmw_j1r_gkv_lqd_tpg_frx_n6h_lmw_j1r_9he": "The broker retains the last message for this topic. Send an empty retained message to clear it.",
+  // 跟随中
+  "z_s0v_tqn_ffx": "Following",
+  // 已暂停
+  "z_ik2_k8y_fvg": "Paused",
+  // 更多消息操作
+  "z_kc4_hlm_lmw_j1r_jwt_foc": "More message actions",
+  // 请输入发布主题
+  "z_rnb_scz_g2t_gk1_ikj_fgb_u54": "Enter a publish topic",
+  // 最大化发送区
+  "z_kcg_hlz_geu_gk1_sg1_gfu": "Maximize publisher",
+  // 还原发送区
+  "z_sew_gin_gk1_sg1_gfu": "Restore publisher",
+  // 展开发送区
+  "z_i8l_irk_gk1_sg1_gfu": "Expand publisher",
+  // 折叠发送区
+  "z_jh4_gkg_gk1_sg1_gfu": "Collapse publisher",
+  // 更多发布操作
+  "z_kc4_hlm_gk1_ikj_jwt_foc": "More publish actions",
   // 0 表示关闭心跳
   "z_1c_w_qy0_ny2_g37_tm5_iwz_s1f": "0 disables keep-alive",
   // 0 表示断开连接时结束会话

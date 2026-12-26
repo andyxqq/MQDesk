@@ -17,6 +17,7 @@ import {
   Download,
   Plus,
   PanelLeft,
+  ChevronDown, ChevronUp, Maximize2, Minimize2, CircleAlert,
   PanelRight,
   Power,
   SlidersHorizontal,
@@ -170,6 +171,9 @@ import "./dark.css";
 import "./messageRows.css";
 import "./motion.css";
 import "./connectionList.css";
+import { PublishActions, usePublishLayout } from "./PublishLayout";
+import "./publishLayout.css";
+import "./workspace.css";
 import {
   previewTopic,
   resolveSubscriptionsSafe,
@@ -251,11 +255,6 @@ function sample(i: number) {
 const benchmark = new URLSearchParams(location.search).get("benchmark");
 const replayRate = benchmark === "100" || benchmark === "1000" ? Number(benchmark) : 0;
 const showDemos = !isDesktop || benchmark === "sample" || replayRate > 0;
-function resizePublish(bar: HTMLElement, delta: number) {
-  const height = bar.nextElementSibling!.getBoundingClientRect().height - delta;
-  bar.parentElement!.style.setProperty("--publish-height", `${height}px`);
-}
-
 const logLimit = replayRate ? 100_000 : liveMessageLimit;
 const seed = Array.from({ length: showDemos ? 24 : 0 }, (_, i) => sample(i)).reverse();
 function connection(
@@ -610,7 +609,13 @@ function App() {
     timer = useRef<number>(0);
   const side = useSideDetail(c.id);
   const isMessagePage = messagePage === "live" || messagePage === "archive";
-  const split = side.enabled && !side.overlay && isMessagePage && connections.length > 0;
+  const layout = usePublishLayout();
+  const publishFolded = layout.mode === "folded";
+  const maximized = layout.mode === "maximized";
+  const [emptyTopic, setEmptyTopic] = useState(false);
+  const topicInput = useRef<HTMLInputElement>(null);
+  useEffect(() => setEmptyTopic(false), [c.id, c.target]);
+  const split = !maximized && side.enabled && !side.overlay && isMessagePage && connections.length > 0;
   const [sidebarRatio, setSidebarRatio] = useState(() => {
     const ratio = Number(localStorage.getItem(sidebarRatioKey));
     return ratio > 0 && ratio < 1 ? ratio : null;
@@ -1352,6 +1357,7 @@ function App() {
     const draft = messageDraft(message);
     if (!draft) return tell(tr("原始消息内容缺失或损坏，已保留草稿"));
     notice(null);
+    if (publishFolded) layout.change("normal");
     patch(draft);
     if (side.overlay) side.select(undefined);
     setUndoFill(snapshotDraft(c));
@@ -1445,6 +1451,7 @@ function App() {
     }
   }
   function applyFavorite(favorite: Favorite | QuickCommand) {
+    if (publishFolded) layout.change("normal");
     patch({
       target: favorite.topic,
       body: favorite.payload,
@@ -2315,6 +2322,11 @@ function App() {
     }
   }
   async function send() {
+    if (!c.target) {
+      setEmptyTopic(true);
+      topicInput.current?.focus();
+      return;
+    }
     const sequence = ++sendSequence.current;
     clearTimeout(sendTimer.current);
     setSendState("idle");
@@ -2557,7 +2569,7 @@ function App() {
           aria-label={tr("收起侧栏")}
           onClick={() => open(false)}
         />
-        <aside>
+        <aside lang={i18n.language}>
           {!isDesktop && (
             <header className="brand">
               <span className="logo">
@@ -2601,9 +2613,6 @@ function App() {
                 </>
               )}
               <div className="grow" />
-              <Icon title={t("settings")} onClick={openSettings}>
-                <SettingsIcon />
-              </Icon>
               {isDesktop && (
                 <Icon
                   title={tr("收起导航")}
@@ -2955,7 +2964,7 @@ function App() {
               </section>
               {!c.real && (
                 <footer>
-                  <Radio /> {tr("本地模拟")}{" "}
+                  <Radio /> <span>{tr("本地模拟")}</span>
                   <div className="grow" />
                   <button
                     className="link"
@@ -3001,6 +3010,9 @@ function App() {
               )}
             </>
           )}
+          <button className="sidebar-settings" title={t("settings")} onClick={openSettings}>
+            <SettingsIcon /> {t("settings")}
+          </button>
         </aside>
         {navMenu && "group" in navMenu && (
           <ContextMenu
@@ -3095,7 +3107,11 @@ function App() {
           />
         )}
         <main ref={side.main} data-density={density} className={split ? 'split-details' : undefined}
-          style={split ? { gridTemplateColumns: `minmax(0, 1fr) 12px ${side.width}px` } : undefined}>
+          data-publish={layout.mode}
+          style={{
+            gridTemplateColumns: split ? `minmax(0, 1fr) 12px ${side.width}px` : undefined,
+            "--publish-height": layout.height ? layout.height + "px" : undefined,
+          } as React.CSSProperties}>
           {settingsOpen && (
             <section className="panel workspace-page settings-page" aria-label={t("settings")}>
               <header>
@@ -3229,9 +3245,9 @@ function App() {
                     <PanelLeft />
                   </button>
                 )}
-                <div className="grow min-w-0">
+                <div className="connection-info grow min-w-0">
                   <div className="name">
-                    <h1>{c.name}</h1>
+                    <h1 title={c.name}>{c.name}</h1>
                     <b className={c.online ? "online" : ""}>
                       <i className={statusClass(c)} />
                       {c.online
@@ -3246,15 +3262,21 @@ function App() {
                     </b>
                     {c.failure && (
                       <button className="failure-toggle" aria-expanded={!c.failureHidden}
+                        aria-label={tr("失败详情") + " ×" + c.failure.count}
+                        title={tr("失败详情") + " ×" + c.failure.count}
                         aria-controls={c.failureHidden ? undefined : "connection-failure"}
                         onClick={() => patch({ failureHidden: !c.failureHidden })}>
-                        {tr("失败详情")} ×{c.failure.count}
+                        <CircleAlert /><span>{tr("失败详情")} ×{c.failure.count}</span>
                       </button>
                     )}
                   </div>
-                  <p>
-                    {brokerAddress(c, false)} <em /> MQTT {c.version}
-                  </p>
+                  <button className="broker-link"
+                    title={brokerAddress(c)}
+                    aria-label={tr("复制链接") + " " + brokerAddress(c)}
+                    onClick={() => copyAddress(brokerAddress(c))}>
+                    <span>{brokerAddress(c, false).replace(/^mqtt:\/\//, "")}</span>
+                    <span>· MQTT {c.version}</span>
+                  </button>
                 </div>
                 <button
                   ref={statsButtonRef}
@@ -3340,7 +3362,7 @@ function App() {
                   {isMessagePage && <button className="mode-toggle"
                     title={side.enabled ? tr("行内展开") : tr("右侧详情")}
                     aria-label={side.enabled ? tr("行内展开") : tr("右侧详情")}
-                    onClick={side.toggle}><PanelRight />{side.enabled ? tr("行内展开") : tr("右侧详情")}</button>}
+                    onClick={side.toggle}><PanelRight /><span>{side.enabled ? tr("行内展开") : tr("右侧详情")}</span></button>}
                 </nav>
               {c.failure && !c.failureHidden && (
                 <FailureSummary key={c.id} failure={c.failure} name={redact(c.name, c.password, c.path)}
@@ -3373,22 +3395,27 @@ function App() {
               ) : (
                 <section className="log">
                   <header>
-                    <div className="tabs">
-                      {["全部", "接收", "发送"].map((name) => (
-                        <button
-                          aria-pressed={direction === name}
-                          className={direction === name ? "picked" : ""}
-                          key={name}
-                          onClick={() => show(name)}
-                        >
-                          {tr(name)}
-                        </button>
-                      ))}
+                    <div className="stream-summary">
+                      <div className="tabs">
+                        {["全部", "接收", "发送"].map((name) => (
+                          <button
+                            aria-pressed={direction === name}
+                            className={direction === name ? "picked" : ""}
+                            key={name}
+                            onClick={() => show(name)}
+                          >
+                            {tr(name)}
+                          </button>
+                        ))}
+                      </div>
+                      <span className="match-count" title={tr("匹配 {{shown}} / 共 {{total}} 条", { shown: visible.length, total: c.logs.length })}>
+                        <span>{tr("匹配 {{shown}} / 共 {{total}} 条", { shown: visible.length, total: c.logs.length })}</span>
+                        <span>{visible.length} / {c.logs.length}</span>
+                      </span>
+                      {(messageFilter || matchCase || regex) && (
+                        <button className="icon clear-filters" title={tr("清除全部筛选")} aria-label={tr("清除全部筛选")} onClick={clearMessageFilters}><FilterX /></button>
+                      )}
                     </div>
-                    <span className="match-count">{tr("匹配 {{shown}} / 共 {{total}} 条", { shown: visible.length, total: c.logs.length })}</span>
-                    {(messageFilter || matchCase || regex) && (
-                      <button className="icon clear-filters" title={tr("清除全部筛选")} aria-label={tr("清除全部筛选")} onClick={clearMessageFilters}><FilterX /></button>
-                    )}
                     <div className="grow" />
                     <select
                       aria-label={t("receiveEncoding")}
@@ -3402,7 +3429,7 @@ function App() {
                     >
                       {views.map((v) => <option key={v} value={v}>{viewLabel(v)}</option>)}
                     </select>
-                    <label className="search">
+                    <div className="search message-search">
                       <Search />
                       <input
                         ref={liveSearchRef}
@@ -3424,13 +3451,13 @@ function App() {
                           }
                         }}
                       />
-                    </label>
-                    <button className={matchCase ? "icon active" : "icon"}
-                      title={tr("区分大小写")} aria-label={tr("区分大小写")} aria-pressed={matchCase}
-                      onClick={() => setMatchCase(!matchCase)}>Aa</button>
-                    <button className={regex ? "icon active" : "icon"}
-                      title={tr("正则表达式")} aria-label={tr("正则表达式")} aria-pressed={regex}
-                      onClick={() => setRegex(!regex)}>.*</button>
+                      <button className={matchCase ? "icon active" : "icon"}
+                        title={tr("区分大小写")} aria-label={tr("区分大小写")} aria-pressed={matchCase}
+                        onClick={() => setMatchCase(!matchCase)}>Aa</button>
+                      <button className={regex ? "icon active" : "icon"}
+                        title={tr("正则表达式")} aria-label={tr("正则表达式")} aria-pressed={regex}
+                        onClick={() => setRegex(!regex)}>.*</button>
+                    </div>
                     <button className={excludeOpen || exclude ? "icon active" : "icon"}
                       title={tr("内容排除")} aria-label={tr("内容排除")} aria-expanded={excludeOpen}
                       onClick={() => setExcludeOpen(!excludeOpen)}><ListFilter /></button>
@@ -3446,18 +3473,30 @@ function App() {
                         setMatchCase(preset.matchCase);
                         setRegex(preset.regex);
                       }} />
-                    <Icon
-                      title={paused ? tr("恢复跟随") : tr("暂停滚动")}
-                      active={!!paused}
-                      onClick={() => {
-                        pause(paused ? false : "manual");
-                      }}
-                    >
-                      {paused ? <Play /> : <Pause />}
-                    </Icon>
-                    <Icon title={t("ui.clearRecords")} onClick={() => dialog("清空记录")}>
-                      <Trash2 />
-                    </Icon>
+                    <div className="stream-controls">
+                      <button className="follow-toggle" data-paused={!!paused}
+                        title={paused ? tr("恢复跟随") : tr("暂停滚动")}
+                        aria-label={paused ? tr("恢复跟随") : tr("暂停滚动")}
+                        onClick={() => pause(paused ? false : "manual")}>
+                        {paused ? <Play /> : <Pause />}
+                        <span>{paused ? tr("已暂停") : tr("跟随中")}</span>
+                      </button>
+                      <button className="icon" title={tr("更多消息操作")} aria-label={tr("更多消息操作")}
+                        popoverTarget="message-actions" onClick={event => {
+                          const rect = event.currentTarget.getBoundingClientRect();
+                          const menu = document.getElementById("message-actions")!;
+                          menu.style.right = window.innerWidth - rect.right + "px";
+                          menu.style.top = rect.bottom + 4 + "px";
+                        }}>
+                        <Ellipsis />
+                      </button>
+                      <div id="message-actions" popover="auto" className="create-menu">
+                        <button onClick={event => {
+                          event.currentTarget.parentElement!.hidePopover();
+                          dialog("清空记录");
+                        }}><Trash2 /> {t("ui.clearRecords")}</button>
+                      </div>
+                    </div>
                   </header>
                   <div className="message-filters">
                     {filter && <button className="chip" onClick={() => filterBy("")}>
@@ -3527,39 +3566,12 @@ function App() {
                 role="separator"
                 aria-label={tr("调整消息记录和发布消息高度")}
                 tabIndex={0}
-                onPointerDown={(event) => {
-                  if (event.button !== 0 || !event.isPrimary) return;
-                  event.currentTarget.setPointerCapture(event.pointerId);
-                }}
-                onPointerMove={(event) => {
-                  const bar = event.currentTarget;
-                  if (!bar.hasPointerCapture(event.pointerId)) return;
-                  resizePublish(
-                    bar,
-                    event.clientY -
-                      bar.getBoundingClientRect().top -
-                      bar.offsetHeight / 2,
-                  );
-                }}
-                onKeyDown={(event) => {
-                  if (event.key !== "ArrowUp" && event.key !== "ArrowDown")
-                    return;
-                  event.preventDefault();
-                  resizePublish(
-                    event.currentTarget,
-                    event.key === "ArrowUp" ? -16 : 16,
-                  );
-                }}
-                onDoubleClick={(event) =>
-                  event.currentTarget.parentElement!.style.removeProperty(
-                    "--publish-height",
-                  )
-                }
+                {...layout.splitter}
               />
               <section
-                className="panel publish"
+                className="panel publish" aria-label={t("ui.publishMessage")}
                 onKeyDownCapture={(event) => {
-                  if (!event.currentTarget.contains(event.target as Node))
+                  if (publishFolded || !event.currentTarget.contains(event.target as Node))
                     return;
                   if (
                     (event.ctrlKey || event.metaKey) &&
@@ -3572,8 +3584,28 @@ function App() {
                   }
                 }}
               >
+                {publishFolded && (
+                  <div className="publish-summary">
+                    <button aria-label={tr("展开发送区")} aria-expanded={false}
+                      onClick={() => layout.change("normal")}>
+                      <ChevronUp />{t("ui.publishMessage")}
+                      <code>{c.target}</code><small>{c.format} · {payloadSize}</small>
+                    </button>
+                    <button className="quick-toggle" aria-label={tr("快捷指令")}
+                      title={tr("快捷指令")} onClick={() => {
+                        layout.change("normal");
+                        toggleQuick(true);
+                      }}>
+                      <Zap /><span>{tr("快捷")}</span>
+                    </button>
+                  </div>
+                )}
                 <header>
-                  <h2>{t("ui.publishMessage")}</h2>
+                  <Icon title={tr("折叠发送区")} onClick={() => layout.change("folded")}><ChevronDown /></Icon>
+                  <Icon title={maximized ? tr("还原发送区") : tr("最大化发送区")}
+                    onClick={() => layout.change(maximized ? "normal" : "maximized")}>
+                    {maximized ? <Minimize2 /> : <Maximize2 />}
+                  </Icon>
                   <button
                     className="quick-toggle"
                     aria-expanded={quickOpen}
@@ -3582,11 +3614,15 @@ function App() {
                     onClick={() => toggleQuick(!quickOpen)}
                   >
                     <Zap />
-                    {tr("快捷")}
+                    <span>{tr("快捷")}</span>
                   </button>
                   <label className="topic">
-                    Topic
+                    <span>Topic</span>
                     <input
+                      ref={topicInput}
+                      placeholder={tr("请输入发布主题")}
+                      aria-invalid={emptyTopic}
+                      aria-describedby={emptyTopic ? "topic-error" : undefined}
                       aria-label={tr("发布主题")}
                       value={c.target}
                       onChange={(e) => patch({
@@ -3606,7 +3642,8 @@ function App() {
                       ))}
                     </select>
                   </label>
-                  <label>
+                  <label className="retain-control"
+                    title={tr("开启后，服务器会保留该主题的最后一条消息。发送空消息可清除保留消息。")}>
                     Retain
                     <input
                       type="checkbox"
@@ -3616,6 +3653,7 @@ function App() {
                     />
                   </label>
                 </header>
+                {emptyTopic && <div id="topic-error" className="topic-preview variable-error" role="alert">{tr("请输入发布主题")}</div>}
                 {c.target.includes("${") && (
                   <div
                     className={`topic-preview ${target.error ? "variable-error" : ""}`}
@@ -3758,69 +3796,72 @@ function App() {
                       />
                     </>
                   )}
-                  {c.format === "JSON" && (
-                    <button
-                      onClick={format}
-                      title={`${tr("格式化")} (${shortcutHint("formatJson", macPlatform)})`}
-                    >
-                      <Braces />
-                      {tr("格式化")}
+                  <PublishActions compact={side.available - (split ? side.width + 12 : 0) <
+                    (c.payloadTemplate ? 975 : 800) + (i18n.language === "en-US" ? 140 : 0)}>
+                    {c.format === "JSON" && (
+                      <button
+                        onClick={format}
+                        title={`${tr("格式化")} (${shortcutHint("formatJson", macPlatform)})`}
+                      >
+                        <Braces />
+                        {tr("格式化")}
+                      </button>
+                    )}
+                    <button onClick={() => void openHistory()}>
+                      <History />
+                      {tr("历史")}
                     </button>
-                  )}
-                  <button onClick={() => void openHistory()}>
-                    <History />
-                    {tr("历史")}
-                  </button>
-                  <button
-                    className={
-                      currentScheduled.length > 0 ? "scheduled-running" : ""
-                    }
-                    onClick={() => setScheduledOpen(true)}
-                    title={
-                      currentScheduled.length > 0
-                        ? c.online
-                          ? nextScheduledAt
-                            ? tr(
-                                "{{count}} 个定时任务运行中，下次 {{time}}",
-                                {
+                    <button
+                      className={
+                        currentScheduled.length > 0 ? "scheduled-running" : ""
+                      }
+                      onClick={() => setScheduledOpen(true)}
+                      title={
+                        currentScheduled.length > 0
+                          ? c.online
+                            ? nextScheduledAt
+                              ? tr(
+                                  "{{count}} 个定时任务运行中，下次 {{time}}",
+                                  {
+                                    count: currentScheduled.length,
+                                    time: new Date(
+                                      nextScheduledAt,
+                                    ).toLocaleTimeString(
+                                      i18n.language === "en-US"
+                                        ? "en-US"
+                                        : "zh-CN",
+                                      { hour12: false },
+                                    ),
+                                  },
+                                )
+                              : tr("{{count}} 个定时任务运行中", {
                                   count: currentScheduled.length,
-                                  time: new Date(
-                                    nextScheduledAt,
-                                  ).toLocaleTimeString(
-                                    i18n.language === "en-US"
-                                      ? "en-US"
-                                      : "zh-CN",
-                                    { hour12: false },
-                                  ),
-                                },
-                              )
-                            : tr("{{count}} 个定时任务运行中", {
+                                })
+                            : tr("{{count}} 个定时任务等待连接后运行", {
                                 count: currentScheduled.length,
                               })
-                          : tr("{{count}} 个定时任务等待连接后运行", {
-                              count: currentScheduled.length,
-                            })
-                        : undefined
-                    }
-                  >
-                    <Clock />
-                    {tr("定时")}
-                    {currentScheduled.length > 0 &&
-                      ` (${currentScheduled.length})`}
-                  </button>
-                  <button onClick={() => setFavoritesOpen(true)}>
-                    <Bookmark />
-                    {tr("收藏夹")}
-                    <small>{availableFavorites.length}</small>
-                  </button>
-                  <div className="grow" />
-                  <button
-                    onClick={favoriteFromComposer}
-                    title={`${tr("收藏")} (${shortcutHint("favorite", macPlatform)})`}
-                  >
-                    <Star />
-                    {tr("收藏")}
-                  </button>
+                          : undefined
+                      }
+                    >
+                      <Clock />
+                      {tr("定时")}
+                      {currentScheduled.length > 0 &&
+                        ` (${currentScheduled.length})`}
+                    </button>
+                    <button onClick={() => setFavoritesOpen(true)}>
+                      <Bookmark />
+                      {tr("收藏夹")}
+                      <small>{availableFavorites.length}</small>
+                    </button>
+                    <div className="grow" />
+                    <button
+                      onClick={favoriteFromComposer}
+                      title={`${tr("收藏")} (${shortcutHint("favorite", macPlatform)})`}
+                    >
+                      <Star />
+                      {tr("收藏")}
+                    </button>
+                  </PublishActions>
                   <small>{payloadSize}</small>
                   <button
                     className="primary btn"
@@ -3846,7 +3887,7 @@ function App() {
                   </button>
                 </footer>
               </section>
-              {side.enabled && isMessagePage && !settingsOpen && (
+              {!maximized && side.enabled && isMessagePage && !settingsOpen && (
                 <SideDetail panel={side} archive={messagePage === "archive"} logs={c.logs} visible={visible} matcher={matcher}
                   receiveView={receiveView} tolerant={tolerant} fill={fillFromMessage}
                   favorite={messagePage === "archive" ? undefined : favoriteFromMessage} tell={tell} />
@@ -3979,6 +4020,7 @@ function App() {
                     <button
                       key={entry.id}
                       onClick={() => {
+                        if (publishFolded) layout.change("normal");
                         patch({
                           target: entry.topic,
                           body: entry.payload,

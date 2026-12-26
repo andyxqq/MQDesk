@@ -12,9 +12,8 @@ const modeKey = "mqdesk.sideDetail";
 export function useSideDetail(connection: string) {
   const main = useRef<HTMLElement>(null);
   const [available, setAvailable] = useState(0);
-  const [enabled, setEnabled] = useState(
-    () => localStorage.getItem(modeKey) === "1",
-  );
+  const [mode, setMode] = useState(() => localStorage.getItem(modeKey));
+  const enabled = mode === null ? available >= 1100 : mode === "1";
   const [preferred, setPreferred] = useState(
     () => Number(localStorage.getItem(widthKey)) || 380,
   );
@@ -39,11 +38,12 @@ export function useSideDetail(connection: string) {
   }
   function toggle() {
     localStorage.setItem(modeKey, enabled ? "0" : "1");
-    setEnabled(!enabled);
+    setMode(enabled ? "0" : "1");
     select(undefined);
   }
   return {
     main,
+    available,
     enabled,
     selected,
     select,
