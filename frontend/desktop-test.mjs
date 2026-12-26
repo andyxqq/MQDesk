@@ -197,7 +197,7 @@ async function verifyRestoredProfile(
   await page.locator("aside").getByText(subscriber, { exact: true }).click();
   await button(page, "连接").waitFor();
   await page.locator(".subscription").getByText(topic).waitFor();
-  assert.match(await page.locator(".subscription").innerText(), /QoS 1/);
+  await page.locator(".subscription").getByTitle("QoS 1", { exact: true }).waitFor();
   assert.equal(await total(page), "2");
   for (const value of ["received-before-drop", "received-after-drop"]) {
     await page.locator("article", { hasText: value }).locator(".rx").waitFor();
@@ -296,6 +296,10 @@ try {
         await bottom(page);
         assert.match(await last.innerText(), /99999/);
         assert((await rows.count()) < 60);
+        // Exercise retention with an expanded row. Both rates share a WebView profile.
+        const inline = button(page, "行内展开");
+        if (await inline.isVisible()) await inline.click();
+        await button(page, "右侧详情").waitFor();
         await button(page, "暂停滚动").click();
         const list = page.locator(".messages");
         await list.evaluate((el) => {
