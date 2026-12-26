@@ -9,20 +9,54 @@ try {
   const publisher = layout.locator('.publish');
   const control = name => publisher.getByRole('button', {name, exact:true});
   const heightOf = async selector => (await layout.locator(selector).boundingBox()).height;
+  await layout.locator('.side-detail:not(.overlay)').waitFor();
+  await layout.locator('.messages .entry').last().click();
+  await layout.locator('.side-detail .payload-code .cm-content').waitFor();
+  assert.equal(await layout.locator('article.expanded').count(), 0);
   const readingHeight = await heightOf('.messages');
   assert(readingHeight >= 500);
+  const details = layout.locator('.side-detail');
+  await details.getByTitle('搜索消息内容').click();
+  await details.locator('input').fill('temperature');
+  await details.locator('.current-hit').waitFor();
+  await details.locator('input').press('Escape');
+  await details.locator('.cm-foldGutter span:visible').first().click();
+  await details.locator('.cm-foldPlaceholder').waitFor();
+  await details.locator('.cm-foldPlaceholder').click();
+  await layout.locator('.messages .entry').last().dblclick();
+  await layout.locator('.side-detail.enlarged').waitFor();
+  await layout.keyboard.press('Escape');
+  await layout.locator('.side-detail:not(.enlarged)').waitFor();
+  await layout.getByTitle('搜索订阅').click();
+  const subSearch = layout.locator('.sub-search input');
+  await subSearch.fill('TELEMETRY');
+  assert.equal(await layout.locator('.subscription').count(), 1);
+  assert.equal(await layout.locator('.messages article').count(), 24);
+  await subSearch.fill('missing');
+  await layout.getByText('没有匹配的订阅').waitFor();
+  await subSearch.press('Escape');
+  await layout.getByTitle('双行显示订阅').click();
+  await layout.getByTitle('单行显示订阅').click();
   const info = layout.locator('.connection-info');
   const link = info.locator('.broker-link');
   assert(await info.evaluate(el => el.clientHeight < 30));
   assert.equal(await link.getAttribute('title'), 'mqtt://192.168.1.100:1883');
   await layout.evaluate(() => { navigator.clipboard.writeText = async text => { window.address = text; }; });
+  const version = info.locator('.broker-version');
+  const versionColor = () => version.evaluate(el => getComputedStyle(el).color);
+  const normalColor = await versionColor();
+  await link.hover();
+  assert.equal(await versionColor(), normalColor);
+  assert.equal(await version.evaluate(el => el.closest('button') === null), true);
   await link.click();
   assert.equal(await layout.evaluate(() => window.address), await link.getAttribute('title'));
   await layout.setViewportSize({width: 1100, height: 870});
+  await layout.locator('.side-detail.overlay').waitFor();
   assert(await info.evaluate(el => el.querySelector('.broker-link').getBoundingClientRect().top >=
     el.querySelector('.name').getBoundingClientRect().bottom));
   assert.equal(await heightOf('.messages'), readingHeight);
   await layout.setViewportSize({width: 1320, height: 870});
+  await layout.locator('.side-detail:not(.overlay)').waitFor();
   assert.equal(await heightOf('.publish'), 174);
   assert(await heightOf('.messages article:first-child') <= 50);
   assert.equal(await heightOf('.log > header'), 44);
@@ -64,7 +98,7 @@ try {
     await layout.getByRole('button', {name:'区分大小写'}).click();
     assert(await layout.locator('.log > header').evaluate(el => el.scrollWidth <= el.clientWidth));
     await layout.getByTitle('清除全部筛选').click();
-    await control('更多发布操作').click();
+    if (width === 390) await control('更多发布操作').click();
     await control('历史').waitFor();
     await layout.keyboard.press('Escape');
     for (const checked of [true, false]) {
@@ -80,6 +114,7 @@ try {
   const replay = await browser.newPage();
   replay.setDefaultTimeout(10000);
   await replay.goto(new URL('./dist/index.html?benchmark=100', import.meta.url).href);
+  await replay.getByTitle('行内展开').click();
   await replay.locator('article[data-index="99999"]').waitFor({ state: 'attached' });
   const anchor = replay.locator('article[data-message-id="history-50000"]');
   const anchorTop = () => anchor.evaluate(el => el.getBoundingClientRect().top);
@@ -123,6 +158,9 @@ try {
   const find = await browser.newPage();
   find.setDefaultTimeout(5000);
   await find.goto(new URL('./dist/index.html', import.meta.url).href);
+  await find.getByTitle('行内展开').click();
+  await find.reload();
+  await find.getByTitle('右侧详情').waitFor();
   const heights = [];
   for (const density of ['standard', 'compact', 'relaxed']) {
     await changeDensity(find, density);
@@ -194,16 +232,16 @@ try {
     const entry = entries.nth(index);
     const topic = await entry.locator('strong').getAttribute('title');
     await entry.click();
-    assert.equal(await panel.locator('.detail-scroll > strong').textContent(), topic);
+    assert.equal(await panel.locator('.inspect-topic > strong').textContent(), topic);
     assert.equal(await side.locator('article.expanded').count(), 0);
   }
-  const snapshot = await panel.locator('pre').textContent();
+  const snapshot = await panel.locator('.payload-code .cm-content').textContent();
   await sideAction('模拟推送').click();
   await side.locator('.new-messages').waitFor();
   await sideAction('停止推送').click();
   await side.getByPlaceholder('搜索主题或消息').fill('not-a-match-999');
   await panel.getByText('已被筛选隐藏，显示快照').waitFor();
-  assert.equal(await panel.locator('pre').textContent(), snapshot);
+  assert.equal(await panel.locator('.payload-code .cm-content').textContent(), snapshot);
   await side.keyboard.press('Escape');
   assert.equal(await side.getByPlaceholder('搜索主题或消息').inputValue(), '');
   await side.getByPlaceholder('搜索主题或消息').fill('not-a-match-999');
@@ -215,7 +253,7 @@ try {
   await sideAction('右侧详情').click();
   await entries.nth(2).click();
   await changeDensity(side, 'compact');
-  await panel.locator('pre').waitFor();
+  await panel.locator('.payload-code .cm-content').waitFor();
   await side.setViewportSize({width:680,height:820});
   await side.locator('.side-detail.overlay').waitFor();
   await side.keyboard.press('Escape');
@@ -232,13 +270,13 @@ try {
   await side.locator('.publish .primary span').filter({hasText:'已发送'}).waitFor();
   await side.locator('.messages').evaluate(el => { el.scrollTop = el.scrollHeight; });
   await side.locator('.messages .payload p').filter({hasText:'abcdef'}).last().click();
-  await panel.locator('pre').filter({hasText:'abcdef'}).waitFor();
+  await panel.locator('.payload-code .cm-content').filter({hasText:'abcdef'}).waitFor();
   const beforeScroll = await side.locator('.messages').evaluate(el => el.scrollTop);
-  assert(await panel.locator('.detail-scroll').evaluate(el => { el.scrollTop = 300; return el.scrollTop > 0; }));
+  assert(await panel.locator('.payload-code .cm-scroller').evaluate(el => { el.scrollTop = 300; return el.scrollTop > 0; }));
   assert.equal(await side.locator('.messages').evaluate(el => el.scrollTop), beforeScroll);
   await side.locator('.messages').evaluate(el => { el.scrollTop = 0; });
   await side.locator('.messages article[data-index="3"] .entry').click();
-  assert.equal(await panel.locator('.detail-scroll').evaluate(el => el.scrollTop), 0);
+  assert.equal(await panel.locator('.payload-code .cm-scroller').evaluate(el => el.scrollTop), 0);
   await panel.getByText('填入发布区').click();
   await side.getByText('已填入发布区').first().waitFor();
   await side.locator('.nav').filter({hasText:'本地调试'}).click();
@@ -359,6 +397,7 @@ try {
     view.setDefaultTimeout(4000);
     await view.goto(new URL('./dist/index.html', import.meta.url).href);
     const button = name => view.getByRole('button', {name, exact:true});
+    await button('行内展开').click();
     const target = view.getByLabel('发布主题');
     await target.fill('original/topic');
     await view.getByLabel('Retain').check();
@@ -643,6 +682,7 @@ try {
   page.on("pageerror", (e) => errors.push(e.message));
   await page.goto(new URL("./dist/index.html", import.meta.url).href);
   const btn = (name) => page.getByRole("button", { name, exact: true });
+  await btn('行内展开').click();
   await page.locator("article").first().waitFor();
   await page.waitForTimeout(250);
   const template = 'device/${sn}/up';
@@ -751,6 +791,7 @@ try {
   await quickDialog.waitFor({state:'detached'});
   await page.evaluate(() => localStorage.clear());
   await page.reload();
+  await btn("行内展开").click();
   await page.locator('aside button[title="设置"]').click();
   const settings = page.locator('.workspace-page');
   assert.equal(await settings.getByRole('link', { name: 'andyxqq/MQDesk' }).getAttribute('href'), 'https://github.com/andyxqq/MQDesk');
@@ -1141,7 +1182,7 @@ try {
   await saveDialog.getByLabel('收藏名称').fill('测试收藏');
   await saveDialog.getByRole('button', { name: '保存收藏', exact: true }).click();
   await saveDialog.waitFor({ state: 'detached' });
-
+  assert.equal(await favoriteButton.locator('svg').getAttribute('fill'), 'currentColor');
   await favoriteButton.click();
   await saveDialog.waitFor();
   await saveDialog.getByRole('button', { name: '保存收藏', exact: true }).click();
@@ -1585,7 +1626,7 @@ try {
   await btn('右侧详情').click();
   assert((await page.locator('.messages').boundingBox()).height >= 76);
   await page.locator('.messages article .entry').click();
-  const evictedBody = await page.locator('.side-detail pre').textContent();
+  const evictedBody = await page.locator('.side-detail .payload-code .cm-content').textContent();
   await page.evaluate(() => {
     window.emitMQTT({ state: 'online' });
     for (let i = 0; i < 501; i++) {
@@ -1596,7 +1637,7 @@ try {
   await page.locator('.messages[data-message-count="500"]').waitFor();
   assert.match(await page.locator('.stats').textContent(), /接收\s*501\s*1503 B\s*发送\s*1\s*2 B/);
   await page.getByText('已从实时缓存淘汰，显示快照').waitFor();
-  assert.equal(await page.locator('.side-detail pre').textContent(), evictedBody);
+  assert.equal(await page.locator('.side-detail .payload-code .cm-content').textContent(), evictedBody);
   await btn('关闭详情').click();
   await btn('501 条新消息').click();
   await btn('历史消息').click();

@@ -1,6 +1,42 @@
 // English translations generated from the Chinese UI source strings.
 // Keys match textKey(source) from i18n.ts.
 export const enMessages: Record<string, string> = {
+  // 已收藏
+  "z_ik2_jzq_qfj": "Saved to favorites",
+  // 收到或发送的消息将在这里显示
+  "z_jzq_g8g_jdi_gk1_sg1_nes_lmw_j1r_i6e_h7s_sex_sss_k72_ny2": "Incoming and outgoing messages will appear here",
+  // 等待消息
+  "z_ocp_iv9_lmw_j1r": "Waiting for messages",
+  // 连接后可查看实时消息
+  "z_sf2_jol_glq_gkv_kit_nij_i3i_k52_lmw_j1r": "Connect to view live messages",
+  // 关闭搜索
+  "z_g37_tm5_jrw_opu": "Close search",
+  // 下一处
+  "z_fez_feo_hl0": "Next match",
+  // 上一处
+  "z_fey_feo_hl0": "Previous match",
+  // 搜索消息内容
+  "z_jrw_opu_lmw_j1r_g3p_i49": "Find in payload",
+  // 双击消息可放大详情
+  "z_gjw_g6z_lmw_j1r_gkv_jzy_hlz_rmu_j45": "Double-click a message to expand details",
+  // 还原详情
+  "z_sew_gin_rmu_j45": "Restore details",
+  // 放大详情
+  "z_jzy_hlz_rmu_j45": "Expand details",
+  // 待设变量
+  "z_iv9_rlq_gk8_ssv": "Set variables",
+  // 暂无订阅
+  "z_k8y_k4g_rky_tmt": "No subscriptions",
+  // 双行显示订阅
+  "z_gjw_qx8_k72_ny2_rky_tmt": "Two-line subscriptions",
+  // 单行显示订阅
+  "z_ggl_qx8_k72_ny2_rky_tmt": "Single-line subscriptions",
+  // 没有匹配的订阅
+  "z_lgh_kcp_gft_sp9_nes_rky_tmt": "No matching subscriptions",
+  // 主题或别名
+  "z_fgb_u54_jdi_g8b_glp": "Topic or alias",
+  // 搜索订阅
+  "z_jrw_opu_rky_tmt": "Search subscriptions",
   // 开启后，服务器会保留该主题的最后一条消息。发送空消息可清除保留消息。
   "z_irk_gmn_glq_1edo_kct_gbl_h2g_fmi_frx_n6h_rmt_fgb_u54_nes_kcg_glq_feo_kf5_lmw_j1r_9he_gk1_sg1_o6y_lmw_j1r_gkv_lqd_tpg_frx_n6h_lmw_j1r_9he": "The broker retains the last message for this topic. Send an empty retained message to clear it.",
   // 跟随中

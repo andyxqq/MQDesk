@@ -289,7 +289,7 @@ aside .subs {
   padding-left: 18px;
 }
 .connection-info .name,
-.connection-info .broker-link {
+.connection-info .broker-info {
   max-width: 100%;
   min-width: 0;
 }
@@ -302,18 +302,24 @@ aside .subs {
   line-height: 15px;
   padding: 3px 8px;
 }
-.connection-info .broker-link {
+.connection-info .broker-info {
+  display: flex;
+  align-items: center;
+  white-space: nowrap;
   font-size: 12px;
   line-height: 18px;
   font-weight: 400;
   color: var(--mute);
   gap: 8px;
 }
-.broker-link span:first-child {
+.connection-info .broker-link {
+  display: block;
+  color: inherit;
+  font: inherit;
   overflow: hidden;
   text-overflow: ellipsis;
 }
-.broker-link span:last-child {
+.broker-version {
   flex: none;
 }
 .connection-info .broker-link:hover {
@@ -336,7 +342,7 @@ aside .subs {
   .connection-info .name {
     max-width: 45%;
   }
-  .connection-info .broker-link {
+  .connection-info .broker-info {
     max-width: calc(55% - 14px);
     padding-left: 14px;
     border-left: 1px solid var(--line);
@@ -358,7 +364,7 @@ aside .subs {
   .connection-info .name b {
     padding-inline: 5px;
   }
-  .broker-link span:last-child {
+  .broker-version {
     display: none;
   }
 }

@@ -1,3 +1,4 @@
+import { EmptyState } from "./EmptyState";
 import { useEffect, useState } from "react";
 import {
   ArrowDownLeft,
@@ -47,6 +48,7 @@ const directionTabs: { key: MessageQuery["direction"]; label: string }[] = [
 
 export function MessageArchive({
   sideMode,
+  maximize,
   selectedId,
   select,
   profileId,
@@ -59,6 +61,7 @@ export function MessageArchive({
   tell,
 }: {
   sideMode?: boolean;
+  maximize?: () => void;
   selectedId?: string;
   select?: (message: Message) => void;
   profileId: string;
@@ -446,9 +449,7 @@ export function MessageArchive({
             {tr("正在读取消息…")}
           </div>
         ) : !rows.length ? (
-          <div className="empty" role="status">
-            {tr("暂无匹配消息")}
-          </div>
+          <div role="status"><EmptyState title={tr("暂无匹配消息")} /></div>
         ) : (
           rows.slice(0, pageSize).map((m) => {
             const stamp = formatStamp(new Date(m.timestamp));
@@ -484,6 +485,7 @@ export function MessageArchive({
               >
                 <summary
                   className="gridrow entry archive-grid"
+                  onDoubleClick={sideMode ? maximize : undefined}
                   aria-pressed={sideMode ? selected : undefined}
                   onClick={(e) => {
                     e.preventDefault();

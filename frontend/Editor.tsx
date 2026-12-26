@@ -21,6 +21,17 @@ import { builtinTemplateVariables } from "./payloadTemplate";
 import type { Variables } from "./topicVariables";
 import "./payloadTemplate.css";
 
+export const jsonColors = syntaxHighlighting(
+  HighlightStyle.define([
+    { tag: tags.propertyName, color: "var(--json-key, #245ac5)" },
+    { tag: tags.string, color: "var(--json-string, #037b62)" },
+    {
+      tag: [tags.bool, tags.number],
+      color: "var(--json-literal, #b44b12)",
+    },
+  ]),
+);
+
 export type EditorHandle = {
   insertText: (text: string) => void;
   focus: () => void;
@@ -229,16 +240,7 @@ export const Editor = forwardRef<
         EditorView.lineWrapping,
         EditorView.contentAttributes.of({ "aria-label": tr("消息内容") }),
         structured ? json() : [],
-        syntaxHighlighting(
-          HighlightStyle.define([
-            { tag: tags.propertyName, color: "var(--json-key, #245ac5)" },
-            { tag: tags.string, color: "var(--json-string, #037b62)" },
-            {
-              tag: [tags.bool, tags.number],
-              color: "var(--json-literal, #b44b12)",
-            },
-          ]),
-        ),
+        jsonColors,
         EditorView.updateListener.of((u) => {
           if (u.docChanged) change.current(u.state.doc.toString());
           if (

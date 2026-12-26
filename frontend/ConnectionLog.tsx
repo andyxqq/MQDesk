@@ -1,3 +1,4 @@
+import { EmptyState } from "./EmptyState";
 import { useState } from "react";
 import { Copy, Search, Trash2 } from "lucide-react";
 import { useTranslation } from "react-i18next";
@@ -63,7 +64,7 @@ export function ConnectionLog({
         </button>
       </header>
       <div className="event-list">
-        {!visible.length && <div className="empty">{entries.length ? t("log.noMatch") : t("log.empty")}</div>}
+        {!visible.length && <EmptyState title={entries.length ? t("log.noMatch") : t("log.empty")} />}
         {visible.map((entry, index) => (
           <div className="event-row" key={visible.length - index}>
             <time>{entry.stamp}</time>

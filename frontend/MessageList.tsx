@@ -1,3 +1,4 @@
+import { EmptyState } from "./EmptyState";
 import { useTranslation } from "react-i18next";
 import {
   useCallback,
@@ -8,11 +9,12 @@ import {
 } from "react";
 import { useVirtualizer } from "@tanstack/react-virtual";
 import {
+  Search,
   ArrowDownLeft,
   ArrowUpRight,
   Check,
   ChevronRight,
-  Copy,
+  Copy, CopyPlus,
   ClipboardPaste,
   Star,
 } from "lucide-react";
@@ -30,7 +32,7 @@ import type { MessageSearch } from "./useMessageSearch";
 import type { Range } from "./searchRanges";
 import { tr } from "./i18n";
 
-function CopyButton({
+export function CopyButton({
   label,
   text,
   tell,
@@ -77,8 +79,8 @@ function CopyButton({
     }
   }
   return (
-    <button onClick={copy} aria-label={label} className="copy-action">
-      {copied ? <Check /> : <Copy />}
+    <button onClick={copy} title={label} aria-label={label} className="copy-action">
+      {copied ? <Check /> : label === tr("复制全部") ? <CopyPlus /> : <Copy />}
       <span aria-live="polite">{copied ? tr("已复制") : label}</span>
     </button>
   );
@@ -93,6 +95,8 @@ export function MessageList({
   messages,
   receiveView,
   hasLogs,
+  emptyState,
+  maximize,
   searchStatus,
   matcher,
   clearFilters,
@@ -114,6 +118,8 @@ export function MessageList({
   messages: Message[];
   receiveView: View;
   hasLogs: boolean;
+  emptyState: React.ReactNode;
+  maximize: () => void;
   searchStatus?: string;
   matcher: MessageSearch;
   clearFilters: () => void;
@@ -244,20 +250,10 @@ export function MessageList({
       onScroll={(event) => trackScroll(event.currentTarget)}
     >
       {!messages.length && (
-        <div className="empty">
-          {searchStatus ??
-            (hasLogs ? (
-              <>
-                {tr("没有匹配的消息")}
-                <br />
-                <button className="clear-filters" onClick={clearFilters}>
-                  {tr("清除全部筛选")}
-                </button>
-              </>
-            ) : (
-              tr("暂无消息，发送一条指令试试")
-            ))}
-        </div>
+        searchStatus !== undefined ? <div className="empty">{searchStatus}</div> :
+          hasLogs ? <EmptyState title={tr("没有匹配的消息")} icon={Search}>
+            <button className="link" onClick={clearFilters}>{tr("清除全部筛选")}</button>
+          </EmptyState> : emptyState
       )}
       <div
         style={
@@ -298,6 +294,7 @@ export function MessageList({
                 aria-expanded={sideMode ? undefined : active}
                 aria-pressed={sideMode ? selected : undefined}
                 className="gridrow entry"
+                onDoubleClick={sideMode ? maximize : undefined}
                 onClick={() => {
                   if (!paused && !active && index < messages.length - 1)
                     pause("auto");

@@ -16,7 +16,7 @@ import { createRoot } from "react-dom/client";
 import {
   Download,
   Plus,
-  PanelLeft,
+  PanelLeft, Rows2, Rows3,
   ChevronDown, ChevronUp, Maximize2, Minimize2, CircleAlert,
   PanelRight,
   Power,
@@ -174,6 +174,8 @@ import "./connectionList.css";
 import { PublishActions, usePublishLayout } from "./PublishLayout";
 import "./publishLayout.css";
 import "./workspace.css";
+import "./inspector.css";
+import { EmptyState } from "./EmptyState";
 import {
   previewTopic,
   resolveSubscriptionsSafe,
@@ -1690,6 +1692,14 @@ function App() {
     () => new Map(skippedSubs.map((item) => [item.subscription.topic, item.error])),
     [skippedSubs],
   );
+  const [subQuery, setSubQuery] = useState<string | null>(null);
+  const [compactSubs, setCompactSubs] = useState(() => localStorage.getItem("mqdesk.compactSubs") !== "0");
+  useEffect(() => setSubQuery(null), [c.id]);
+  const shownSubs = useMemo(() => {
+    const term = subQuery?.trim().toLowerCase();
+    return term ? c.subscriptions.filter(s => [s.alias, s.topic, actualSubMap.get(s.topic)]
+      .some(value => value?.toLowerCase().includes(term))) : c.subscriptions;
+  }, [subQuery, c.subscriptions, actualSubMap]);
   const actualFilter = actualSubMap.get(filter);
   const target = useMemo(
     () => c.literalTopic ? { topic: c.target } : previewTopic(c.target, c.variables),
@@ -2222,6 +2232,10 @@ function App() {
       favorites.filter((item) => !item.profileId || item.profileId === c.id),
     [favorites, c.id],
   );
+  const draftSaved = useMemo(() => availableFavorites.some(f =>
+    f.topic === c.target && f.payload === c.body && f.format === c.format &&
+    f.qos === c.qos && f.retain === c.retain && !!f.payloadTemplate === !!c.payloadTemplate
+  ), [availableFavorites, c.target, c.body, c.format, c.qos, c.retain, c.payloadTemplate]);
   const [sendingFavorite, setSendingFavorite] = useState("");
   async function publish(
     input: Pick<
@@ -2847,11 +2861,18 @@ function App() {
                 }}
               />
               <section
-                className="subs"
+                className="subs" data-compact={compactSubs}
                 style={sidebarRatio ? sidebarSection(sidebarRatio) : undefined}
               >
                 <header>{t("ui.subscriptions")}<small>{c.subscriptions.length}</small>
                   <div className="grow" />
+                  <Icon title={tr("搜索订阅")} active={subQuery !== null}
+                    onClick={() => setSubQuery(subQuery === null ? "" : null)}><Search /></Icon>
+                  <Icon title={compactSubs ? tr("双行显示订阅") : tr("单行显示订阅")}
+                    onClick={() => {
+                      localStorage.setItem("mqdesk.compactSubs", compactSubs ? "0" : "1");
+                      setCompactSubs(!compactSubs);
+                    }}>{compactSubs ? <Rows2 /> : <Rows3 />}</Icon>
                   <Icon
                     title={tr("添加订阅")}
                     onClick={() => {
@@ -2861,8 +2882,21 @@ function App() {
                   >
                     <Plus />
                   </Icon>
+                  {subQuery !== null && <div className="search sub-search">
+                    <input type="search" autoFocus aria-label={tr("搜索订阅")} placeholder={tr("主题或别名")}
+                      value={subQuery} onChange={e => setSubQuery(e.target.value)}
+                      onKeyDown={e => {
+                        if(e.key === "Escape" && !e.nativeEvent.isComposing){
+                          e.preventDefault(); e.stopPropagation(); setSubQuery(null);
+                        }
+                      }}/>
+                    <Icon title={tr("关闭搜索")} onClick={() => setSubQuery(null)}><X /></Icon>
+                  </div>}
                 </header>
-                {c.subscriptions.map((s) => (
+                {!!c.subscriptions.length && !shownSubs.length && <EmptyState icon={Search} title={tr("没有匹配的订阅")}>
+                  <button className="link" onClick={() => setSubQuery("")}>{tr("清空搜索")}</button>
+                </EmptyState>}
+                {shownSubs.map((s) => (
                   <ViewTransition
                     key={s.topic}
                     enter="side-row"
@@ -2906,23 +2940,16 @@ function App() {
                           open(false);
                         }}
                       >
-                        <i
-                          style={{
-                            background: s.enabled ? s.color : "#aeb6c3",
-                          }}
-                        />
-                        <span>
-                          {s.alias || s.topic}
-                          <small>
-                            {s.enabled
-                              ? c.rejectedTopics.includes(actualSubMap.get(s.topic) ?? s.topic)
-                                ? tr("订阅失败")
-                                : skippedSubMap.has(s.topic)
-                                  ? tr("QoS {{qos}} · 待设变量", { qos: s.qos })
-                                  : tr("QoS {{qos}}", { qos: s.qos })
-                              : tr("已禁用")}
-                          </small>
-                        </span>
+                        {s.enabled && c.rejectedTopics.includes(actualSubMap.get(s.topic) ?? s.topic)
+                          ? <CircleAlert className="sub-error" />
+                          : <i style={{ background: s.enabled ? s.color : "transparent" }} data-disabled={!s.enabled} />}
+                        <span className="sub-name"><bdi>{s.alias || s.topic}</bdi></span>
+                        <small title={tr("QoS {{qos}}", { qos: s.qos })}>
+                          {!s.enabled ? tr("已禁用")
+                            : c.rejectedTopics.includes(actualSubMap.get(s.topic) ?? s.topic) ? tr("订阅失败")
+                            : skippedSubMap.has(s.topic) ? tr("待设变量")
+                            : compactSubs ? `Q${s.qos}` : tr("QoS {{qos}}", { qos: s.qos })}
+                        </small>
                       </button>
                       <button
                         className="icon"
@@ -2951,6 +2978,7 @@ function App() {
                   </ViewTransition>
                 ))}
                 {!c.subscriptions.length && (
+                  <EmptyState icon={Radio} title={tr("暂无订阅")}>
                   <button
                     className="link"
                     onClick={() => {
@@ -2960,6 +2988,7 @@ function App() {
                   >
                     {tr("添加第一条订阅")}
                   </button>
+                  </EmptyState>
                 )}
               </section>
               {!c.real && (
@@ -3270,13 +3299,15 @@ function App() {
                       </button>
                     )}
                   </div>
-                  <button className="broker-link"
-                    title={brokerAddress(c)}
-                    aria-label={tr("复制链接") + " " + brokerAddress(c)}
-                    onClick={() => copyAddress(brokerAddress(c))}>
-                    <span>{brokerAddress(c, false).replace(/^mqtt:\/\//, "")}</span>
-                    <span>· MQTT {c.version}</span>
-                  </button>
+                  <div className="broker-info">
+                    <button className="broker-link"
+                      title={brokerAddress(c)}
+                      aria-label={tr("复制链接") + " " + brokerAddress(c)}
+                      onClick={() => copyAddress(brokerAddress(c))}>
+                      {brokerAddress(c, false).replace(/^mqtt:\/\//, "")}
+                    </button>
+                    <span className="broker-version">· MQTT {c.version}</span>
+                  </div>
                 </div>
                 <button
                   ref={statsButtonRef}
@@ -3382,6 +3413,7 @@ function App() {
               )}
               {messagePage === "archive" ? (
                 <MessageArchive key={c.id} profileId={c.id} name={c.name}
+                  maximize={() => side.setExpanded(true)}
                   sideMode={side.enabled} selectedId={side.selected?.id} select={side.select}
                   fill={fillFromMessage} real={c.real} logs={c.logs} defaultView={receiveView}
                   tolerant={tolerant} tell={tell} />
@@ -3516,9 +3548,6 @@ function App() {
                     {badQuery && <span role="alert">{tr("搜索正则表达式无效")}</span>}
                     {badExclude && <span role="alert">{tr("排除正则表达式无效")}</span>}
                     {timedOut && <span role="alert">{tr("正则搜索已中止，请修改表达式")}</span>}
-                    {side.enabled && side.overlay && !side.selected && (
-                      <span role="status">{tr("选择一条消息查看详情")}</span>
-                    )}
                   </div>
                   <div className="gridrow headings">
                     <span>{t("ui.time")}</span>
@@ -3531,6 +3560,7 @@ function App() {
                   <MessageList
                     density={density}
                     readingPosition={readingPosition}
+                    maximize={() => side.setExpanded(true)}
                     sideMode={side.enabled}
                     selectedId={side.selected?.id}
                     select={side.select}
@@ -3540,6 +3570,13 @@ function App() {
                     receiveView={receiveView}
                     searchStatus={searching ? tr("正在搜索…") : timedOut ? "" : undefined}
                     hasLogs={c.logs.length > 0}
+                    emptyState={
+                      !c.online ? <EmptyState icon={Power} title={tr("未连接")}>{tr("连接后可查看实时消息")}</EmptyState>
+                      : !c.subscriptions.length ? <EmptyState icon={Radio} title={tr("暂无订阅")}>
+                        <button className="link" onClick={() => {edit(-1);dialog("添加订阅")}}>{tr("订阅主题")}</button>
+                      </EmptyState>
+                      : <EmptyState title={tr("等待消息")}>{tr("收到或发送的消息将在这里显示")}</EmptyState>
+                    }
                     paused={paused}
                     pause={pause}
                     tolerant={tolerant}
@@ -3797,7 +3834,7 @@ function App() {
                     </>
                   )}
                   <PublishActions compact={side.available - (split ? side.width + 12 : 0) <
-                    (c.payloadTemplate ? 975 : 800) + (i18n.language === "en-US" ? 140 : 0)}>
+                    (c.payloadTemplate ? 870 : 655) + (i18n.language === "en-US" ? 140 : 0)}>
                     {c.format === "JSON" && (
                       <button
                         onClick={format}
@@ -3807,6 +3844,7 @@ function App() {
                         {tr("格式化")}
                       </button>
                     )}
+                    <em className="publish-divider" />
                     <button onClick={() => void openHistory()}>
                       <History />
                       {tr("历史")}
@@ -3855,11 +3893,12 @@ function App() {
                     </button>
                     <div className="grow" />
                     <button
+                      className="save-draft" aria-label={tr("收藏")}
                       onClick={favoriteFromComposer}
-                      title={`${tr("收藏")} (${shortcutHint("favorite", macPlatform)})`}
+                      title={`${draftSaved ? tr("已收藏") : tr("收藏")} (${shortcutHint("favorite", macPlatform)})`}
                     >
-                      <Star />
-                      {tr("收藏")}
+                      <Star fill={draftSaved ? "currentColor" : "none"} />
+                      <span>{tr("收藏")}</span>
                     </button>
                   </PublishActions>
                   <small>{payloadSize}</small>
@@ -4014,7 +4053,7 @@ function App() {
                 {historyLoading ? (
                   <p className="history-state">{tr("加载中…")}</p>
                 ) : !historyEntries.length ? (
-                  <p className="history-state">{tr("暂无发送记录")}</p>
+                  <EmptyState icon={History} title={tr("暂无发送记录")} />
                 ) : (
                   historyEntries.map((entry) => (
                     <button
