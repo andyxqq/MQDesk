@@ -12,6 +12,34 @@ import (
 	"github.com/eclipse/paho.mqtt.golang/packets"
 )
 
+func TestHoldBounds(t *testing.T) {
+	delivered := make(chan Message, 1)
+	s := session{deliver: func(m Message) { delivered <- m }}
+	m := messageAt("x", 0, false, "y", false, time.UnixMilli(1234))
+	s.orderMu.Lock()
+	for i := 0; i < 256; i++ {
+		if !s.hold(m) {
+			t.Error("premature overflow")
+			break
+		}
+	}
+	if s.hold(m) || len(s.takeHeld()) != 256 {
+		t.Error("count limit")
+	}
+	if s.hold(Message{Size: 16 << 20, Topic: "x"}) || !s.hold(m) {
+		t.Error("byte limit")
+	}
+	s.orderMu.Unlock()
+	select {
+	case got := <-delivered:
+		if got.Timestamp != 1234 {
+			t.Fatal(got)
+		}
+	case <-time.After(4 * time.Second):
+		t.Fatal("held indefinitely")
+	}
+}
+
 func TestDisconnectAll(t *testing.T) {
 	var service Service
 	ctx, cancel := context.WithTimeout(t.Context(), time.Second)

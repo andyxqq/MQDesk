@@ -196,8 +196,8 @@ export function MessageArchive({
   function download(query: MessageQuery) {
     run(async () => {
       const result = await exportMessages(profileId, name, query, format, demo);
-      if (!result.count) return tr("没有可导出的消息");
       if (result.canceled) return tr("已取消导出");
+      if (!result.count) return tr("没有可导出的消息");
       return result.path !== result.filename
         ? tr("已导出 {{count}} 条消息到 {{path}}", {
             count: result.count,

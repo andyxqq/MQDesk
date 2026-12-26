@@ -33,6 +33,14 @@ func TestMessages(t *testing.T) {
 			t.Fatal(invalid)
 		}
 	}
+	stamp := time.Now().Add(-time.Hour).UnixMilli()
+	s.RecordMessage("a", mqtt.Message{Timestamp: stamp})
+	saved, err := s.Messages("a", MessageQuery{Limit: 1})
+	check(err)
+	if len(saved) != 1 || saved[0].Timestamp != stamp {
+		t.Fatal(saved)
+	}
+	check(s.ClearMessages("a"))
 	p.Days = 0
 	check(s.SaveMessagePolicy(p))
 	s.RecordMessage("a", mqtt.Message{Topic: "ax1", Text: "你好"})
@@ -123,6 +131,8 @@ func TestMessages(t *testing.T) {
 	s.RecordMessage("a", mqtt.Message{Topic: "pending"})
 	check(s.ClearMessages("a"))
 	read("a", all, 0)
+	s.RecordMessage("a", mqtt.Message{Topic: "after clear"})
+	read("a", all, 1)
 	read("b", all, 1)
 	s.RecordMessage("b", mqtt.Message{Topic: "pending"})
 	check(s.DeleteProfile("b"))

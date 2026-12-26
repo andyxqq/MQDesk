@@ -19,6 +19,7 @@ type MessagePolicy struct {
 }
 
 type MessageQuery struct {
+	export    bool
 	Live      bool   `json:"live"`
 	Topic     string `json:"topic"`
 	Exclude   string `json:"exclude"`
@@ -70,6 +71,8 @@ func (s *Store) openMessages() error {
 	if err = expireMessages(s.db, *p); err != nil {
 		return err
 	}
+	s.messageCounts = make(map[string]int)
+	s.nextExpiry = time.Now().Add(time.Minute)
 	s.queue = make(chan pendingMessage, 1024)
 	go s.writeMessages(s.queue)
 	return nil
@@ -110,6 +113,7 @@ func (s *Store) SaveMessagePolicy(p MessagePolicy) error {
 	if err = tx.Commit(); err != nil {
 		return err
 	}
+	clear(s.messageCounts)
 	s.policy = p
 	return nil
 }
@@ -128,7 +132,11 @@ func (s *Store) RecordMessage(profileID string, msg mqtt.Message) {
 	s.messageMu.RLock()
 	defer s.messageMu.RUnlock()
 	if s.queue != nil && s.policy.Enabled && profileID != "" {
-		s.queue <- pendingMessage{profile: profileID, timestamp: time.Now().UnixMilli(), msg: msg}
+		timestamp := msg.Timestamp
+		if timestamp == 0 {
+			timestamp = time.Now().UnixMilli()
+		}
+		s.queue <- pendingMessage{profile: profileID, timestamp: timestamp, msg: msg}
 	}
 }
 
@@ -189,7 +197,9 @@ func (s *Store) insertMessages(batch []pendingMessage) error {
 		return err
 	}
 	defer stmt.Close()
-	profiles := map[string]bool{}
+	profiles := map[string]int{}
+	now := time.Now()
+	cutoff := now.Add(-time.Duration(s.policy.Days) * 24 * time.Hour).UnixMilli()
 	for _, entry := range batch {
 		m := entry.msg
 		// SQLite preserves TEXT and BLOB storage classes in a BLOB affinity column.
@@ -197,29 +207,63 @@ func (s *Store) insertMessages(batch []pendingMessage) error {
 		if m.Binary != nil {
 			payload = m.Binary
 		}
-		if _, err = stmt.Exec(entry.timestamp, m.Sent, m.Topic, m.QoS, m.Retain, payload, entry.profile); err != nil {
+		if s.policy.Days > 0 && entry.timestamp < cutoff {
+			continue
+		}
+		result, err := stmt.Exec(entry.timestamp, m.Sent, m.Topic, m.QoS, m.Retain, payload, entry.profile)
+		if err != nil {
 			return err
 		}
-		profiles[entry.profile] = true
+		n, err := result.RowsAffected()
+		if err != nil {
+			return err
+		}
+		if n > 0 {
+			profiles[entry.profile]++
+		}
 	}
-	if err = expireMessages(tx, s.policy); err != nil {
+	// Only the FIFO writer updates counts. Policy changes and deletes drain it first.
+	expire := s.policy.Days > 0 && !now.Before(s.nextExpiry)
+	if expire {
+		if err = expireMessages(tx, s.policy); err != nil {
+			return err
+		}
+		clear(s.messageCounts)
+	}
+	for profile, added := range profiles {
+		count, ok := s.messageCounts[profile]
+		if ok {
+			count += added
+		} else if err = tx.QueryRow("SELECT count(*) FROM messages WHERE profile_id=?", profile).Scan(&count); err != nil {
+			return err
+		}
+		if excess := count - s.policy.Limit; excess > 0 {
+			if _, err = tx.Exec("DELETE FROM messages WHERE id IN (SELECT id FROM messages WHERE profile_id=? ORDER BY id LIMIT ?)", profile, excess); err != nil {
+				return err
+			}
+			count = s.policy.Limit
+		}
+		profiles[profile] = count
+	}
+	if err = tx.Commit(); err != nil {
 		return err
 	}
-	for profile := range profiles {
-		if _, err = tx.Exec(`DELETE FROM messages WHERE profile_id=? AND id <= (
- SELECT id FROM messages WHERE profile_id=? ORDER BY id DESC LIMIT 1 OFFSET ?)`, profile, profile, s.policy.Limit); err != nil {
-			return err
-		}
+	if expire {
+		s.nextExpiry = now.Add(time.Minute)
 	}
-	return tx.Commit()
+	for profile, count := range profiles {
+		s.messageCounts[profile] = count
+	}
+	return nil
 }
 
 func (s *Store) ClearMessages(profileID string) error {
-	s.messageMu.RLock()
-	defer s.messageMu.RUnlock()
+	s.messageMu.Lock()
+	defer s.messageMu.Unlock()
 	if err := s.flushMessages(); err != nil {
 		return err
 	}
+	delete(s.messageCounts, profileID)
 	_, err := s.db.Exec(`DELETE FROM messages WHERE profile_id=?`, profileID)
 	return err
 }
@@ -319,8 +363,9 @@ func (s *Store) Messages(profileID string, q MessageQuery) ([]Message, error) {
 	if err := s.flushMessages(); err != nil {
 		return nil, err
 	}
-	if err := expireMessages(s.db, s.policy); err != nil {
-		return nil, err
+	if s.policy.Days > 0 {
+		query += " AND timestamp>=?"
+		args = append(args, time.Now().Add(-time.Duration(s.policy.Days)*24*time.Hour).UnixMilli())
 	}
 	ctx := context.Background()
 	cancel := func() {}
@@ -333,7 +378,7 @@ func (s *Store) Messages(profileID string, q MessageQuery) ([]Message, error) {
 		sqlQuery += ` LIMIT ?`
 		args = append(args, q.Limit)
 	}
-	rows, err := s.db.QueryContext(ctx, sqlQuery, args...)
+	rows, err := s.archiveReader.QueryContext(ctx, sqlQuery, args...)
 	if err != nil {
 		return nil, err
 	}
@@ -365,6 +410,9 @@ func (s *Store) Messages(profileID string, q MessageQuery) ([]Message, error) {
 			}
 		}
 		m.Size = len(m.Text) + len(m.Binary)
+		if q.export && len(result) > 0 && m.Size+len(m.Topic) > remaining {
+			break
+		}
 		if q.Live && m.Size+len(m.Topic) > remaining {
 			if m.Size+len(m.Topic) > 16<<20 {
 				continue

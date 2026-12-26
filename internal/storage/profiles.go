@@ -7,6 +7,7 @@ import (
 	"path/filepath"
 	"strings"
 	"sync"
+	"time"
 
 	_ "modernc.org/sqlite"
 )
@@ -57,24 +58,29 @@ type Profile struct {
 }
 
 type Store struct {
-	dir         string
-	passwordKey []byte
-	db          *sql.DB
-	variablesMu sync.RWMutex
-	messageMu   sync.RWMutex
-	queue       chan pendingMessage
-	policy      MessagePolicy
+	dir           string
+	passwordKey   []byte
+	db            *sql.DB
+	archiveReader *sql.DB
+	variablesMu   sync.RWMutex
+	messageMu     sync.RWMutex
+	queue         chan pendingMessage
+	messageCounts map[string]int
+	nextExpiry    time.Time
+	policy        MessagePolicy
 }
 
 func Open(dir string) (*Store, error) {
 	// Forward slashes and an absolute path keep Windows file paths portable in the driver.
-	db, err := sql.Open("sqlite", filepath.ToSlash(filepath.Join(dir, "mqdesk.sqlite3")))
+	path := filepath.ToSlash(filepath.Join(dir, "mqdesk.sqlite3"))
+	db, err := sql.Open("sqlite", path)
 	if err != nil {
 		return nil, err
 	}
 	db.SetMaxOpenConns(1)
 	if _, err := db.Exec(`
 		PRAGMA busy_timeout = 5000;
+		PRAGMA journal_mode = WAL;
 		CREATE TABLE IF NOT EXISTS profiles (
 			id TEXT PRIMARY KEY NOT NULL,
 			settings TEXT NOT NULL,
@@ -111,7 +117,16 @@ func Open(dir string) (*Store, error) {
 		db.Close()
 		return nil, err
 	}
+	// Searches may scan large payloads. Keep the single writer available for MQTT.
+	reader, err := sql.Open("sqlite", path+"?_pragma=query_only(1)&_pragma=busy_timeout(5000)")
+	if err != nil {
+		db.Close()
+		return nil, err
+	}
+	reader.SetMaxOpenConns(1)
+	s.archiveReader = reader
 	if err := s.openMessages(); err != nil {
+		reader.Close()
 		db.Close()
 		return nil, err
 	}
@@ -311,6 +326,9 @@ func (s *Store) Close() error {
 		close(s.queue)
 		s.queue = nil
 	}
+	if closeErr := s.archiveReader.Close(); err == nil {
+		err = closeErr
+	}
 	if closeErr := s.db.Close(); err == nil {
 		err = closeErr
 	}
@@ -419,6 +437,7 @@ func (s *Store) DeleteProfile(id string) error {
 	if _, err := tx.Exec(`DELETE FROM live_message_clear WHERE profile_id = ?`, id); err != nil {
 		return err
 	}
+	delete(s.messageCounts, id)
 	if _, err := tx.Exec(`DELETE FROM messages WHERE profile_id = ?`, id); err != nil {
 		return err
 	}

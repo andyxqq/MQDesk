@@ -125,6 +125,13 @@ export async function exportMessages(
   format: "json" | "csv",
   demo?: Message[],
 ) {
+  const filename = `mqdesk-${name.replace(/[\\/:*?"<>|]/g, "_")}-${Date.now()}.${format}`;
+  if (!demo) {
+    const result = await desktopCall<{ count: number; path: string }>(
+      "ExportMessages", profileId, query, filename,
+    );
+    return { ...result, canceled: !result.path, filename };
+  }
   const csv = format === "csv";
   const chunks: BlobPart[] = [
     csv
@@ -158,7 +165,6 @@ export async function exportMessages(
   }
   if (!count) return { count, canceled: false, path: "", filename: "" };
   if (!csv) chunks.push("\n]");
-  const filename = `mqdesk-${name.replace(/[\\/:*?"<>|]/g, "_")}-${Date.now()}.${format}`;
   const blob = new Blob(chunks, {
     type: csv ? "text/csv;charset=utf-8" : "application/json",
   });

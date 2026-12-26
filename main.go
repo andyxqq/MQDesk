@@ -193,7 +193,7 @@ func (d Desktop) SetSubscriptions(id string, filters map[string]byte) ([]mqtt.Su
 	return d.mqtt.SetSubscriptions(id, filters)
 }
 
-func (Desktop) SaveFile(ctx context.Context, name, content string) (string, error) {
+func exportPath(ctx context.Context, name string) (string, error) {
 	name = filepath.Base(strings.TrimSpace(name))
 	if name == "" || name == "." || name == string(filepath.Separator) {
 		name = "mqdesk-export.json"
@@ -216,6 +216,28 @@ func (Desktop) SaveFile(ctx context.Context, name, content string) (string, erro
 	}
 	if ext != "" && filepath.Ext(path) == "" {
 		path += ext
+	}
+	return path, nil
+}
+
+type ArchiveExport struct {
+	Count int    `json:"count"`
+	Path  string `json:"path"`
+}
+
+func (d Desktop) ExportMessages(ctx context.Context, profile string, q storage.MessageQuery, name string) (ArchiveExport, error) {
+	path, err := exportPath(ctx, name)
+	if err != nil || path == "" {
+		return ArchiveExport{}, err
+	}
+	count, err := d.store.ExportMessages(ctx, profile, q, path, filepath.Ext(name) == ".csv")
+	return ArchiveExport{Count: count, Path: path}, err
+}
+
+func (Desktop) SaveFile(ctx context.Context, name, content string) (string, error) {
+	path, err := exportPath(ctx, name)
+	if err != nil || path == "" {
+		return "", err
 	}
 	if err := os.WriteFile(path, []byte(content), 0600); err != nil {
 		return "", fmt.Errorf("无法写入导出文件：%w", err)

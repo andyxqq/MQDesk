@@ -1372,6 +1372,10 @@ try {
         if (method === 'Desktop.Publish') {
           return new Promise((resolve, reject) => window.pending.push({ resolve, reject }));
         }
+        if (method === 'Desktop.ExportMessages') {
+          window.archiveRequest = args;
+          return {count: args[1].topic ? 1 : 501, path: args[2]};
+        }
         if (method === 'Desktop.SaveFile') {
           const [name, content] = args;
           const url = URL.createObjectURL(new Blob([content], {type: name.endsWith('.csv') ? 'text/csv;charset=utf-8' : 'application/json'}));
@@ -1516,15 +1520,15 @@ try {
   await btn('历史消息').click();
   await btn('下一页').click();
   await page.getByText('第 2 页', {exact:true}).waitFor();
-  const archived = JSON.parse(await downloadArchive('导出全部'));
-  assert.equal(archived.length, 501);
-  assert.equal(archived.at(-1).topic, 'test');
+  await btn('导出全部').click();
+  await page.waitForFunction(() => window.archiveRequest?.[2].endsWith('.json'));
+  assert.equal(await page.evaluate(() => window.archiveRequest[1].topic), '');
   await page.getByPlaceholder('搜索主题或消息').fill('unique');
   await page.locator('.archive-results code').filter({hasText:'unique'}).waitFor();
   await page.getByLabel('导出格式').selectOption('csv');
-  const csv = await downloadArchive('导出筛选结果');
-  assert.equal(csv.trim().split('\n').length, 2);
-  assert(csv.includes(`"'=1+2,""hi"""`));
+  await btn('导出筛选结果').click();
+  await page.waitForFunction(() => window.archiveRequest?.[2].endsWith('.csv'));
+  assert.equal(await page.evaluate(() => window.archiveRequest[1].topic), 'unique');
   await btn('清空归档').click();
   await page.keyboard.press('Escape');
   await page.locator('dialog[open]').waitFor({state:'detached'});

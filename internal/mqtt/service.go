@@ -45,15 +45,16 @@ type Config struct {
 }
 
 type Message struct {
-	ID     string `json:"id"`
-	Sent   bool   `json:"sent"`
-	Topic  string `json:"topic"`
-	QoS    byte   `json:"qos"`
-	Retain bool   `json:"retain"`
-	Stamp  string `json:"stamp"`
-	Text   string `json:"text"`
-	Binary []byte `json:"binary,omitempty"`
-	Size   int    `json:"size"`
+	ID        string `json:"id"`
+	Sent      bool   `json:"sent"`
+	Topic     string `json:"topic"`
+	QoS       byte   `json:"qos"`
+	Retain    bool   `json:"retain"`
+	Timestamp int64  `json:"-"`
+	Stamp     string `json:"stamp"`
+	Text      string `json:"text"`
+	Binary    []byte `json:"binary,omitempty"`
+	Size      int    `json:"size"`
 }
 
 type SubscriptionFailure struct {
@@ -102,6 +103,8 @@ type session struct {
 	orderMu       sync.Mutex
 	inFlight      map[string]int
 	held          []Message
+	heldBytes     int
+	holdTimer     *time.Timer
 	deliver       func(Message)
 	attempt       int
 	retry         chan struct{}
@@ -116,7 +119,7 @@ func message(topic string, qos byte, retain bool, text string, sent bool) Messag
 
 func messageAt(topic string, qos byte, retain bool, text string, sent bool, at time.Time) Message {
 	m := Message{ID: fmt.Sprintf("mqtt-%d", sequence.Add(1)), Sent: sent, Topic: topic, QoS: qos,
-		Retain: retain, Stamp: at.Format("01-02 15:04:05.000"), Size: len(text)}
+		Retain: retain, Timestamp: at.UnixMilli(), Stamp: at.Format("01-02 15:04:05.000"), Size: len(text)}
 	// JSON replaces invalid UTF-8. Use its lossless Base64 encoding for binary data.
 	if !utf8.ValidString(text) || strings.IndexFunc(text, func(r rune) bool {
 		return r == 127 || (r < 32 && r != '\n' && r != '\r' && r != '\t')
@@ -259,6 +262,52 @@ func (service *Service) RetryNow(id string, attempt int) {
 	}
 }
 
+// Call with orderMu held. Never block MQTT delivery waiting for a publish indefinitely.
+func (s *session) hold(msg Message) bool {
+	size := msg.Size + len(msg.Topic)
+	if len(s.held) >= 256 || s.heldBytes+size > 16<<20 {
+		return false
+	}
+	if len(s.held) == 0 {
+		var timer *time.Timer
+		timer = time.AfterFunc(2*time.Second, func() {
+			s.orderMu.Lock()
+			if s.holdTimer != timer {
+				s.orderMu.Unlock()
+				return
+			}
+			pending, deliver := s.takeHeld(), s.deliver
+			s.orderMu.Unlock()
+			s.releaseEarly(pending, deliver)
+		})
+		s.holdTimer = timer
+	}
+	s.heldBytes += size
+	s.held = append(s.held, msg)
+	return true
+}
+
+func (s *session) takeHeld() []Message {
+	if s.holdTimer != nil {
+		s.holdTimer.Stop()
+		s.holdTimer = nil
+	}
+	pending := s.held
+	s.held = nil
+	s.heldBytes = 0
+	return pending
+}
+
+func (s *session) releaseEarly(pending []Message, deliver func(Message)) {
+	select {
+	case s.publishErrors <- "等待发布确认超时或缓存已满，收发显示顺序可能变化":
+	default:
+	}
+	for _, m := range pending {
+		deliver(m)
+	}
+}
+
 func (s *session) runClient(cfg Config, opts paho.ClientOptions, emit func(Event) error) error {
 	ctx, cancel := context.WithCancel(s.ctx)
 	defer cancel()
@@ -285,14 +334,24 @@ func (s *session) runClient(cfg Config, opts paho.ClientOptions, emit func(Event
 	defer func() {
 		s.orderMu.Lock()
 		s.deliver = nil
-		s.held = nil
+		s.takeHeld()
 		s.orderMu.Unlock()
 	}()
 	receive := func(msg Message) {
 		s.orderMu.Lock()
-		if s.inFlight[msg.Topic] > 0 {
-			s.held = append(s.held, msg)
+		if ctx.Err() != nil || s.deliver == nil {
 			s.orderMu.Unlock()
+			return
+		}
+		if s.inFlight[msg.Topic] > 0 {
+			if s.hold(msg) {
+				s.orderMu.Unlock()
+				return
+			}
+			pending := s.takeHeld()
+			s.orderMu.Unlock()
+			s.releaseEarly(pending, deliver)
+			deliver(msg)
 			return
 		}
 		s.orderMu.Unlock()
@@ -558,11 +617,16 @@ func (service *Service) Publish(id, topic string, qos byte, retain bool, text st
 		for _, h := range s.held {
 			if s.inFlight[h.Topic] == 0 {
 				ready = append(ready, h)
+				s.heldBytes -= len(h.Topic) + h.Size
 			} else {
 				remaining = append(remaining, h)
 			}
 		}
+		clear(s.held[len(remaining):])
 		s.held = remaining
+		if len(remaining) == 0 {
+			s.takeHeld()
+		}
 	}
 	deliver := s.deliver
 	s.orderMu.Unlock()
