@@ -130,7 +130,7 @@ During IoT integration, the same commands and topics are frequently reused acros
 - **Multiple connections in parallel**: Organize with collapsible groups, sidebar search, and **local pinning**. Background online connections show **unread message badges (capped at `999+`)**. Subscriptions support **aliases, color labels**, and individual enable toggles.
 - **Full MQTT support**: MQTT 3.1.1 and 5.0 over MQTT, MQTTS, WS, and WSS, with Last Will and Testament (LWT), Clean Session / Clean Start and Session Expiry (with session recovery status), and automatic reconnect.
 - **Lightweight native desktop experience**: Go backend with single-file embedded React frontend, **Light / Dark / System** themes, **English / Simplified Chinese** UI, and close-to-tray support.
-- **Signed in-app updates on Windows**: Verified with **Ed25519** signatures, supporting background downloads, resume after interruption, automatic rollback (with `mqdesk.sqlite3.pre-update` snapshot), environment proxy variables, and Windows system proxies (PAC, manual, WPAD).
+- **Signed in-app updates on Windows and macOS**: Verified with **Ed25519** signatures, supporting background downloads, resume after interruption, automatic rollback (with `mqdesk.sqlite3.pre-update` snapshot), environment proxy variables, and Windows system proxies (PAC, manual, WPAD).
 
 <p align="center">
   <img src="docs/images/connection.png" alt="MQDesk connection settings with MQTT 5.0, MQTTS, private CA, and session expiry" width="760">
@@ -145,7 +145,7 @@ Choose a package from [GitHub Releases](https://github.com/andyxqq/MQDesk/releas
 - On macOS, choose the file ending in `macOS-arm64.dmg` for Apple Silicon or `macOS-x64.dmg` for Intel. Open the disk image, drag MQDesk to Applications, then eject the disk image. The app is ad hoc signed and has not been notarized by Apple. If Gatekeeper blocks first launch, verify the download and its source before choosing **System Settings → Privacy & Security → Open Anyway**.
 - On Ubuntu 24.04 or compatible Debian-based x64 systems, run `sudo apt install ./MQDesk-*-Linux-x64.deb` in the download directory to install dependencies and the application menu entry. Specify the new file to upgrade. Uninstall with `sudo apt remove mqdesk`.
 - For the portable Linux x64 build, extract `.tar.gz` and run `./MQDesk/MQDesk`. Requires GTK 4.14+ and WebKitGTK 6.0 (`libgtk-4-1 libwebkitgtk-6.0-4` on Ubuntu 24.04).
-- Update manually on both platforms. Compare `shasum -a 256 <file>` with `SHA256SUMS.txt`.
+- On macOS, run the app from a writable folder and check for updates in Settings. Linux requires manual updates. Compare `shasum -a 256 <file>` with `SHA256SUMS.txt`.
 
 For an optional Linux application menu entry, run these commands after extraction. Ensure `~/.local/bin` is on your desktop session’s `PATH`.
 

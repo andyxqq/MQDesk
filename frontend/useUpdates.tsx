@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
-import { desktopCall, updateChannel, isDesktop, isWindows } from "./desktop";
+import { desktopCall, updateChannel, isDesktop, isMac, isWindows } from "./desktop";
 import { Modal } from "./Modal";
 import { ReleaseNotes } from "./ReleaseNotes";
 import { version } from "./package.json";
@@ -12,6 +12,7 @@ type Release = {
   installable: boolean;
 };
 const mb = (bytes: number) => `${(bytes / 1048576).toFixed(1)} MB`;
+const supportsUpdates = isWindows || isMac;
 const autoKey = "mqdesk.autoUpdateCheck";
 const lastKey = "mqdesk.lastUpdateCheck";
 
@@ -56,7 +57,7 @@ export function useUpdates() {
     }
   }
   useEffect(() => {
-    if (!isWindows || !auto) return;
+    if (!supportsUpdates || !auto) return;
     const timer = setTimeout(() => {
       if (
         Date.now() - Number(localStorage.getItem(lastKey)) >= 86400000 &&
@@ -155,7 +156,7 @@ export function useUpdates() {
       GitHub Releases ↗
     </button>
   );
-  const settings = isWindows && (
+  const settings = supportsUpdates && (
     <section className="settings-section">
       <label className="settings-row">
         {t("update.auto")}
@@ -226,6 +227,7 @@ export function useUpdates() {
               : "update.backgroundHint",
         )}
       </p>
+      {isMac && (ready || !release.installable) && <p>{t("update.macHint")}</p>}
       {error && <p role="alert">{t(error)}</p>}
       <footer>
         {ready || progress ? (
