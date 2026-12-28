@@ -82,11 +82,27 @@ const liveByteLimit = 16 * 1024 * 1024;
 
 // Messages are immutable. Avoid re-encoding retained text on every batch.
 const cachedBytes = new WeakMap<Message, number>();
+function compareLiveMessages(a: Message, b: Message) {
+  if (a.timestamp === undefined || b.timestamp === undefined) return 0;
+  return a.timestamp - b.timestamp || Number(b.sent) - Number(a.sent);
+}
+
 export function appendLiveMessages(
   previous: Message[],
   incoming: Message[],
   byteLimit = liveByteLimit,
 ) {
+  // Publish results and subscription events arrive independently. Order before
+  // trimming so a delayed publish cannot evict a more recent message.
+  let last = previous.at(-1);
+  for (const message of incoming) {
+    if (last && compareLiveMessages(last, message) > 0) {
+      incoming = previous.concat(incoming).sort(compareLiveMessages);
+      previous = [];
+      break;
+    }
+    last = message;
+  }
   const kept: Message[] = [];
   let remaining = byteLimit;
   for (const batch of [incoming, previous]) {

@@ -12,6 +12,7 @@ export type Message = {
   qos: number;
   retain: boolean;
   stamp: string;
+  timestamp?: number;
   text: string;
 };
 

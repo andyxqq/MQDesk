@@ -1765,28 +1765,7 @@ function App() {
       (s) => s.enabled && (!filter || s.topic === actualFilter),
     ) ?? actualSubs.find((s) => s.enabled)
   )?.topic.replace(/[+#]/g, "01");
-  function insertSentBeforeEcho(previous: Message[], sent: Message) {
-    const next = appendLiveMessages(previous, [sent]);
-    const idx = next.length - 1;
-    let target = idx;
-    for (let i = idx - 1; i >= 0; i--) {
-      const m = next[i];
-      if (m.sent || m.stamp < sent.stamp) break;
-      if (
-        m.topic === sent.topic &&
-        m.text === sent.text &&
-        m.binary === sent.binary
-      ) {
-        target = i;
-      }
-    }
-    if (target < idx) {
-      next.splice(idx, 1);
-      next.splice(target, 0, sent);
-    }
-    return next;
-  }
-  function appendTo(id: string, items: Message[], beforeEcho = false) {
+  function appendTo(id: string, items: Message[]) {
     if (items.length) statsStore.recordMessages(id, items);
     const view = pausedView.current;
     if (view?.id === id) {
@@ -1808,9 +1787,7 @@ function App() {
               ...item,
               logs: replayRate
                 ? item.logs.concat(items).slice(-logLimit)
-                : beforeEcho && items.length === 1 && items[0].sent
-                  ? insertSentBeforeEcho(item.logs, items[0])
-                  : appendLiveMessages(item.logs, items),
+                : appendLiveMessages(item.logs, items),
               totals: countMessages(items, item.totals),
               unread: received
                 ? Math.min(1000, item.unread + received)
@@ -1944,9 +1921,10 @@ function App() {
               live: true, direction: "all", topic: "", from: 0, to: 0,
               before: 0, limit: liveMessageLimit,
             });
-            restored.set(id, rows.reverse().map(({ id, timestamp, ...message }) => ({
-              ...message, id: `archive-${id}`, stamp: time(new Date(timestamp)),
-            })));
+            const messages = rows.reverse().map(({ id, ...message }) => ({
+              ...message, id: `archive-${id}`, stamp: time(new Date(message.timestamp)),
+            }));
+            restored.set(id, appendLiveMessages([], messages));
           } catch (error) {
             tell(tr("读取消息失败：{{error}}", { error: String(error) }));
           }
@@ -2263,7 +2241,7 @@ function App() {
       input.retain,
       renderedPayload,
     );
-    appendTo(c.id, [{ ...message, format: input.format }], true);
+    appendTo(c.id, [{ ...message, format: input.format }]);
     return tr("已发送");
   }
   function publishFailed(topic: string, error: unknown) {

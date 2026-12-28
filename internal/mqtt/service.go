@@ -50,7 +50,7 @@ type Message struct {
 	Topic     string `json:"topic"`
 	QoS       byte   `json:"qos"`
 	Retain    bool   `json:"retain"`
-	Timestamp int64  `json:"-"`
+	Timestamp int64  `json:"timestamp"`
 	Stamp     string `json:"stamp"`
 	Text      string `json:"text"`
 	Binary    []byte `json:"binary,omitempty"`
