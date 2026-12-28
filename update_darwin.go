@@ -29,9 +29,9 @@ func updateBundle() (string, error) {
 	return app, nil
 }
 
-func installedDesktop() bool {
+func updateTarget() (portable, supported bool) {
 	_, err := updateBundle()
-	return err == nil
+	return false, err == nil
 }
 
 //go:embed packaging/macos/update.sh

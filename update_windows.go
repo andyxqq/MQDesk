@@ -6,6 +6,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"runtime"
 	"strconv"
 	"strings"
 	"syscall"
@@ -13,6 +14,10 @@ import (
 	"golang.org/x/sys/windows"
 	"golang.org/x/sys/windows/registry"
 )
+
+func updateTarget() (portable, supported bool) {
+	return !installedDesktop(), runtime.GOARCH == "amd64"
+}
 
 func installedDesktop() bool {
 	k, err := registry.OpenKey(registry.CURRENT_USER, `Software\Microsoft\Windows\CurrentVersion\Uninstall\andyxqq.MQDesk_is1`, registry.QUERY_VALUE|registry.WOW64_64KEY)

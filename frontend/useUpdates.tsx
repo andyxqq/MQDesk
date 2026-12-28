@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
-import { desktopCall, updateChannel, isDesktop, isMac, isWindows } from "./desktop";
+import { desktopCall, updateChannel, isDesktop, isLinux, isMac, isWindows } from "./desktop";
 import { Modal } from "./Modal";
 import { ReleaseNotes } from "./ReleaseNotes";
 import { version } from "./package.json";
@@ -10,9 +10,10 @@ type Release = {
   notes: string;
   size: number;
   installable: boolean;
+  portable: boolean;
 };
 const mb = (bytes: number) => `${(bytes / 1048576).toFixed(1)} MB`;
-const supportsUpdates = isWindows || isMac;
+const supportsUpdates = isWindows || isMac || isLinux;
 const autoKey = "mqdesk.autoUpdateCheck";
 const lastKey = "mqdesk.lastUpdateCheck";
 
@@ -227,6 +228,9 @@ export function useUpdates() {
               : "update.backgroundHint",
         )}
       </p>
+      {isLinux && release.installable && !release.portable && (
+        <p>{t("update.debHint")}</p>
+      )}
       {isMac && (ready || !release.installable) && <p>{t("update.macHint")}</p>}
       {error && <p role="alert">{t(error)}</p>}
       <footer>
