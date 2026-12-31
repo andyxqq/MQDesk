@@ -186,7 +186,8 @@ class ConnectionAccumulator {
     return this.other;
   }
 
-  recordMessages(items: readonly Message[], nowMs: number) {
+  // Restored rows contribute to totals, never to the live five-second window.
+  recordMessages(items: readonly Message[], nowMs: number | null) {
     for (const m of items) {
       const bytes = messageSize(m);
       const sent = !!m.sent;
@@ -197,7 +198,7 @@ class ConnectionAccumulator {
         this.rx++;
         this.rxBytes += bytes;
       }
-      this.window.add(nowMs, sent, bytes);
+      if (nowMs !== null) this.window.add(nowMs, sent, bytes);
       const entry = this.getTopic(m.topic);
       if (sent) {
         entry.txCount++;
@@ -205,9 +206,9 @@ class ConnectionAccumulator {
       } else {
         entry.rxCount++;
         entry.rxBytes += bytes;
-        entry.lastRxAt = nowMs;
+        entry.lastRxAt = nowMs ?? m.timestamp ?? 0;
       }
-      entry.window.add(nowMs, sent, bytes);
+      if (nowMs !== null) entry.window.add(nowMs, sent, bytes);
     }
   }
 
@@ -310,6 +311,11 @@ export class MessageStatsStore {
       this.map.set(id, acc);
     }
     return acc;
+  }
+
+  restoreMessages(id: string, items: readonly Message[]) {
+    if (!id || !items.length) return;
+    this.get(id).recordMessages(items, null);
   }
 
   recordMessages(id: string, items: readonly Message[], nowMs = Date.now()) {

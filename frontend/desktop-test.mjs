@@ -78,6 +78,9 @@ async function run(rate, verify, dataDir = join(directory, randomUUID())) {
       .find((p) => p.url().includes("mygo.localhost"));
     assert(page, "Embedded MyGo frontend was not found");
     page.setDefaultTimeout(5000);
+    // A newer release may be announced while the desktop test is running.
+    const later = page.locator('.update-dialog').getByRole('button', { name: /^(稍后提醒|Later)$/ });
+    await page.addLocatorHandler(later, () => later.click());
     const errors = [];
     page.on("pageerror", (error) => errors.push(error.message));
     console.log(
@@ -197,7 +200,7 @@ async function verifyRestoredProfile(
   await page.locator("aside").getByText(subscriber, { exact: true }).click();
   await button(page, "连接").waitFor();
   await page.locator(".subscription").getByText(topic).waitFor();
-  assert.match(await page.locator(".subscription").innerText(), /QoS 1/);
+  await page.locator('.subscription').getByTitle('QoS 1', { exact: true }).waitFor();
   assert.equal(await total(page), "2");
   for (const value of ["received-before-drop", "received-after-drop"]) {
     await page.locator("article", { hasText: value }).locator(".rx").waitFor();
@@ -296,6 +299,10 @@ try {
         await bottom(page);
         assert.match(await last.innerText(), /99999/);
         assert((await rows.count()) < 60);
+        // Retention checks need an expanded row even when side detail is the default.
+        const inline = button(page, "行内展开");
+        if (await inline.isVisible()) await inline.click();
+        await button(page, "右侧详情").waitFor();
         await button(page, "暂停滚动").click();
         const list = page.locator(".messages");
         await list.evaluate((el) => {

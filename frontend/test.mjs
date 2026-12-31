@@ -3,6 +3,24 @@ import { chromium } from "playwright-core";
 import assert from "node:assert/strict";
 const browser = await chromium.launch({ channel: process.platform === 'darwin' ? 'chrome' : 'msedge' });
 try {
+  // One scheduled tick produces one send and one matching Broker echo.
+  const scheduled = await browser.newPage();
+  scheduled.setDefaultTimeout(4000);
+  await scheduled.clock.install({ time: new Date('2026-01-01T00:00:00Z') });
+  await scheduled.clock.pauseAt(new Date('2026-01-01T00:01:00Z'));
+  await scheduled.addInitScript(() => localStorage.setItem('mqdesk.scheduledTasks', JSON.stringify([{
+    id: 'timer', profileId: 'demo-0', name: 'timer', topic: 'factory/line01/status',
+    payload: 'ok', format: 'Text', qos: 0, retain: false, intervalMs: 1000,
+    enabled: true, createdAt: 1, updatedAt: 1,
+  }])));
+  await scheduled.goto(new URL('./dist/index.html', import.meta.url).href);
+  await scheduled.locator('.messages[data-message-count="24"]').waitFor();
+  await scheduled.clock.runFor(1000);
+  await scheduled.locator('.messages[data-message-count="26"]').waitFor();
+  await scheduled.clock.runFor(1000);
+  await scheduled.locator('.messages[data-message-count="28"]').waitFor();
+  await scheduled.close();
+
   const layout = await browser.newPage({viewport: {width:1320, height:870}});
   layout.setDefaultTimeout(4000);
   await layout.goto(new URL('./dist/index.html', import.meta.url).href);
@@ -1687,6 +1705,45 @@ try {
   assert.equal(await unreadBadge.count(), 0);
   await btn('第二连接').click();
   assert.equal(await unreadBadge.count(), 0);
+  // Keep both channel callbacks to exercise concurrent sessions and late events.
+  await page.evaluate(() => { window.firstChannel = window.emitMQTT; });
+  await btn('连接').click();
+  await page.waitForFunction(() => window.emitMQTT !== window.firstChannel);
+  await page.evaluate(() => window.emitMQTT({ state: 'online' }));
+  await page.locator('.name i.green').waitFor();
+  await btn('消息记录').click();
+  await btn('更多消息操作').click();
+  await btn('清空记录').click();
+  await btn('确认清空').click();
+  const liveCount = n => page.locator(`.messages[data-message-count="${n}"]`).waitFor();
+  await liveCount(0);
+  await btn('暂停滚动').click();
+  await page.evaluate(() => {
+    const packet = { stamp: '12:03', topic: 'same', text: 'ok', qos: 0 };
+    window.firstChannel({ message: { ...packet, id: 'background', sent: false } });
+    window.emitMQTT({ message: { ...packet, id: 'scheduled', sent: true } });
+    window.emitMQTT({ message: { ...packet, id: 'echo', sent: false } });
+  });
+  await unreadBadge.filter({ hasText: /^1$/ }).waitFor();
+  await btn('2 条新消息').click();
+  await liveCount(2);
+  assert.match(await page.locator('.stats').textContent(), /接收\s*1\s*2 B\s*发送\s*1\s*2 B/);
+  await testNav.click();
+  await liveCount(500);
+  await btn('第二连接').click();
+  await liveCount(2);
+  await btn('断开').click();
+  await page.evaluate(() => { window.closedChannel = window.emitMQTT; });
+  await btn('连接').click();
+  await page.waitForFunction(() => window.emitMQTT !== window.closedChannel);
+  await page.evaluate(() => {
+    window.emitMQTT({ state: 'online' });
+    const message = { stamp: '12:04', topic: 'rx', text: 'ok', sent: false, qos: 0 };
+    window.closedChannel({ message: { ...message, id: 'stale' } });
+    window.emitMQTT({ message: { ...message, id: 'fresh' } });
+  });
+  await liveCount(3);
+  assert.match(await page.locator('.stats').textContent(), /接收\s*2\s*4 B\s*发送\s*1\s*2 B/);
   assert.deepEqual(errors, []);
   console.log("Prototype smoke tests passed");
 } finally {

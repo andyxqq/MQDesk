@@ -10,6 +10,19 @@ const {
   formatUptime,
 } = await import('./messageStats.ts');
 
+test('restored rows contribute totals without a live traffic spike', () => {
+  const stats = new MessageStatsStore();
+  const packet = { topic: 'rx', text: 'ok', sent: false, timestamp: 500 };
+  stats.restoreMessages('a', [packet, packet]);
+  stats.recordMessages('a', [packet], 10000);
+  const snapshot = stats.snapshot('a', 10000);
+  assert.equal(snapshot.rx, 3);
+  assert.equal(snapshot.rxBytes, 6);
+  assert.equal(snapshot.rxRate, 0.2);
+  assert.equal(snapshot.topics[0].rxRate, 0.2);
+  assert.equal(stats.snapshot('b', 10000).rx, 0);
+});
+
 test('5s rolling rate window calculates msg/s and B/s and decays to zero after 5s', () => {
   const stats = new MessageStatsStore();
   const base = 100_000;
