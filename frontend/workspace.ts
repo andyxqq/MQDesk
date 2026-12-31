@@ -86,6 +86,8 @@ export function connection(name: string, host: string, online = false, logs: Mes
     host,
     online,
     logs,
+    lastViewed: 0,
+    restore: "unloaded" as "unloaded" | "loading" | "ready" | "failed",
     totals: countMessages(logs),
     unread: 0,
     events: [] as LogEntry[],

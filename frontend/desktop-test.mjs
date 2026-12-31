@@ -78,9 +78,18 @@ async function run(rate, verify, dataDir = join(directory, randomUUID())) {
       .find((p) => p.url().includes("mygo.localhost"));
     assert(page, "Embedded MyGo frontend was not found");
     page.setDefaultTimeout(5000);
+    await page.waitForFunction(() => document.visibilityState === 'visible' &&
+      !document.getElementById('startup') && !document.getElementById('root').inert);
     // A newer release may be announced while the desktop test is running.
     const later = page.locator('.update-dialog').getByRole('button', { name: /^(稍后提醒|Later)$/ });
-    await page.addLocatorHandler(later, () => later.click());
+    await page.addLocatorHandler(later, async () => {
+      const menu = page.locator('#create-menu');
+      const wasOpen = await menu.isVisible();
+      await later.click();
+      await later.waitFor({ state: 'hidden' });
+      // Dismissing the update can also dismiss the menu Playwright was using.
+      if (wasOpen && !(await menu.isVisible())) await button(page, '新建').click();
+    });
     const errors = [];
     page.on("pageerror", (error) => errors.push(error.message));
     console.log(
@@ -152,7 +161,7 @@ async function verifyMQTT(page, host, port, broker) {
     await page.keyboard.insertText(JSON.stringify({ value }));
     await page.locator(".publish header select").selectOption("1");
     await page.locator(".publish .primary").click();
-    await page.locator("article", { hasText: value }).locator(".tx").waitFor();
+    await page.locator("article", { hasText: value }).locator(".tx").first().waitFor();
   }
   const select = (name) =>
     page.locator("aside").getByText(name, { exact: true }).click();
@@ -175,8 +184,11 @@ async function verifyMQTT(page, host, port, broker) {
     await button(page, "断开").waitFor();
     await select(publisher);
     await publish("received-after-drop");
+    await publish("received-after-drop");
+    await page.locator('.messages[data-message-count="3"]').waitFor();
     await select(subscriber);
-    await received("received-after-drop");
+    await page.locator('.messages[data-message-count="3"]').waitFor();
+    assert.equal(await page.locator('article', { hasText: 'received-after-drop' }).locator('.rx').count(), 2);
   }
   await button(page, "断开").click();
   await button(page, "连接").waitFor();
@@ -196,15 +208,15 @@ async function verifyRestoredProfile(
   { subscriber, publisher, topic },
   port,
 ) {
-  await page.locator("aside").getByText(publisher, { exact: true }).waitFor();
+  await page.locator("aside").getByText(publisher, { exact: true }).click();
+  await page.locator('.messages[data-message-count="3"]').waitFor();
   await page.locator("aside").getByText(subscriber, { exact: true }).click();
   await button(page, "连接").waitFor();
   await page.locator(".subscription").getByText(topic).waitFor();
   await page.locator('.subscription').getByTitle('QoS 1', { exact: true }).waitFor();
-  assert.equal(await total(page), "2");
-  for (const value of ["received-before-drop", "received-after-drop"]) {
-    await page.locator("article", { hasText: value }).locator(".rx").waitFor();
-  }
+  await page.locator('.messages[data-message-count="3"]').waitFor();
+  assert.equal(await page.locator('article', { hasText: 'received-after-drop' }).locator('.rx').count(), 2);
+  await page.locator('article', { hasText: 'received-before-drop' }).locator('.rx').waitFor();
   await button(page, "连接设置").click();
   const form = page.getByRole("dialog");
   assert.equal(await form.getByLabel("分组").inputValue(), "调试环境");
@@ -239,6 +251,15 @@ try {
         0,
         async (page) => {
           saved = await verifyMQTT(page, "127.0.0.1", port, broker);
+          // Reload the frontend without restarting Go or reopening SQLite.
+          await page.locator('aside').getByText(saved.publisher, { exact: true }).click();
+          await button(page, '断开').click();
+          await button(page, '连接').waitFor();
+          await page.reload();
+          for (const name of [saved.subscriber, saved.publisher]) {
+            await page.locator('aside').getByText(name, { exact: true }).click();
+            await page.locator('.messages[data-message-count="3"]').waitFor();
+          }
           await Promise.all([
             page.waitForEvent("close"),
             button(page, "关闭窗口").click(),

@@ -18,6 +18,17 @@ test('manual disconnect after deletion does not recreate connection stats', () =
   assert.equal(stats.map.has('a'), false);
 });
 
+test('late archive rows never move the last live receive time backwards', () => {
+  const stats = new MessageStatsStore();
+  const packet = { topic: 'rx', text: 'ok', sent: false, timestamp: 500 };
+  stats.recordMessages('a', [packet], 10000);
+  stats.restoreMessages('a', [packet]);
+  const snapshot = stats.snapshot('a', 10000);
+  assert.equal(snapshot.topics[0].lastRxAt, 10000);
+  assert.equal(snapshot.rx, 2);
+  assert.equal(snapshot.rxRate, 0.2);
+});
+
 test('restored rows contribute totals without a live traffic spike', () => {
   const stats = new MessageStatsStore();
   const packet = { topic: 'rx', text: 'ok', sent: false, timestamp: 500 };

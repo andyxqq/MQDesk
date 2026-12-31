@@ -63,6 +63,7 @@ type Store struct {
 	db            *sql.DB
 	archiveReader *sql.DB
 	variablesMu   sync.RWMutex
+	startupLastID int64 // Snapshot for the current WebView, guarded by messageMu.
 	messageMu     sync.RWMutex
 	queue         chan pendingMessage
 	messageCounts map[string]int

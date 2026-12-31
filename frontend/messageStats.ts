@@ -206,7 +206,7 @@ class ConnectionAccumulator {
       } else {
         entry.rxCount++;
         entry.rxBytes += bytes;
-        entry.lastRxAt = nowMs ?? m.timestamp ?? 0;
+        entry.lastRxAt = nowMs ?? Math.max(entry.lastRxAt, m.timestamp ?? 0);
       }
       if (nowMs !== null) entry.window.add(nowMs, sent, bytes);
     }

@@ -1,4 +1,4 @@
-import { desktopCall, saveFile, type Message } from "./desktop";
+import { desktopCall, desktopCallWithSignal, saveFile, type Message } from "./desktop";
 import { messageSize } from "./payload";
 
 export type ArchiveMessage = Omit<Message, "id" | "stamp"> & {
@@ -14,6 +14,7 @@ export type MessageQuery = {
   to: number;
   direction: "all" | "rx" | "tx";
   live?: boolean;
+  startup?: boolean;
   before: number;
   limit: number;
 };
@@ -36,11 +37,14 @@ export async function readMessages(
   profileId: string,
   query: MessageQuery,
   demo?: Message[],
+  signal?: AbortSignal,
 ): Promise<ArchiveMessage[]> {
-  if (!demo)
-    return (
-      (await desktopCall<ArchiveMessage[]>("Messages", profileId, query)) ?? []
-    );
+  if (!demo) {
+    const rows = signal
+      ? await desktopCallWithSignal<ArchiveMessage[]>("Messages", signal, profileId, query)
+      : await desktopCall<ArchiveMessage[]>("Messages", profileId, query);
+    return rows ?? [];
+  }
   // Demo rows only carry local clock times. Reconstruct the most recent matching day.
   const flags = query.matchCase ? "" : "i";
   let topicRe: RegExp | null = null;

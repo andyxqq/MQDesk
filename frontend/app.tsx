@@ -140,6 +140,19 @@ function App() {
   const [modal, dialog] = useState("");
   const [note, notice] = useState<ReactNode>(null);
   const [profilesReady, setProfilesReady] = useState(!isDesktop);
+  useEffect(() => {
+    if (!profilesReady) return;
+    document.getElementById("root")!.inert = false;
+    const splash = document.getElementById("startup");
+    if (!splash) return;
+    splash.style.pointerEvents = "none";
+    if (matchMedia("(prefers-reduced-motion: reduce)").matches) {
+      splash.remove();
+      return;
+    }
+    const fade = splash.animate([{ opacity: 1 }, { opacity: 0 }], { duration: 180, fill: "forwards" });
+    fade.onfinish = () => splash.remove();
+  }, [profilesReady]);
   const [savingProfile, setSavingProfile] = useState(false);
   const [tolerant, setTolerant] = useState(() => localStorage.getItem(tolerantKey) !== "false");
   const [settingsOpen, setSettingsOpen] = useState(false);
@@ -150,8 +163,10 @@ function App() {
   const [paletteOpen, setPaletteOpen] = useState(false);
   const [historyEntries, setHistoryEntries] = useState<HistoryEntry[]>([]);
   const [historyLoading, setHistoryLoading] = useState(false);
-  const [preferences, setPreferences] = useState(
-    isDesktop ? defaultPreferences : browserPreferences,
+  const [preferences, setPreferences] = useState<Preferences>(() =>
+    isDesktop
+      ? { ...defaultPreferences, theme: document.documentElement.dataset.theme === "dark" ? "dark" : "light" }
+      : browserPreferences(),
   );
   const [navMenu, setNavMenu] = useState<
     (MenuTarget & ({ id: string } | { group: string })) | null
@@ -442,13 +457,13 @@ function App() {
   }
   const switchTo = (id: string) => {
     void flushDraft();
+    const lastViewed = performance.now();
+    if (id !== activeIdRef.current) stream.cancelRestore(activeIdRef.current);
     activeIdRef.current = id;
     select(id);
-    setConnections((prev) =>
-      prev.some((item) => item.id === id && item.unread > 0)
-        ? prev.map((item) => (item.id === id ? { ...item, unread: 0 } : item))
-        : prev,
-    );
+    setConnections((prev) => prev.map((item) =>
+      item.id === id ? { ...item, unread: 0, lastViewed } : item,
+    ));
     setSubscriptionMenu(null);
     setSettingsOpen(false);
     setScheduledOpen(false);
@@ -586,6 +601,7 @@ function App() {
         if (initial.some((profile) => profile.id === c.id))
           localStorage.setItem(hiddenDemoKey(c.id), "1");
       }
+      stream.cancelRestore(c.id);
       statsStore.deleteConnection(c.id);
       try {
         localStorage.removeItem(presetKey(c.id));
@@ -1040,6 +1056,9 @@ function App() {
                   >
                     <PanelLeft />
                   </button>
+                )}
+                {c.restore === "failed" && (
+                  <button className="btn" onClick={stream.restore}>{t("retryRestore")}</button>
                 )}
                 <div className="connection-info grow min-w-0">
                   <div className="name">

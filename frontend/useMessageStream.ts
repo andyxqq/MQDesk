@@ -1,6 +1,14 @@
 import { useState, useRef, useMemo, useLayoutEffect } from "react";
 
-import { appendLiveMessages, views, type View, countMessages } from "./payload";
+import {
+  appendLiveMessages,
+  views,
+  type View,
+  countMessages,
+  limitWorkspace,
+  liveMessageLimit,
+} from "./payload";
+import { readMessages, formatStamp } from "./archive";
 
 import { useMessageSearch } from "./useMessageSearch";
 
@@ -46,7 +54,9 @@ export function useMessageStream({
   const frozen = snapshot?.id === c.id ? snapshot : null;
   const paused = frozen?.mode ?? (false as const);
   const listLogs = frozen?.logs ?? c.logs;
+  const frozenRows = useRef<ReadonlySet<Message> | undefined>(undefined);
   function pause(mode: false | "manual" | "auto") {
+    frozenRows.current = mode ? new Set(listLogs) : undefined;
     // Live appends replace the array, so the paused list can retain its original rows.
     setSnapshot(mode ? { id: c.id, mode, logs: listLogs } : null);
   }
@@ -58,6 +68,79 @@ export function useMessageStream({
     }
     return store;
   });
+  // Only the selected profile can have an outstanding restore. Each request
+  // owns a distinct token, including when switching A → B → A.
+  const pending = useRef<{ id: string; controller: AbortController } | null>(null);
+  function cancelRestore(id: string) {
+    if (pending.current?.id !== id) return;
+    const { controller } = pending.current;
+    pending.current = null;
+    controller.abort();
+    setConnections((prev) =>
+      prev.map((item) => (item.id === id ? { ...item, restore: "unloaded" } : item)),
+    );
+  }
+  async function restore() {
+    const id = c.id;
+    const request = { id, controller: new AbortController() };
+    pending.current = request;
+    setConnections((prev) =>
+      prev.map((item) => (item.id === id ? { ...item, restore: "loading" } : item)),
+    );
+    try {
+      const rows = await readMessages(id, {
+        live: true,
+        startup: true,
+        direction: "all",
+        topic: "",
+        from: 0,
+        to: 0,
+        before: 0,
+        limit: liveMessageLimit,
+      }, undefined, request.controller.signal);
+      if (pending.current !== request) return;
+      const history = appendLiveMessages(
+        [],
+        rows.reverse().map(({ id, ...message }) => ({
+          ...message,
+          id: `archive-${id}`,
+          stamp: formatStamp(new Date(message.timestamp)),
+        })),
+      );
+      statsStore.restoreMessages(id, history);
+      const retained = frozenRows.current;
+      setConnections((prev) =>
+        limitWorkspace(
+          prev.map((item): Connection =>
+            item.id === id
+              ? {
+                  ...item,
+                  restore: "ready",
+                  logs: appendLiveMessages(history, item.logs),
+                  totals: countMessages(history, item.totals),
+                }
+              : item,
+          ),
+          id,
+          undefined,
+          retained,
+        ),
+      );
+    } catch {
+      if (pending.current !== request) return;
+      setConnections((prev) =>
+        prev.map((item) => (item.id === id ? { ...item, restore: "failed" } : item)),
+      );
+    } finally {
+      if (pending.current === request) pending.current = null;
+    }
+  }
+  useLayoutEffect(() => {
+    if (!c.real) return;
+    if (c.restore === "unloaded" || c.restore === "loading") void restore();
+    return () => cancelRestore(c.id);
+  }, [c.id, c.real]);
+
   const actualFilter = actualSubMap.get(filter);
   function toggleMessage(id: string) {
     setExpanded((previous) => {
@@ -123,26 +206,36 @@ export function useMessageStream({
       id !== activeIdRef.current
         ? items.reduce((count, message) => count + (message.sent ? 0 : 1), 0)
         : 0;
+    const active = activeIdRef.current;
+    const retained = frozenRows.current;
     setConnections((prev) =>
-      prev.map((item) =>
-        item.id === id
-          ? {
-              ...item,
-              logs: replayRate
-                ? item.logs.concat(items).slice(-logLimit)
-                : appendLiveMessages(item.logs, items),
-              totals: countMessages(items, item.totals),
-              unread: received ? Math.min(1000, item.unread + received) : item.unread,
-            }
-          : item,
+      limitWorkspace(
+        prev.map((item) =>
+          item.id === id
+            ? {
+                ...item,
+                logs: replayRate
+                  ? item.logs.concat(items).slice(-logLimit)
+                  : appendLiveMessages(item.logs, items),
+                totals: countMessages(items, item.totals),
+                unread: received ? Math.min(1000, item.unread + received) : item.unread,
+              }
+            : item,
+        ),
+        active,
+        undefined,
+        retained,
       ),
     );
   }
   function clearStream(id: string) {
+    cancelRestore(id);
     statsStore.resetTraffic(id);
     setConnections((prev) =>
       prev.map((item) =>
-        item.id === id ? { ...item, logs: [], totals: countMessages([]), unread: 0 } : item,
+        item.id === id
+          ? { ...item, restore: "ready", logs: [], totals: countMessages([]), unread: 0 }
+          : item,
       ),
     );
     if (id === activeIdRef.current) {
@@ -155,6 +248,8 @@ export function useMessageStream({
 
   return {
     clearMessageFilters,
+    cancelRestore,
+    restore,
     setExpanded,
     pause,
     statsStore,

@@ -82,6 +82,56 @@ const liveByteLimit = 16 * 1024 * 1024;
 
 // Messages are immutable. Avoid re-encoding retained text on every batch.
 const cachedBytes = new WeakMap<Message, number>();
+function liveBytes(message: Message) {
+  let bytes = cachedBytes.get(message);
+  if (bytes === undefined) {
+    bytes = encoder.encode(message.topic).length + messageSize(message);
+    cachedBytes.set(message, bytes);
+  }
+  return bytes;
+}
+
+const listBytes = new WeakMap<Message[], number>();
+export function limitWorkspace<
+  T extends { id: string; online: boolean; lastViewed: number; logs: Message[] },
+>(connections: T[], active: string, budget = 64 * 1024 * 1024, frozen?: ReadonlySet<Message>): T[] {
+  let excess = -budget;
+  // A paused list shares immutable rows with the active connection until they roll out.
+  if (frozen) {
+    for (const message of frozen) excess += liveBytes(message);
+  }
+  for (const { id, logs } of connections) {
+    if (frozen && id === active) {
+      for (const message of logs) if (!frozen.has(message)) excess += liveBytes(message);
+      continue;
+    }
+    let size = listBytes.get(logs);
+    if (size === undefined) {
+      size = logs.reduce((sum, message) => sum + liveBytes(message), 0);
+      listBytes.set(logs, size);
+    }
+    excess += size;
+  }
+  if (excess <= 0) return connections;
+  const rank = (item: T) => (item.id === active ? 2 : Number(item.online));
+  const victims = connections
+    .filter((item) => item.logs.length)
+    .sort((a, b) => rank(a) - rank(b) || a.lastViewed - b.lastViewed);
+  const trimmed = new Map<string, Message[]>();
+  for (const { id, logs } of victims) {
+    let start = 0;
+    while (excess > 0 && start < logs.length) {
+      const message = logs[start++];
+      if (id !== active || !frozen?.has(message)) excess -= liveBytes(message);
+    }
+    trimmed.set(id, logs.slice(start));
+    if (excess <= 0) break;
+  }
+  return connections.map((item) =>
+    trimmed.has(item.id) ? { ...item, logs: trimmed.get(item.id)! } : item,
+  );
+}
+
 function compareLiveMessages(a: Message, b: Message) {
   if (a.timestamp === undefined || b.timestamp === undefined) return 0;
   return a.timestamp - b.timestamp || Number(b.sent) - Number(a.sent);
@@ -108,11 +158,7 @@ export function appendLiveMessages(
   for (const batch of [incoming, previous]) {
     for (let i = batch.length - 1; i >= 0; i--) {
       const message = batch[i];
-      let bytes = cachedBytes.get(message);
-      if (bytes === undefined) {
-        bytes = encoder.encode(message.topic).length + messageSize(message);
-        cachedBytes.set(message, bytes);
-      }
+      const bytes = liveBytes(message);
       if (bytes > byteLimit) continue;
       if (bytes > remaining) return kept.reverse();
       remaining -= bytes;

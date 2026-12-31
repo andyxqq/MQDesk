@@ -3,6 +3,42 @@ import { chromium } from "playwright-core";
 import assert from "node:assert/strict";
 const browser = await chromium.launch({ channel: process.platform === 'darwin' ? 'chrome' : 'msedge' });
 try {
+  // Hold configuration and history independently. Only configuration gates the splash.
+  const boot = await browser.newPage({viewport: {width:390, height:540}, reducedMotion:'reduce'});
+  boot.setDefaultTimeout(3000);
+  await boot.addInitScript(() => {
+    window.mygo = {async call(method) {
+      if (method === 'Desktop.Quit') window.quitCalled = true;
+      if (method === 'Desktop.Profiles') return new Promise(resolve => window.profiles = resolve);
+      if (method === 'Desktop.GetPreferences') return {theme:'dark', language:'en-US'};
+      if (method === 'Desktop.Messages') return new Promise(() => {});
+      return [];
+    }};
+  });
+  await boot.goto(new URL('./dist/index.html?theme=dark&lang=en-US', import.meta.url).href);
+  const splash = boot.locator('#startup');
+  await splash.waitFor();
+  assert.match(await splash.innerText(), /Loading workspace/);
+  assert.equal(await splash.evaluate(el => getComputedStyle(el).backgroundColor), 'rgb(20, 24, 32)');
+  assert.equal(await splash.evaluate(el => el.getAnimations({subtree:true}).length), 0);
+  await boot.evaluate(() => window.profiles([{id:'slow', name:'Slow archive'}]));
+  await splash.waitFor({state:'detached'});
+  await boot.getByRole('heading', {name:'Slow archive'}).waitFor();
+  await boot.emulateMedia({ reducedMotion:'no-preference' });
+  await boot.clock.install();
+  await boot.goto(new URL('./dist/index.html?theme=light&lang=zh-CN', import.meta.url).href);
+  await splash.waitFor();
+  assert.match(await splash.innerText(), /正在加载工作区/);
+  assert.equal(await splash.evaluate(el => el.getAnimations({subtree:true}).length), 2);
+  await boot.clock.fastForward(12500);
+  await boot.getByRole('button', {name:'重新加载'}).waitFor();
+  await boot.getByRole('button', {name:'退出应用'}).click();
+  assert.equal(await boot.evaluate(() => window.quitCalled), true);
+  await boot.evaluate(() => window.profiles([]));
+  await splash.waitFor({state:'detached'});
+  assert.equal(await boot.locator('#root').evaluate(el => el.inert), false);
+  await boot.close();
+
   // One scheduled tick produces one send and one matching Broker echo.
   const scheduled = await browser.newPage();
   scheduled.setDefaultTimeout(4000);
@@ -1493,12 +1529,21 @@ try {
     window.pending = [];
     window.mygo = {
       channel: receive => ({ receive, closes: 0, close() { this.closes++; } }),
+      callWith(method, args, { signal }) {
+        // Allow a late reply even after abort to exercise the generation guard too.
+        (window.restoreSignals ??= []).push(signal);
+        return this.call(method, ...args);
+      },
       async call(method, ...args) {
         if (method === 'Desktop.Profiles') return sessionStorage.emptyDesktop ? [] : [{ id: 'second', name: '第二连接' }, { id: 'test', name: '延迟测试', version: '5.0', clean: false, sessionExpiry: 120, password: 'test-secret' }];
         if (method === 'Desktop.GetMessagePolicy') return { enabled: true, limit: 10000, days: 30 };
         if (method === 'Desktop.ClearMessages') { window.cleared = args[0]; return; }
         if (method === 'Desktop.ClearLiveMessages') { sessionStorage.liveCleared = args[0]; return; }
+        if (method === 'Desktop.Ready') window.readyCalled = true;
         if (method === 'Desktop.Messages') {
+          if (args[1].live && sessionStorage.slowRestore) {
+            return new Promise((resolve, reject) => (window.reads ??= []).push({id:args[0], resolve, reject}));
+          }
           if (args[1].live && sessionStorage.liveCleared === args[0]) return [];
           if (window.cleared) return [];
           const q = args[1];
@@ -1553,7 +1598,64 @@ try {
   assert.equal(await page.evaluate(() => window.savedProfile.name), '离线配置');
   assert.equal(await page.evaluate(() => window.connectConfig), undefined);
   await btn('连接').waitFor();
-  await page.evaluate(() => { delete sessionStorage.emptyDesktop; });
+  await page.evaluate(() => { delete sessionStorage.emptyDesktop; sessionStorage.slowRestore = '1'; });
+  await page.reload();
+  await page.waitForFunction(() => window.readyCalled && window.reads?.length);
+  const readIds = () => page.evaluate(() => window.reads.map(r => r.id));
+  assert.deepEqual(await readIds(), ['second']);
+  await btn('延迟测试').click();
+  await btn('第二连接').click();
+  assert.deepEqual(await readIds(), ['second', 'test', 'second']);
+  const aborted = () => page.evaluate(() => window.restoreSignals.map(signal => signal.aborted));
+  assert.deepEqual(await aborted(), [true, true, false]);
+  await page.evaluate(() => {
+    window.row = {id:1, timestamp:1700000000000, topic:'same', text:'same', sent:false, qos:1};
+    window.reads[0].resolve([window.row]);
+    window.reads[1].resolve([window.row]);
+    window.reads[2].reject(new Error('slow read failed'));
+  });
+  await btn('重试恢复消息').waitFor();
+  assert.equal(await page.locator('.messages').getAttribute('data-message-count'), '0');
+  await btn('重试恢复消息').click();
+  await btn('连接').click();
+  await page.waitForFunction(() => window.emitMQTT);
+  await page.evaluate(() => {
+    window.emitMQTT({state:'online'});
+    window.emitMQTT({message:{...window.row, id:'live', stamp:'12:01'}});
+  });
+  await page.locator('.messages[data-message-count="1"]').waitFor();
+  await page.evaluate(() => window.reads[3].resolve([window.row]));
+  await page.locator('.messages[data-message-count="2"]').waitFor();
+  await btn('延迟测试').click();
+  await btn('更多消息操作').click();
+  await btn('清空记录').click();
+  await btn('确认清空').click();
+  await page.waitForFunction(() => sessionStorage.liveCleared === 'test');
+  assert.deepEqual(await aborted(), [true, true, false, false, true]);
+  await page.evaluate(() => window.reads[4].resolve([window.row]));
+  await btn('第二连接').click();
+  await page.locator('.messages[data-message-count="2"]').waitFor();
+  await btn('延迟测试').click();
+  assert.equal(await page.locator('.messages').getAttribute('data-message-count'), '0');
+  assert.deepEqual(await readIds(), ['second','test','second','second','test']);
+  // Delete the selected connection while its archive read is still in flight.
+  await page.reload();
+  await page.waitForFunction(() => window.readyCalled && window.reads?.length);
+  await btn('连接设置').click();
+  await btn('删除连接').click();
+  await btn('确认删除').click();
+  await btn('第二连接').waitFor({state:'detached'});
+  await page.waitForFunction(() => window.reads.length === 2);
+  assert.deepEqual(await readIds(), ['second', 'test']);
+  assert.deepEqual(await aborted(), [true, false]);
+  await page.evaluate(() => {
+    const row = {id:1, timestamp:1700000000000, topic:'deleted', text:'stale', sent:false, qos:1};
+    window.reads[0].resolve([row]);
+    window.reads[1].resolve([{...row, topic:'survivor', text:'current'}]);
+  });
+  await page.locator('.messages[data-message-count="1"] article', {hasText:'current'}).waitFor();
+  assert.equal(await btn('第二连接').count(), 0);
+  await page.evaluate(() => { delete sessionStorage.slowRestore; delete sessionStorage.liveCleared; });
   await page.reload();
   await btn('延迟测试').click();
   assert.equal(await btn('工厂网关').count(), 0);

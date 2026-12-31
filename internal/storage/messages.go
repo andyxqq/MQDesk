@@ -20,6 +20,7 @@ type MessagePolicy struct {
 
 type MessageQuery struct {
 	export    bool
+	Startup   bool   `json:"startup"`
 	Live      bool   `json:"live"`
 	Topic     string `json:"topic"`
 	Exclude   string `json:"exclude"`
@@ -76,6 +77,18 @@ func (s *Store) openMessages() error {
 	s.queue = make(chan pendingMessage, 1024)
 	go s.writeMessages(s.queue)
 	return nil
+}
+
+// BeginWorkspace runs once per page load, before the page can start MQTT.
+// A WebView reload keeps the writer and its queued messages alive.
+func (s *Store) BeginWorkspace() error {
+	s.messageMu.Lock()
+	defer s.messageMu.Unlock()
+	flushErr := s.flushMessages()
+	if err := s.db.QueryRow(`SELECT COALESCE(MAX(id),0) FROM messages`).Scan(&s.startupLastID); err != nil {
+		return err
+	}
+	return flushErr
 }
 
 func (s *Store) GetMessagePolicy() (MessagePolicy, error) {
@@ -280,6 +293,10 @@ func (s *Store) ClearLiveMessages(profileID string) error {
 }
 
 func (s *Store) Messages(profileID string, q MessageQuery) ([]Message, error) {
+	return s.MessagesContext(context.Background(), profileID, q)
+}
+
+func (s *Store) MessagesContext(ctx context.Context, profileID string, q MessageQuery) ([]Message, error) {
 	if q.Limit < 1 || q.Limit > 501 || q.Before < 0 {
 		return nil, errors.New("消息分页参数无效")
 	}
@@ -328,9 +345,26 @@ func (s *Store) Messages(profileID string, q MessageQuery) ([]Message, error) {
 			}
 		}
 	}
+	s.messageMu.RLock()
+	days, lastID := s.policy.Days, s.startupLastID
+	if q.Live && q.Startup {
+		// BeginWorkspace already flushed this snapshot. Never hold up clear or
+		// delete while waiting for the archive reader; the UI discards stale rows.
+		s.messageMu.RUnlock()
+	} else {
+		defer s.messageMu.RUnlock()
+		if err := s.flushMessages(); err != nil {
+			return nil, err
+		}
+	}
 	query := `SELECT id,timestamp,sent,topic,qos,retain,payload FROM messages WHERE profile_id=?`
 	args := []any{profileID}
 	if q.Live {
+		// Later commits arrive through the live event stream, even on first selection.
+		if q.Startup {
+			query += ` AND id<=?`
+			args = append(args, lastID)
+		}
 		query += ` AND id>COALESCE((SELECT last_id FROM live_message_clear WHERE profile_id=?),0)`
 		args = append(args, profileID)
 	}
@@ -358,16 +392,10 @@ func (s *Store) Messages(profileID string, q MessageQuery) ([]Message, error) {
 	default:
 		return nil, errors.New("消息方向无效")
 	}
-	s.messageMu.RLock()
-	defer s.messageMu.RUnlock()
-	if err := s.flushMessages(); err != nil {
-		return nil, err
-	}
-	if s.policy.Days > 0 {
+	if days > 0 {
 		query += " AND timestamp>=?"
-		args = append(args, time.Now().Add(-time.Duration(s.policy.Days)*24*time.Hour).UnixMilli())
+		args = append(args, time.Now().Add(-time.Duration(days)*24*time.Hour).UnixMilli())
 	}
-	ctx := context.Background()
 	cancel := func() {}
 	if goFilter {
 		ctx, cancel = context.WithTimeout(ctx, 3*time.Second)

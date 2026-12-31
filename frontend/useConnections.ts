@@ -3,8 +3,6 @@ import { useRef, useEffect } from "react";
 import { appendEvents, type Level } from "./connectionEvents";
 
 import { failureInfo, nextFailure, redact, type SubscriptionFailure } from "./connectionFailure";
-import { appendLiveMessages, liveMessageLimit, countMessages } from "./payload";
-import { readMessages } from "./archive";
 
 import { type ProfileSubscription as Sub } from "./profileTransfer";
 
@@ -15,7 +13,6 @@ import {
   loadProfiles,
   signalReady,
   type Draft,
-  type Message,
 } from "./desktop";
 
 import { resolveSubscriptionsSafe } from "./topicVariables";
@@ -332,38 +329,11 @@ export function useConnections({
           tell(tr("读取草稿失败：{{error}}", { error: String(error) }));
         }
         if (!active) return;
-        const restored = new Map<string, Message[]>();
-        for (const { id } of profiles) {
-          if (!active) return;
-          try {
-            const rows = await readMessages(id, {
-              live: true,
-              direction: "all",
-              topic: "",
-              from: 0,
-              to: 0,
-              before: 0,
-              limit: liveMessageLimit,
-            });
-            const messages = rows.reverse().map(({ id, ...message }) => ({
-              ...message,
-              id: `archive-${id}`,
-              stamp: time(new Date(message.timestamp)),
-            }));
-            restored.set(id, appendLiveMessages([], messages));
-          } catch (error) {
-            tell(tr("读取消息失败：{{error}}", { error: String(error) }));
-          }
-        }
-        if (!active) return;
         const draftMap = new Map(drafts.map((draft) => [draft.profileId, draft]));
         const loaded = profiles.map((profile) => {
-          const logs = restored.get(profile.id) ?? [];
           const base = {
             ...connection("", ""),
             ...profile,
-            logs,
-            totals: countMessages(logs),
             quickCommands: profile.quickCommands ?? [],
             variables: profile.variables ?? {},
             real: true,
@@ -382,7 +352,6 @@ export function useConnections({
               }
             : base;
         });
-        for (const profile of loaded) statsStore.restoreMessages(profile.id, profile.logs);
         setConnections((prev) => [...prev, ...loaded]);
       })
       .then(() => {

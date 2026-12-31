@@ -74,9 +74,9 @@
 
 ### A2　启动按需恢复与内存预算
 
-- [ ] 替换 `frontend/app.tsx` 中 `loadDrafts` 后遍历所有连接并等待 `readMessages` 的路径。先加载配置和草稿，渲染可操作工作区并按现有升级就绪约定调用 `signalReady`。只对选中的真实连接读取 `live:true`，其余首次打开再读，失败可单独重试。
-- [ ] 每连接维护未加载、加载中、就绪、失败和请求代次。切换、清空或删除后丢弃过期结果。恢复与实时接收重叠时，以归档稳定 ID 或明确的读写分界合并，禁止按 Topic、正文、毫秒时间去重。若现有事件无共同 ID，先在 Go 入队和前端事件中传同一来源标识，或在启动接收前取得归档快照边界。
-- [ ] 沿用 `frontend/payload.ts` 每连接 500 条、16 MiB 限制，初始全局实时消息正文预算 64 MiB。优先回收最久未用的离线连接，再裁剪后台连接旧记录，最后裁剪当前连接。保留累计统计、未读和草稿。归档关闭时明确旧记录被淘汰后不可恢复。预算按消息字节数计算。
+- [x] 替换 A1 拆分后 `frontend/useConnections.ts` 中 `loadDrafts` 后遍历所有连接并等待 `readMessages` 的路径。先加载配置和草稿，渲染可操作工作区并按现有升级就绪约定调用 `signalReady`。只对选中的真实连接读取 `live:true`，其余首次打开再读，失败可单独重试。
+- [x] 每连接维护未加载、加载中、就绪、失败和请求代次。切换、清空或删除后丢弃过期结果。恢复与实时接收重叠时，以归档稳定 ID 或明确的读写分界合并，禁止按 Topic、正文、毫秒时间去重。若现有事件无共同 ID，先在 Go 入队和前端事件中传同一来源标识，或在启动接收前取得归档快照边界。
+- [x] 沿用 `frontend/payload.ts` 每连接 500 条、16 MiB 限制，初始全局实时消息正文预算 64 MiB。优先回收最久未用的离线连接，再裁剪后台连接旧记录，最后裁剪当前连接。保留累计统计、未读和草稿。归档关闭时明确旧记录被淘汰后不可恢复。预算按消息字节数计算。
 - **验收**　用两个带历史的连接确认启动只读当前连接。模拟慢查询、快速 A→B→A、恢复中清空、两条完全相同的真实消息，验证无复活、丢失或重复。
 
 ### A3　归档健康与异常提示
@@ -285,7 +285,8 @@
 | 版本 | 需求编号 | 状态 | 验证记录、数据与剩余风险 |
 | --- | --- | --- | --- |
 | v0.4.0 | A1 | 已验收 | 五个 Hook 和侧栏、消息区、发布区已拆分。双连接切换、暂停计数、未读、定时发送与回显、清空、重连后忽略旧通道均通过。恢复只初始化累计统计，不产生实时速率。详见下方记录。 |
-| v0.4.0 | A2–A5 | 待开发 | 检查按需加载、归档提示和搜索结果 |
+| v0.4.0 | A2 | 已验收 | 启动按需恢复、请求取消与重试、按页面加载划分归档边界、实时列表与暂停快照共享 64 MiB 预算。详见下方记录。 |
+| v0.4.0 | A3–A5 | 待开发 | 检查归档提示和搜索结果、单行顶部与底部状态栏 |
 | v0.5.0 | B1–B5 | 待开发 | 记录路径夹具、跨页筛选和工作区恢复 |
 | v0.6.0 | C1–C6 | 待开发 | 检查三种表、自动建行、转换与配置迁移 |
 | v0.7.0 | D1–D2 | 待开发 | 检查实时与历史曲线、规则边界和阈值线 |
@@ -297,3 +298,24 @@
 - 基于 `dev` 的 `d2fd447`，已对照远端 `v0.3.0`。根目录 `go test ./...` 通过。开发环境未全局安装 pnpm，以下 pnpm 命令使用 `npx --yes pnpm@10.34.10` 调用。
 - `frontend/` 中各次提取均执行 `node node_modules/typescript/bin/tsc --noEmit`。`pnpm test` 通过，最后调整订阅解析后复跑 `pnpm exec tsc --noEmit`、`pnpm run build`、`pnpm run test:unit`（46 项）和 `node test.mjs`，全部通过。重构前分组拖拽测试曾超时一次，原样复跑通过。
 - 根目录 `node packaging/windows/build.mjs` 构建后，在 `frontend/` 执行 `pnpm run test:desktop --mqtt`，本地 Aedes 双连接 QoS 1 收发、强制断线重连和重启恢复通过。`pnpm run test:desktop` 的 sample、100 和 1000 档通过。首次运行遇到更新弹窗、紧凑模式 QoS 文本和默认右侧详情影响断言，测试脚本已处理。未连接公网 Broker。
+
+### A2 验收记录
+
+- 在 `dev` 工作区对照远端 `v0.3.0` 对应的 `4e7c025`。Go 在每次 WebView 加载连接配置时等待已入队消息写完并记录最大消息 ID，只有 `live:true, startup:true` 恢复查询使用此上界。此后入库的消息由实时入口处理。边界限定 ID 范围，历史删除和过期仍生效。
+- `go test ./internal/storage -run TestStartupSnapshot` 修复前误读本次写入的第 3 条，修复后 `go test ./internal/storage -run 'TestStartupSnapshot|TestMessages'` 通过。同毫秒、同 Topic、同正文的两条旧记录均保留，普通查询返回 3 条，清空后恢复返回 0 条。根目录 `go test ./...` 通过。
+- 前端使用项目指定的 pnpm 10.34.10（经 `npx --yes pnpm@10.34.10` 调用）。`node --test liveBudget.test.mjs payload.test.mjs messageStats.test.mjs` 16 项通过，`pnpm run test:unit` 49 项、`pnpm exec tsc --noEmit`、`pnpm test` 通过。`test.mjs` 通过可控桥接验证两连接启动只查首个、查询未完成时已通知就绪、快速 A→B→A、失败重试、与实时消息重叠、恢复中清空及切回不重复读取。
+- `pnpm run build` 后在根目录执行 `node packaging/windows/build.mjs`。`frontend/` 下 `pnpm run test:desktop --mqtt` 使用本地 Aedes 及临时 SQLite，双连接 QoS 1、断线重连、两次相同发布和接收、重启后两连接各恢复 3 条通过。最初尝试在桌面测试中延迟响应，因 MyGo 的 `call` 只读而超时，改由前端桥接测试控制时序。`pnpm run test:desktop` 的 sample、100、1000 档通过。未连接公网 Broker。
+- 64 MiB 按各连接实时列表及暂停快照的 Topic 和正文原始字节计算，共享消息只计一次。该预算不含详情独立引用、JS 对象开销及其他进程内存。单测覆盖离线连接最近访问顺序、后台与当前连接裁剪、保留统计/未读/草稿。切换、清空和删除会使旧请求失效，并通过 MyGo `callWith` 取消读取。缺少 `callWith` 的桥接仍会丢弃过期结果。
+
+#### A2 补充优化 · 首屏加载动画
+
+- `main.go` 初始化时从偏好读取主题和语言，窗口隐藏创建，MyGo `OnReadyToShow` 后显示，5 秒未收到事件则主动显示。`frontend/index.html` 内嵌品牌波形和加载线。配置和草稿处理结束后解除工作区交互限制，动画在 180 ms 内淡出，不等待历史消息。减少动态效果模式使用静态图标并立即退出。等待超过 12 秒显示重新加载按钮，桌面桥接可用时同时提供退出应用。
+- `frontend/test.mjs` 新用例在改动前因找不到 `#startup` 失败，改动后通过。覆盖 390 × 540、中英文、深浅色、减少动态效果、慢配置、超时入口和历史查询挂起。另用 Edge 检查深浅色截图，模拟配置读取失败后可进入欢迎页，系统深色生效。
+- 根目录 `go test ./...`、前端 `pnpm run test:unit`（49 项）、`pnpm exec tsc --noEmit`、`pnpm test` 通过。`node packaging/windows/build.mjs` 重建后，`pnpm run test:desktop`（sample、100、1000）和 `pnpm run test:desktop --mqtt`（本地 Aedes 双连接与重启）通过，检查窗口可见、动画移除、工作区解除交互限制。未在原生环境强制模拟 WebView 就绪事件丢失，也未测量逐帧白屏时长。
+
+#### A2 审查修复与复验
+
+- 先复现同 Topic 旧消息覆盖最后接收时间、暂停列表独占消息未计入预算。修复后 `node --test liveBudget.test.mjs payload.test.mjs messageStats.test.mjs` 18 项通过，含先实时后恢复、共享和部分淘汰快照。超时退出按钮原先缺失，新增后 `test.mjs` 验证调用 `Desktop.Quit`，也验证启动随后完成时恢复交互。未用真实窗口强制卡住 12 秒退出。
+- 修复前 `TestPendingRestoreDoesNotBlockClear` 占用唯一归档读取连接后，清空等待超过 2 秒。调整启动快照读取锁范围，将桥接取消传入 SQLite 后，`go test ./internal/storage -run 'TestPendingRestoreDoesNotBlockClear|TestStartupSnapshot|TestMessages' -count=3` 通过。前端测试验证切换、清空、删除发出取消信号，迟到响应不污染保留连接。
+- 根目录 `go test ./...`、前端 `pnpm run test:unit`（51 项）、`pnpm exec tsc --noEmit` 和 `pnpm test` 通过。`node packaging/windows/build.mjs` 后运行 `pnpm run test:desktop --mqtt`。修复前只重载页面未恢复 3 条消息，修复后本地 Aedes 两连接断开再重载以及进程重启均各恢复 3 条。一次联调被更新弹窗关闭新建菜单打断，测试改为必要时重新展开，随后两次 MQTT 和 `pnpm run test:desktop` 三档均通过。
+- 两次联调中重启就绪约 7.2 秒，另用 `MQDESK_STARTUP_LOG=1 node desktop-test.mjs --mqtt` 复测为 1.54 秒，未定位波动原因。边界按当前单窗口首次加载配置获取，未测试多窗口共享同一存储或保持 MQTT 在线时强制重载。
