@@ -66,6 +66,8 @@ type Store struct {
 	startupLastID int64 // Snapshot for the current WebView, guarded by messageMu.
 	messageMu     sync.RWMutex
 	queue         chan pendingMessage
+	health        archiveHealth
+	writerDone    chan struct{}
 	messageCounts map[string]int
 	nextExpiry    time.Time
 	policy        MessagePolicy
@@ -325,6 +327,7 @@ func (s *Store) Close() error {
 	if s.queue != nil {
 		err = s.flushMessages()
 		close(s.queue)
+		<-s.writerDone
 		s.queue = nil
 	}
 	if closeErr := s.archiveReader.Close(); err == nil {

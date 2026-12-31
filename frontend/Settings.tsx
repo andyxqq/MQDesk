@@ -385,7 +385,7 @@ export function Settings({
       </section>
       {isDesktop && (
         <section className="settings-section">
-          <h3>{tr("全局归档设置")}</h3>
+          <h3 id="archive-policy" tabIndex={-1}>{tr("全局归档设置")}</h3>
           <p>
             {tr("条数按连接计算。缩短保留期限或减少条数会删除超出限制的历史消息。")}{" "}
             {t("archiveDisabledHint")}

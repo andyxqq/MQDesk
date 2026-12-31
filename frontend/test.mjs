@@ -1516,6 +1516,7 @@ try {
   await btn('历史消息').click();
   assert.equal(await page.locator('dialog[open]').count(), 0);
   await page.locator('.archive-results details').nth(1).waitFor();
+  assert.equal(await page.locator('.archive-status').count(), 0);
   const binaryRows = JSON.parse(await downloadArchive('导出全部'));
   assert.equal(binaryRows.length, 2);
   assert.equal(binaryRows[0].payload, 'AP9B');
@@ -1536,6 +1537,21 @@ try {
       },
       async call(method, ...args) {
         if (method === 'Desktop.Profiles') return sessionStorage.emptyDesktop ? [] : [{ id: 'second', name: '第二连接' }, { id: 'test', name: '延迟测试', version: '5.0', clean: false, sessionExpiry: 120, password: 'test-secret' }];
+        if (method === 'Desktop.ArchiveHealth') {
+          (window.healthReads ??= []).push(performance.now());
+          return {
+            enabled: true, queued: 9, capacity: 10, backlogged: true, committed: 42,
+            writeFailed: true, failed: 7, profileFailed: args[0] === 'test' ? 3 : 0,
+            lastSuccess: 1700000001000, lastErrorAt: 1700000000000,
+            lastError: window.acknowledged ? '' : 'disk full',
+            databaseBytes: 1048576, freeBytes: -1, ...window.healthOverride,
+          };
+        }
+        if (method === 'Desktop.AcknowledgeArchiveError') {
+          window.acknowledged = args[0];
+          if (window.healthOverride) window.healthOverride.lastError = '';
+          return;
+        }
         if (method === 'Desktop.GetMessagePolicy') return { enabled: true, limit: 10000, days: 30 };
         if (method === 'Desktop.ClearMessages') { window.cleared = args[0]; return; }
         if (method === 'Desktop.ClearLiveMessages') { sessionStorage.liveCleared = args[0]; return; }
@@ -1563,6 +1579,7 @@ try {
         }
         if (method === 'Desktop.ExportMessages') {
           window.archiveRequest = args;
+          if (args[2].endsWith('.csv')) await new Promise(resolve => { window.finishExport = resolve; });
           return {count: args[1].topic ? 1 : 501, path: args[2]};
         }
         if (method === 'Desktop.SaveFile') {
@@ -1778,7 +1795,42 @@ try {
   await btn('导出筛选结果').click();
   await page.waitForFunction(() => window.archiveRequest?.[2].endsWith('.csv'));
   assert.equal(await page.evaluate(() => window.archiveRequest[1].topic), 'unique');
-  await btn('清空归档').click();
+  await btn('归档写入失败').click();
+  const health = page.locator('dialog.archive-health');
+  await health.getByText('disk full').waitFor();
+  assert.deepEqual(await health.locator('dd').allTextContents().then(values => values.slice(0, 6)),
+    ['9 / 10', '42', '7', '3', '1.0 MiB', '未知']);
+  await btn('确认全局错误（保留计数）').click();
+  await health.getByText('disk full').waitFor({state:'detached'});
+  assert.equal(await page.evaluate(() => window.acknowledged), 7);
+  assert.equal(await health.getByRole('status').textContent(), '归档写入失败');
+  await health.getByText('错误已确认，等待下一次成功写入。').waitFor();
+  await page.evaluate(() => {
+    window.healthOverride = { failed: 8, profileFailed: 4, lastError: 'read only', lastErrorAt: 1700000002000 };
+  });
+  await health.getByText('read only').waitFor();
+  assert.equal(await health.locator('dd').nth(3).textContent(), '4');
+  await page.evaluate(() => {
+    Object.assign(window.healthOverride, { writeFailed: false, committed: 43, lastSuccess: 1700000003000 });
+  });
+  await health.getByText('写入已恢复，请确认上次错误。').waitFor();
+  await btn('确认全局错误（保留计数）').click();
+  await health.getByRole('status').filter({hasText:'归档积压'}).waitFor();
+  assert.equal(await page.evaluate(() => window.acknowledged), 8);
+  await page.evaluate(() => { window.healthOverride.backlogged = false; });
+  await health.getByText('归档正常').waitFor();
+  assert.equal(await health.locator('dd').nth(2).textContent(), '8');
+  await page.evaluate(() => { window.healthOverride.enabled = false; });
+  await health.getByText('归档已关闭').waitFor();
+  assert.ok(await page.evaluate(() => window.healthReads.every((at, i, reads) => !i || at - reads[i-1] >= 999)));
+  await health.getByRole('button', {name:'清空归档'}).click();
+  await health.getByRole('alert').filter({hasText:'归档操作进行中，请稍后重试。'}).waitFor();
+  assert.equal(await page.evaluate(() => window.cleared), undefined);
+  await page.evaluate(() => window.finishExport());
+  await page.locator('#clear-archive:enabled').waitFor();
+  await health.getByRole('button', {name:'清空归档'}).click();
+  await page.getByText(/确定永久删除「延迟测试」的全部归档消息/).waitFor();
+  assert.equal(await page.evaluate(() => window.cleared), undefined);
   await page.keyboard.press('Escape');
   await page.locator('dialog[open]').waitFor({state:'detached'});
   await btn('清空归档').click();

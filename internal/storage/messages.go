@@ -6,6 +6,7 @@ import (
 	"errors"
 	"log"
 	"regexp"
+	"slices"
 	"strings"
 	"time"
 
@@ -75,6 +76,10 @@ func (s *Store) openMessages() error {
 	s.messageCounts = make(map[string]int)
 	s.nextExpiry = time.Now().Add(time.Minute)
 	s.queue = make(chan pendingMessage, 1024)
+	s.writerDone = make(chan struct{})
+	s.health.queue = s.queue
+	s.health.Enabled = p.Enabled
+	s.health.failures = make(map[string]int64)
 	go s.writeMessages(s.queue)
 	return nil
 }
@@ -128,6 +133,9 @@ func (s *Store) SaveMessagePolicy(p MessagePolicy) error {
 	}
 	clear(s.messageCounts)
 	s.policy = p
+	s.health.mu.Lock()
+	s.health.Enabled = p.Enabled
+	s.health.mu.Unlock()
 	return nil
 }
 
@@ -150,6 +158,7 @@ func (s *Store) RecordMessage(profileID string, msg mqtt.Message) {
 			timestamp = time.Now().UnixMilli()
 		}
 		s.queue <- pendingMessage{profile: profileID, timestamp: timestamp, msg: msg}
+		s.health.observeQueue()
 	}
 }
 
@@ -160,12 +169,15 @@ func (s *Store) flushMessages() error {
 	}
 	done := make(chan error)
 	s.queue <- pendingMessage{flush: done}
+	s.health.observeQueue()
 	return <-done
 }
 
 func (s *Store) writeMessages(queue <-chan pendingMessage) {
+	defer close(s.writerDone)
 	var failure error
 	for first := range queue {
+		s.health.observeQueue()
 		batch := make([]pendingMessage, 0, 256)
 		item := first
 		if item.flush == nil {
@@ -178,6 +190,7 @@ func (s *Store) writeMessages(queue <-chan pendingMessage) {
 				}
 				select {
 				case item = <-queue:
+					s.health.observeQueue()
 					if item.flush != nil {
 						break collect
 					}
@@ -199,6 +212,35 @@ func (s *Store) writeMessages(queue <-chan pendingMessage) {
 }
 
 func (s *Store) insertMessages(batch []pendingMessage) error {
+	now := time.Now()
+	if s.policy.Days > 0 {
+		cutoff := now.Add(-time.Duration(s.policy.Days) * 24 * time.Hour).UnixMilli()
+		batch = slices.DeleteFunc(batch, func(entry pendingMessage) bool { return entry.timestamp < cutoff })
+	}
+	if len(batch) == 0 {
+		return nil
+	}
+	err := s.commitMessages(batch, now)
+	if err != nil {
+		// A rollback can leave the tail unvisited. Check each distinct profile
+		// once, outside the transaction. A read error cannot prove deletion.
+		deleted := make(map[string]bool)
+		batch = slices.DeleteFunc(batch, func(entry pendingMessage) bool {
+			if entry.profile == "" {
+				return true
+			}
+			if _, checked := deleted[entry.profile]; !checked {
+				var exists int
+				deleted[entry.profile] = s.db.QueryRow("SELECT 1 FROM profiles WHERE id=?", entry.profile).Scan(&exists) == sql.ErrNoRows
+			}
+			return deleted[entry.profile]
+		})
+	}
+	s.health.recordBatch(batch, err)
+	return err
+}
+
+func (s *Store) commitMessages(batch []pendingMessage, now time.Time) error {
 	tx, err := s.db.Begin()
 	if err != nil {
 		return err
@@ -211,17 +253,12 @@ func (s *Store) insertMessages(batch []pendingMessage) error {
 	}
 	defer stmt.Close()
 	profiles := map[string]int{}
-	now := time.Now()
-	cutoff := now.Add(-time.Duration(s.policy.Days) * 24 * time.Hour).UnixMilli()
-	for _, entry := range batch {
+	for i, entry := range batch {
 		m := entry.msg
 		// SQLite preserves TEXT and BLOB storage classes in a BLOB affinity column.
 		var payload any = m.Text
 		if m.Binary != nil {
 			payload = m.Binary
-		}
-		if s.policy.Days > 0 && entry.timestamp < cutoff {
-			continue
 		}
 		result, err := stmt.Exec(entry.timestamp, m.Sent, m.Topic, m.QoS, m.Retain, payload, entry.profile)
 		if err != nil {
@@ -233,6 +270,9 @@ func (s *Store) insertMessages(batch []pendingMessage) error {
 		}
 		if n > 0 {
 			profiles[entry.profile]++
+		} else {
+			// Late message for a deleted profile. Exclude it even if this transaction rolls back.
+			batch[i].profile = ""
 		}
 	}
 	// Only the FIFO writer updates counts. Policy changes and deletes drain it first.

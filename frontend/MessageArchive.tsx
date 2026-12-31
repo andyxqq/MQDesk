@@ -372,6 +372,7 @@ export function MessageArchive({
         {real && (
           <button
             className="icon"
+            id="clear-archive"
             title={tr("清空归档")}
             aria-label={tr("清空归档")}
             disabled={busy}

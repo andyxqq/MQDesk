@@ -57,6 +57,7 @@ import {
 import { initReactI18next, useTranslation } from "react-i18next";
 
 import { displayPayload, type PayloadFormat } from "./payload";
+import { ArchiveStatus } from "./ArchiveStatus";
 import { clearLiveMessages } from "./archive";
 
 import { presetKey } from "./FilterPresets";
@@ -1242,6 +1243,28 @@ function App() {
             </>
           )}
         </main>
+        {isDesktop && (
+          <ArchiveStatus
+            profileId={c.real ? c.id : ""}
+            name={c.name}
+            policy={() => {
+              flushSync(openSettings);
+              document.getElementById("archive-policy")?.focus();
+            }}
+            clear={() => {
+              flushSync(() => {
+                setSettingsOpen(false);
+                if (maximized) layout.change("normal");
+                if (messagePage !== "archive") side.select(undefined);
+                setMessagePage("archive");
+              });
+              const button = document.querySelector<HTMLButtonElement>("#clear-archive");
+              if (!button || button.disabled) return false;
+              button.click();
+              return true;
+            }}
+          />
+        )}
         {modal && (
           <Modal key={modal} title={tr(modal)} close={close}>
             {modal === "连接变量" ? (

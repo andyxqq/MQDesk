@@ -1,6 +1,26 @@
 import { desktopCall, desktopCallWithSignal, saveFile, type Message } from "./desktop";
 import { messageSize } from "./payload";
 
+export type ArchiveHealth = {
+  enabled: boolean;
+  queued: number;
+  capacity: number;
+  backlogged: boolean;
+  committed: number;
+  failed: number;
+  profileFailed: number;
+  writeFailed: boolean;
+  lastSuccess: number;
+  lastError: string;
+  lastErrorAt: number;
+  databaseBytes: number;
+  freeBytes: number;
+};
+export const archiveHealth = (profileId: string) =>
+  desktopCall<ArchiveHealth>("ArchiveHealth", profileId);
+export const acknowledgeArchiveError = (failed: number) =>
+  desktopCall<void>("AcknowledgeArchiveError", failed);
+
 export type ArchiveMessage = Omit<Message, "id" | "stamp"> & {
   id: number;
   timestamp: number;

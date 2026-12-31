@@ -92,6 +92,14 @@ func (d Desktop) ClearLiveMessages(profileID string) error {
 
 func (d Desktop) ClearMessages(profileID string) error { return d.store.ClearMessages(profileID) }
 
+func (d Desktop) ArchiveHealth(profileID string) storage.ArchiveHealth {
+	return d.store.ArchiveHealth(profileID)
+}
+
+func (d Desktop) AcknowledgeArchiveError(failed int64) {
+	d.store.AcknowledgeArchiveError(failed)
+}
+
 func (d Desktop) GetMessagePolicy() (storage.MessagePolicy, error) { return d.store.GetMessagePolicy() }
 
 func (d Desktop) SaveMessagePolicy(policy storage.MessagePolicy) error {
