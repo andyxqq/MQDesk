@@ -163,9 +163,9 @@ try {
   }
   const beforeTrim = await anchorTop();
   await replay.getByRole('button', { name: '模拟推送' }).click();
-  await replay.locator('article[data-message-id="history-50000"]:not([data-index="50000"])').waitFor({ state: 'attached' });
-  assert(Math.abs(await anchorTop() - beforeTrim) < 3, 'Paused row moved during retention');
   await replay.locator('.new-messages').waitFor();
+  assert.equal(await anchor.getAttribute('data-index'), '50000');
+  assert(Math.abs(await anchorTop() - beforeTrim) < 3, 'Paused row moved during retention');
   await replay.getByRole('button', {name:'停止推送'}).click();
   await replay.getByRole('button', {name:'正则表达式', exact:true}).click();
   await replay.getByPlaceholder('搜索主题或消息').fill('^.+');
@@ -380,7 +380,8 @@ try {
   await badge.waitFor();
   await follow.getByRole('button', {name:'停止推送'}).click();
   assert.equal(await stream.evaluate(el => el.scrollTop), 0);
-  assert.equal(parseInt(await badge.innerText()), Number(await stream.getAttribute('data-message-count')) - 24);
+  assert.equal(await stream.getAttribute('data-message-count'), '24');
+  assert(parseInt(await badge.innerText()) > 0);
   await follow.getByPlaceholder('搜索主题或消息').fill('telemetry');
   await badge.waitFor({state:'hidden'});
   const matched = Number(await stream.getAttribute('data-message-count'));
@@ -1066,10 +1067,12 @@ try {
   await btn("暂停滚动").click();
   await list.evaluate((el) => (el.scrollTop = 0));
   await btn("模拟推送").click();
-  await page.locator("article").nth(25).waitFor();
+  await page.locator('.new-messages').waitFor();
   await btn("停止推送").click();
+  assert.equal(await list.getAttribute('data-message-count'), '25');
   assert.equal(await list.evaluate((el) => el.scrollTop), 0);
   await btn("恢复跟随").click();
+  assert(Number(await list.getAttribute('data-message-count')) > 25);
   assert(await atBottom());
   const first = { data: ['a"}b', { id: 1 }] };
   const raw = `11${JSON.stringify(first)}22[2]FF`;
@@ -1489,7 +1492,7 @@ try {
   await page.addInitScript(() => {
     window.pending = [];
     window.mygo = {
-      channel: receive => ({ receive, close() {} }),
+      channel: receive => ({ receive, closes: 0, close() { this.closes++; } }),
       async call(method, ...args) {
         if (method === 'Desktop.Profiles') return sessionStorage.emptyDesktop ? [] : [{ id: 'second', name: '第二连接' }, { id: 'test', name: '延迟测试', version: '5.0', clean: false, sessionExpiry: 120, password: 'test-secret' }];
         if (method === 'Desktop.GetMessagePolicy') return { enabled: true, limit: 10000, days: 30 };
@@ -1506,7 +1509,8 @@ try {
         if (method === 'Desktop.RetryNow') { window.retryAttempt = args[1]; return; }
         if (method === 'Desktop.Connect') {
           window.connectConfig = args[2];
-          window.emitMQTT = args.at(-1).receive;
+          window.mqttChannel = args.at(-1);
+          window.emitMQTT = window.mqttChannel.receive;
           return new Promise(() => {});
         }
         if (method === 'Desktop.Publish') {
@@ -1652,12 +1656,14 @@ try {
         text: '', binary: 'AP9B', size: 3, sent: false, qos: 0 } });
     }
   });
-  await page.locator('.messages[data-message-count="500"]').waitFor();
+  await btn('501 条新消息').waitFor();
+  assert.equal(await page.locator('.messages').getAttribute('data-message-count'), '1');
   assert.match(await page.locator('.stats').textContent(), /接收\s*501\s*1503 B\s*发送\s*1\s*2 B/);
   await page.getByText('已从实时缓存淘汰，显示快照').waitFor();
   assert.equal(await page.locator('.side-detail .payload-code .cm-content').textContent(), evictedBody);
   await btn('关闭详情').click();
   await btn('501 条新消息').click();
+  await page.locator('.messages[data-message-count="500"]').waitFor();
   await btn('历史消息').click();
   await btn('下一页').click();
   await page.getByText('第 2 页', {exact:true}).waitFor();
@@ -1725,6 +1731,7 @@ try {
     window.emitMQTT({ message: { ...packet, id: 'echo', sent: false } });
   });
   await unreadBadge.filter({ hasText: /^1$/ }).waitFor();
+  await liveCount(0);
   await btn('2 条新消息').click();
   await liveCount(2);
   assert.match(await page.locator('.stats').textContent(), /接收\s*1\s*2 B\s*发送\s*1\s*2 B/);
@@ -1732,7 +1739,9 @@ try {
   await liveCount(500);
   await btn('第二连接').click();
   await liveCount(2);
+  await page.evaluate(() => { window.oldSession = window.mqttChannel; });
   await btn('断开').click();
+  assert.equal(await page.evaluate(() => window.oldSession.closes), 1);
   await page.evaluate(() => { window.closedChannel = window.emitMQTT; });
   await btn('连接').click();
   await page.waitForFunction(() => window.emitMQTT !== window.closedChannel);
@@ -1743,6 +1752,7 @@ try {
     window.emitMQTT({ message: { ...message, id: 'fresh' } });
   });
   await liveCount(3);
+  assert.deepEqual(await page.evaluate(() => [window.oldSession.closes, window.mqttChannel.closes]), [1, 0]);
   assert.match(await page.locator('.stats').textContent(), /接收\s*2\s*4 B\s*发送\s*1\s*2 B/);
   assert.deepEqual(errors, []);
   console.log("Prototype smoke tests passed");

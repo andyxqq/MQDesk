@@ -10,6 +10,14 @@ const {
   formatUptime,
 } = await import('./messageStats.ts');
 
+test('manual disconnect after deletion does not recreate connection stats', () => {
+  const stats = new MessageStatsStore();
+  stats.setOnline('a');
+  stats.deleteConnection('a');
+  stats.setManualOffline('a');
+  assert.equal(stats.map.has('a'), false);
+});
+
 test('restored rows contribute totals without a live traffic spike', () => {
   const stats = new MessageStatsStore();
   const packet = { topic: 'rx', text: 'ok', sent: false, timestamp: 500 };

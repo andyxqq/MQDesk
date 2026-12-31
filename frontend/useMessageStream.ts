@@ -38,7 +38,18 @@ export function useMessageStream({
   const [expanded, setExpanded] = useState(
     () => new Set<string>(seed.slice(-1).map((message) => message.id)),
   );
-  const [paused, pause] = useState<false | "manual" | "auto">(false);
+  const [snapshot, setSnapshot] = useState<{
+    id: string;
+    mode: "manual" | "auto";
+    logs: Message[];
+  } | null>(null);
+  const frozen = snapshot?.id === c.id ? snapshot : null;
+  const paused = frozen?.mode ?? (false as const);
+  const listLogs = frozen?.logs ?? c.logs;
+  function pause(mode: false | "manual" | "auto") {
+    // Live appends replace the array, so the paused list can retain its original rows.
+    setSnapshot(mode ? { id: c.id, mode, logs: listLogs } : null);
+  }
   const [statsStore] = useState(() => {
     const store = new MessageStatsStore();
     for (const item of connections) {
@@ -53,7 +64,7 @@ export function useMessageStream({
       const next = new Set(previous);
       if (!next.delete(id)) next.add(id);
       if (next.size <= logLimit) return next;
-      return new Set(c.logs.filter((m) => next.has(m.id)).map((m) => m.id));
+      return new Set(listLogs.filter((m) => next.has(m.id)).map((m) => m.id));
     });
   }
   function clearMessageFilters() {
@@ -72,7 +83,7 @@ export function useMessageStream({
     badExclude,
     searching,
     timedOut,
-  } = useMessageSearch({ query, exclude, matchCase, regex }, receiveView, c.id, c.logs);
+  } = useMessageSearch({ query, exclude, matchCase, regex }, receiveView, c.id, listLogs);
   const scope = useMemo(
     () => (m: Message) =>
       (!filter || (!!actualFilter && matches(actualFilter, m.topic))) &&
@@ -83,9 +94,9 @@ export function useMessageStream({
   const visible = useMemo(
     () =>
       messageFilter || matcher.asyncSearch
-        ? c.logs.filter((m) => scope(m) && matcher.matches(m))
-        : c.logs,
-    [c.logs, messageFilter, scope, matcher, revision],
+        ? listLogs.filter((m) => scope(m) && matcher.matches(m))
+        : listLogs,
+    [listLogs, messageFilter, scope, matcher, revision],
   );
   const [pendingMessages, setPendingMessages] = useState(0);
   // Count the complete incoming batch before retention trims it.
@@ -152,6 +163,7 @@ export function useMessageStream({
     actualFilter,
     appendTo,
     query,
+    listLogs,
     visible,
     expanded,
     search,

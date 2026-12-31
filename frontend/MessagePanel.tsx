@@ -94,6 +94,7 @@ export function MessagePanel({
     receiveView,
     direction,
     show,
+    listLogs,
     visible,
     messageFilter,
     matchCase,
@@ -222,17 +223,17 @@ export function MessagePanel({
                 className="match-count"
                 title={tr("匹配 {{shown}} / 共 {{total}} 条", {
                   shown: visible.length,
-                  total: c.logs.length,
+                  total: listLogs.length,
                 })}
               >
                 <span>
                   {tr("匹配 {{shown}} / 共 {{total}} 条", {
                     shown: visible.length,
-                    total: c.logs.length,
+                    total: listLogs.length,
                   })}
                 </span>
                 <span>
-                  {visible.length} / {c.logs.length}
+                  {visible.length} / {listLogs.length}
                 </span>
               </span>
               {(messageFilter || matchCase || regex) && (
@@ -415,7 +416,7 @@ export function MessagePanel({
             clearFilters={clearMessageFilters}
             receiveView={receiveView}
             searchStatus={searching ? tr("正在搜索…") : timedOut ? "" : undefined}
-            hasLogs={c.logs.length > 0}
+            hasLogs={listLogs.length > 0}
             emptyState={
               !c.online ? (
                 <EmptyState icon={Power} title={tr("未连接")}>

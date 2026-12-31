@@ -329,8 +329,7 @@ export class MessageStatsStore {
   }
 
   setManualOffline(id: string) {
-    if (!id) return;
-    this.get(id).setManualOffline();
+    this.map.get(id)?.setManualOffline();
   }
 
   recordUnexpectedDisconnect(id: string) {

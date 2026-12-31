@@ -124,6 +124,7 @@ export function SideDetail({
     return () => window.removeEventListener("keydown", escape);
   }, [toggle, overlay, m, panel.expanded, panel.setExpanded]);
   if (overlay && !m) return null;
+  const evicted = !archive && m && !logs.some((row) => row.id === m.id);
   const hidden = !archive && m && !visible.some((row) => row.id === m.id);
   const view = m?.sent ? (m.binary ? "Hex" : "Text") : receiveView;
   return (
@@ -186,11 +187,11 @@ export function SideDetail({
         ) : (
           <>
             <div className="inspect-summary">
-              {hidden && (
+              {(evicted || hidden) && (
                 <p role="status">
-                  {logs.some((row) => row.id === m.id)
-                    ? tr("已被筛选隐藏，显示快照")
-                    : tr("已从实时缓存淘汰，显示快照")}
+                  {evicted
+                    ? tr("已从实时缓存淘汰，显示快照")
+                    : tr("已被筛选隐藏，显示快照")}
                 </p>
               )}
               <div className="detail-meta">
