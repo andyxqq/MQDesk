@@ -2,6 +2,24 @@
 
 ## Unreleased · 未发布
 
+## v0.4.0
+
+[v0.4.0 release notes · 发布说明](releases/v0.4.0.md)
+
+- Restore message history on demand and limit cached messages across connections. Pausing keeps the visible list stable.
+- See archive backlog and write failures in the status bar. Filter history by exact topic or preset time range and cancel searches or exports.
+- Keep connection controls on one line and check connection details and traffic in the bottom bar.
+- Sort messages with millisecond precision to keep rapid requests and replies in order.
+- Install signed updates from within MQDesk on macOS and Linux.
+
+### 中文
+
+- 按需恢复各连接的历史消息，限制缓存用量。暂停时保持当前消息列表不变。
+- 底栏显示归档积压和写入失败。历史记录支持精确主题、快捷时间范围筛选，可取消搜索和导出。
+- 连接操作集中在一行，底栏可查看连接信息与收发速率。
+- 按毫秒时间排序，修复跨主题回复可能排在发送记录之前的问题。
+- macOS 和 Linux 支持在应用内安装签名更新。
+
 ## v0.3.0
 
 [v0.3.0 release notes · 发布说明](releases/v0.3.0.md)
