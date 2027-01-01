@@ -270,7 +270,15 @@ go vet ./...
 
 以下命令在 `frontend/` 目录执行。仅运行单元测试可用 `pnpm run test:unit`。
 
-桌面回归测试使用已构建的 EXE 和 WebView2。部分场景使用本地 MQTT Broker 或 EMQX 公共 Broker：
+macOS 在图形桌面下进入 `frontend` 执行以下命令。脚本自动构建前端和带 `desktoptest` 标签的临时 Go 程序，使用独立 SQLite 和临时 WKWebView 会话。截图保存在 `build/screenshots/`。
+
+```sh
+pnpm run test:desktop                 # 示例和 100、1000 两档回放
+pnpm run test:desktop -- --mqtt       # 本地 Aedes 回环、SQLite 和 390 px 归档弹窗
+pnpm run test:desktop -- --debug      # 保留交互窗口，可用 Safari 网页检查器调试
+```
+
+组合使用 `--debug --mqtt` 可加载本地测试连接。退出客户端即可结束调试。Windows 使用已构建的 EXE 和 WebView2，公网 Broker 和空闲性能测试仅支持 Windows。
 
 ```powershell
 pnpm run test:desktop

@@ -12,6 +12,11 @@ import { randomUUID } from "node:crypto";
 import { Aedes } from "aedes";
 import { chromium } from "playwright-core";
 
+if (process.platform === "darwin") {
+  await import("./desktop-mac.mjs");
+  process.exit(0);
+}
+
 const exe = fileURLToPath(new URL("../build/MQDesk.exe", import.meta.url));
 const directory = await mkdtemp(join(tmpdir(), "mqdesk-test-"));
 const measure = process.argv.includes("--measure");

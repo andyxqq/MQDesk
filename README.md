@@ -272,7 +272,15 @@ go vet ./...
 
 Run the following commands from `frontend/`. Use `pnpm run test:unit` for unit tests alone.
 
-Desktop regression tests use a built executable and WebView2. Some scenarios use a local MQTT broker or the public EMQX broker:
+On macOS, run these commands from `frontend` in a graphical session. Each run builds the frontend and a temporary Go binary with the `desktoptest` tag, isolated SQLite data and an ephemeral WKWebView session. Screenshots go to `build/screenshots/`.
+
+```sh
+pnpm run test:desktop                 # sample and 100/1000 replay
+pnpm run test:desktop -- --mqtt       # local Aedes loopback, SQLite and 390 px archive dialog
+pnpm run test:desktop -- --debug      # interactive window for Safari Web Inspector
+```
+
+Combine `--debug --mqtt` for a local test profile. Quit the client to finish. On Windows, use a built EXE and WebView2. Public broker and idle metrics tests are Windows-only.
 
 ```powershell
 pnpm run test:desktop

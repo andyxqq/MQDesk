@@ -360,6 +360,10 @@ func enableCloseToTray(window *mygo.Window, store *storage.Store) {
 	})
 }
 
+var createWindow = func(opts mygo.WindowOptions, _ *storage.Store) *mygo.Window {
+	return mygo.NewWindow(opts)
+}
+
 func main() {
 	prepareDesktop()
 	startup := time.Now()
@@ -417,7 +421,7 @@ func main() {
 			TitleBarHeight:    36,
 			HideWindowButtons: runtime.GOOS == "windows" || runtime.GOOS == "darwin",
 		}
-		window := mygo.NewWindow(opts)
+		window := createWindow(opts, store)
 		// Show the first page even if WebView never reports readiness.
 		fallback := time.AfterFunc(5*time.Second, window.Show)
 		window.OnReadyToShow(func() {
