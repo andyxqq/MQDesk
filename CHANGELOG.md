@@ -2,6 +2,24 @@
 
 ## Unreleased · 未发布
 
+## v0.3.0
+
+[v0.3.0 release notes · 发布说明](releases/v0.3.0.md)
+
+- Inspect messages in the right pane by default. Double-click a row to expand the pane, search the payload, or fold JSON nodes. You can still switch to inline details.
+- Collapse or maximize the publisher without losing your draft. MQDesk remembers your preferred height and collapsed state.
+- Search subscriptions by topic or alias and switch between one-line and two-line rows. The connection header adapts to available space.
+- Limit live message retention per topic, reduce contention between archive queries and writes, and export desktop history in batches to reduce memory use.
+- Read formatted Markdown release notes in the update dialog.
+
+### 中文
+
+- 消息默认在右侧显示详情，双击消息可放大面板。支持搜索正文、折叠 JSON 节点，也可切回行内展开。
+- 发送区可折叠或最大化，切换时保留草稿，并记住面板高度和折叠状态。
+- 可按主题或别名搜索订阅，切换单行或双行显示。顶部连接信息会根据可用宽度自动换行。
+- 限制单个主题的实时消息缓存，减少历史查询对写入的阻塞。桌面端分批导出历史记录，降低内存占用。
+- 更新弹窗支持显示带格式的 Markdown 发布说明。
+
 ## v0.2.0
 
 [v0.2.0 release notes · 发布说明](releases/v0.2.0.md) — Windows x64, macOS Apple Silicon & Intel x64, Linux x64
