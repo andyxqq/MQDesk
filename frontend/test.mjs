@@ -1,8 +1,52 @@
 import { readFile } from 'node:fs/promises';
 import { chromium } from "playwright-core";
 import assert from "node:assert/strict";
+
+async function testUpdate() {
+  const update = await browser.newPage({viewport: {width:390, height:540}});
+  update.setDefaultTimeout(6000);
+  await update.addInitScript(() => {
+    window.mygo = {
+      platform: 'darwin',
+      channel: receive => ({receive, close() {}}),
+      async call(method, version, channel) {
+        if (method === 'Desktop.GetPreferences') return {theme:'dark', language:'en-US'};
+        if (method === 'Desktop.CheckUpdate') return {version:'9.0.0', size:8388608, installable:true};
+        if (method === 'Desktop.DownloadUpdate') {
+          channel.receive({bytes:4194304, speed:1048576, retry:0});
+          return new Promise(resolve => window.finishDownload = resolve);
+        }
+        if (method === 'Desktop.UpdateBusy') return !window.released;
+        if (method === 'Desktop.InstallUpdate') window.installed = true;
+        return [];
+      },
+    };
+  });
+  await update.goto(new URL('./dist/index.html?theme=dark&lang=en-US', import.meta.url).href);
+  const primary = update.locator('.update-dialog button.primary');
+  await primary.click();
+  await update.getByText('50%', {exact:true}).waitFor();
+  const bar = update.getByRole('progressbar');
+  assert.equal(await bar.evaluate(el => el.position), 0.5);
+  assert.equal(await bar.evaluate(el => el.offsetHeight), 6);
+  for (const theme of ['light', 'dark']) {
+    await update.evaluate(theme => document.documentElement.dataset.theme = theme, theme);
+    assert(await update.locator('.update-progress').evaluate(el => el.scrollWidth <= el.clientWidth));
+  }
+  await update.evaluate(() => window.finishDownload());
+  await primary.click();
+  await update.getByText(/database is in use/).waitFor();
+  assert.equal(await update.evaluate(() => window.installed), undefined);
+  await update.evaluate(() => window.released = true);
+  await primary.click();
+  await update.waitForFunction(() => window.installed);
+  await update.close();
+}
+
 const browser = await chromium.launch({ channel: process.platform === 'darwin' ? 'chrome' : 'msedge' });
 try {
+  await testUpdate();
+
   // Hold configuration and history independently. Only configuration gates the splash.
   const boot = await browser.newPage({viewport: {width:390, height:540}, reducedMotion:'reduce'});
   boot.setDefaultTimeout(3000);

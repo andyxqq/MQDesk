@@ -18,6 +18,30 @@ func TestMacAssetName(t *testing.T) {
 	}
 }
 
+func TestOtherUpdateUsers(t *testing.T) {
+	db, err := os.CreateTemp(t.TempDir(), "database")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer db.Close()
+	exe, err := os.Executable()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if busy, err := otherUpdateUsers(db.Name(), exe); busy || err != nil {
+		t.Fatalf("own handles: busy=%v err=%v", busy, err)
+	}
+	child := exec.Command("/bin/sleep", "30")
+	child.Stdin = db
+	if err := child.Start(); err != nil {
+		t.Fatal(err)
+	}
+	defer func() { child.Process.Kill(); child.Wait() }()
+	if busy, err := otherUpdateUsers(db.Name(), exe); !busy || err != nil {
+		t.Fatalf("shared database: busy=%v err=%v", busy, err)
+	}
+}
+
 func TestMacInstaller(t *testing.T) {
 	if os.Getenv("MQDESK_TEST_DMG") != "1" {
 		t.Skip("set MQDESK_TEST_DMG=1 to mount a temporary DMG")
@@ -62,11 +86,18 @@ echo ready > "$MQDESK_READY_FILE"
 	write(db+".pre-update", "original")
 	// Suppress the modal failure alert during unattended tests.
 	script := strings.ReplaceAll(installScript, "osascript -e", ": -e")
-	for _, mode := range []string{"corrupt", "crash", "success"} {
+	for _, mode := range []string{"corrupt", "busy", "crash", "success"} {
 		t.Run(mode, func(t *testing.T) {
 			hash := digest
 			if mode == "corrupt" {
 				hash = "invalid"
+			}
+			if mode == "busy" {
+				handle, err := os.Open(db)
+				if err != nil {
+					t.Fatal(err)
+				}
+				defer handle.Close()
 			}
 			if mode == "crash" {
 				write(dir+"/fail", "1")
@@ -74,6 +105,9 @@ echo ready > "$MQDESK_READY_FILE"
 			}
 			cmd := exec.Command("/bin/bash", "-xc", script, "test", "999999", app, dmg, hash, db)
 			out, err := cmd.CombinedOutput()
+			if mode == "busy" && !strings.Contains(string(out), "database is in use") {
+				t.Fatalf("missing busy warning: %s", out)
+			}
 			got, _ := os.ReadFile(db)
 			_, old := os.Stat(app + "/old")
 			if mode == "success" {

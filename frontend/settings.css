@@ -302,8 +302,39 @@ dialog.update-dialog > header {
   line-height: 1.6;
 }
 .update-progress progress {
+  display: block;
+  appearance: none;
   width: 100%;
-  accent-color: var(--blue);
+  height: 6px;
+  border: 0;
+  border-radius: 6px;
+  overflow: hidden;
+  background: var(--line);
+}
+.update-progress progress::-webkit-progress-bar {
+  background: var(--line);
+}
+.update-progress progress::-webkit-progress-value {
+  background: var(--blue);
+  border-radius: inherit;
+}
+.update-progress progress::-moz-progress-bar {
+  background: var(--blue);
+  border-radius: inherit;
+}
+.update-progress > div {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 10px;
+  margin-top: 6px;
+  color: var(--mute);
+  font-variant-numeric: tabular-nums;
+}
+.update-progress strong {
+  color: var(--blue);
+}
+.update-progress span:last-child {
+  margin-left: auto;
 }
 .update-dialog footer {
   margin-top: 18px;

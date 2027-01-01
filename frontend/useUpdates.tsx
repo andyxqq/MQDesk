@@ -107,6 +107,10 @@ export function useUpdates() {
   async function install(onExit: boolean) {
     setBusy(true);
     try {
+      if (isMac && await desktopCall<boolean>("UpdateBusy")) {
+        setError("update.busy");
+        return;
+      }
       await desktopCall("InstallUpdate", release!.version, onExit);
       setScheduled(onExit);
       setHidden(onExit);
@@ -210,8 +214,9 @@ export function useUpdates() {
             value={progress.bytes}
           />
           <div>
-            {percent}% · {mb(progress.bytes)} / {mb(release.size)} ·{" "}
-            {mb(progress.speed)}/s
+            <strong>{percent}%</strong>
+            <span>{mb(progress.bytes)} / {mb(release.size)}</span>
+            <span>{mb(progress.speed)}/s</span>
           </div>
         </div>
       ) : (
