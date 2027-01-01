@@ -1,5 +1,10 @@
-import { desktopCall, desktopCallWithSignal, saveFile, type Message } from "./desktop";
-import { messageSize } from "./payload";
+import {
+  desktopCall,
+  desktopCallWithSignal,
+  saveFile,
+  type Message,
+} from "./desktop";
+import { displayPayload, messageSize } from "./payload";
 
 export type ArchiveHealth = {
   enabled: boolean;
@@ -27,6 +32,8 @@ export type ArchiveMessage = Omit<Message, "id" | "stamp"> & {
 };
 export type MessageQuery = {
   topic: string;
+  exactTopic?: string;
+  excludedTopics?: string[];
   exclude?: string;
   matchCase?: boolean;
   regex?: boolean;
@@ -48,6 +55,24 @@ export const clearLiveMessages = (profileId: string) =>
 export const clearMessages = (profileId: string) =>
   desktopCall<void>("ClearMessages", profileId);
 
+export const archiveRanges = {
+  all: "全部",
+  "5m": "最近 5 分钟",
+  "1h": "最近 1 小时",
+  "24h": "最近 24 小时",
+  today: "今天",
+};
+export type ArchiveRange = keyof typeof archiveRanges;
+
+export function archiveBounds(range: ArchiveRange, now = Date.now()) {
+  if (range === "all") return { from: 0, to: 0 };
+  const from =
+    range === "today"
+      ? new Date(now).setHours(0, 0, 0, 0)
+      : now - { "5m": 5, "1h": 60, "24h": 1440 }[range] * 60000;
+  return { from, to: now };
+}
+
 export function formatStamp(d = new Date()) {
   const pad = (n: number) => String(n).padStart(2, "0");
   return `${pad(d.getMonth() + 1)}-${pad(d.getDate())} ${pad(d.getHours())}:${pad(d.getMinutes())}:${pad(d.getSeconds())}.${String(d.getMilliseconds()).padStart(3, "0")}`;
@@ -61,7 +86,12 @@ export async function readMessages(
 ): Promise<ArchiveMessage[]> {
   if (!demo) {
     const rows = signal
-      ? await desktopCallWithSignal<ArchiveMessage[]>("Messages", signal, profileId, query)
+      ? await desktopCallWithSignal<ArchiveMessage[]>(
+          "Messages",
+          signal,
+          profileId,
+          query,
+        )
       : await desktopCall<ArchiveMessage[]>("Messages", profileId, query);
     return rows ?? [];
   }
@@ -102,16 +132,12 @@ export async function readMessages(
     const m = demo[id - 1];
     if (query.direction !== "all" && query.direction !== (m.sent ? "tx" : "rx"))
       continue;
-    if (query.regex) {
-      if (excludeRe && excludeRe.test(m.text)) continue;
-      if (topicRe && !topicRe.test(m.topic) && !topicRe.test(m.text)) continue;
-    } else {
-      const body = normalize(m.text);
-      if (omitted && body.includes(omitted)) continue;
-      if (term && !normalize(m.topic).includes(term) && !body.includes(term))
-        continue;
-    }
-    const full = /^(\d{2})-(\d{2})\s+(\d{2}):(\d{2}):(\d{2})(?:\.(\d{1,3}))?$/.exec(m.stamp);
+    if (query.exactTopic && m.topic !== query.exactTopic) continue;
+    if (query.excludedTopics?.includes(m.topic)) continue;
+    const full =
+      /^(\d{2})-(\d{2})\s+(\d{2}):(\d{2}):(\d{2})(?:\.(\d{1,3}))?$/.exec(
+        m.stamp,
+      );
     const when = new Date(now);
     if (full) {
       const [, mo, day, h, min, s] = full.map(Number);
@@ -124,12 +150,22 @@ export async function readMessages(
       when.setHours(h, min, s, ms);
       if (when > now) when.setDate(when.getDate() - 1);
     }
-    const timestamp = when.getTime();
+    const timestamp = m.timestamp ?? when.getTime();
     if (
       (query.from && timestamp < query.from) ||
       (query.to && timestamp > query.to)
     )
       continue;
+    const payload = m.binary ? displayPayload(m, "Text") : m.text;
+    if (query.regex) {
+      if (excludeRe && excludeRe.test(payload)) continue;
+      if (topicRe && !topicRe.test(m.topic) && !topicRe.test(payload)) continue;
+    } else {
+      const body = normalize(payload);
+      if (omitted && body.includes(omitted)) continue;
+      if (term && !normalize(m.topic).includes(term) && !body.includes(term))
+        continue;
+    }
     rows.push({ ...m, id, timestamp, size: messageSize(m) });
   }
   return rows;
@@ -148,11 +184,16 @@ export async function exportMessages(
   query: MessageQuery,
   format: "json" | "csv",
   demo?: Message[],
+  signal = new AbortController().signal,
 ) {
   const filename = `mqdesk-${name.replace(/[\\/:*?"<>|]/g, "_")}-${Date.now()}.${format}`;
   if (!demo) {
-    const result = await desktopCall<{ count: number; path: string }>(
-      "ExportMessages", profileId, query, filename,
+    const result = await desktopCallWithSignal<{ count: number; path: string }>(
+      "ExportMessages",
+      signal,
+      profileId,
+      query,
+      filename,
     );
     return { ...result, canceled: !result.path, filename };
   }
@@ -192,6 +233,8 @@ export async function exportMessages(
   const blob = new Blob(chunks, {
     type: csv ? "text/csv;charset=utf-8" : "application/json",
   });
-  const saved = await saveFile(filename, await blob.text(), blob.type);
+  const content = await blob.text();
+  signal.throwIfAborted();
+  const saved = await saveFile(filename, content, blob.type);
   return { count, canceled: saved.canceled, path: saved.path, filename };
 }

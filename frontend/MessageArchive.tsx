@@ -1,5 +1,5 @@
 import { EmptyState } from "./EmptyState";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import {
   ArrowDownLeft,
   ArrowUpRight,
@@ -11,7 +11,7 @@ import {
   X,
 } from "lucide-react";
 import { Modal } from "./Modal";
-import { DateTimePicker } from "./DateTimePicker";
+import { DateTimePicker, toValue } from "./DateTimePicker";
 import {
   DetailCollapse,
   Marked,
@@ -28,6 +28,9 @@ import {
   type View,
 } from "./payload";
 import {
+  archiveBounds,
+  archiveRanges,
+  type ArchiveRange,
   clearMessages,
   exportMessages,
   formatStamp,
@@ -79,8 +82,19 @@ export function MessageArchive({
   const [excludeOpen, setExcludeOpen] = useState(false);
   const [matchCase, setMatchCase] = useState(false);
   const [regex, setRegex] = useState(false);
-  const [from, setFrom] = useState("");
-  const [to, setTo] = useState("");
+  const [exactTopic, setExactTopic] = useState("");
+  const [excluded, setExcluded] = useState("");
+  const [range, setRange] = useState<ArchiveRange | "custom">("all");
+  const [{ from: start, to: end }, setBounds] = useState(() =>
+    archiveBounds("all"),
+  );
+  const from = start ? toValue(new Date(start)) : "";
+  const to = end ? toValue(new Date(end)) : "";
+  const searchController = useRef<AbortController | null>(null);
+  const [exportController, setExportController] =
+    useState<AbortController | null>(null);
+  const [elapsed, setElapsed] = useState<number | null>(null);
+  const [canceled, setCanceled] = useState(false);
   const [direction, setDirection] = useState<MessageQuery["direction"]>("all");
   const [view, setView] = useState<View>(defaultView);
   const [pageSize, setPageSize] = useState<number>(50);
@@ -94,8 +108,18 @@ export function MessageArchive({
   const [notice, setNotice] = useState("");
   const [confirming, setConfirming] = useState(false);
   const [busy, setBusy] = useState(false);
-  const start = from ? Date.parse(from) : 0;
-  const end = to ? Date.parse(to) + 59999 : 0;
+  function chooseRange(next: ArchiveRange) {
+    setRange(next);
+    setBounds(archiveBounds(next));
+    setPages([0]);
+  }
+
+  function customRange(field: "from" | "to", value: string) {
+    setRange("custom");
+    const bound = value ? Date.parse(value) + (field === "to" ? 59999 : 0) : 0;
+    setBounds((previous) => ({ ...previous, [field]: bound }));
+    setPages([0]);
+  }
   const invalid = !!to && !!from && start > end;
   const before = pages[pages.length - 1];
   const {
@@ -110,6 +134,8 @@ export function MessageArchive({
     [],
   );
   const hasFilters = !!(
+    exactTopic ||
+    excluded ||
     topic ||
     exclude ||
     matchCase ||
@@ -128,47 +154,65 @@ export function MessageArchive({
     limit: pageSize + 1,
   };
 
+  const query: MessageQuery = {
+    ...baseQuery,
+    topic,
+    exclude,
+    exactTopic,
+    excludedTopics: excluded.split("\n").filter(Boolean),
+    matchCase,
+    regex,
+    from: start,
+    to: end,
+    direction,
+  };
+
   useEffect(() => {
-    if (invalid || badQuery || badExclude) return;
-    let active = true;
-    if (!demo) setLoading(true);
+    setCanceled(false);
     setError("");
+    setElapsed(null);
+    if (invalid || badQuery || badExclude) {
+      setRows([]);
+      setLoading(false);
+      return;
+    }
+    const controller = new AbortController();
+    searchController.current = controller;
+    const { signal } = controller;
+    if (!demo) setLoading(true);
     const timer = window.setTimeout(
       async () => {
+        if (signal.aborted) return;
+        const started = performance.now();
         try {
           const result = await readMessages(
             profileId,
-            {
-              ...baseQuery,
-              topic,
-              exclude,
-              matchCase,
-              regex,
-              from: start,
-              to: end,
-              direction,
-              before,
-            },
+            { ...query, before },
             demo,
+            signal,
           );
-          if (active) setRows(result);
+          if (signal.aborted) return;
+          setRows(result);
+          setElapsed(Math.round(performance.now() - started));
         } catch (reason) {
-          if (active)
+          if (!signal.aborted)
             setError(tr("读取消息失败：{{error}}", { error: String(reason) }));
         } finally {
-          if (active) setLoading(false);
+          if (!signal.aborted) setLoading(false);
         }
       },
       demo ? 0 : 150,
     );
     return () => {
-      active = false;
+      controller.abort();
       window.clearTimeout(timer);
     };
   }, [
     profileId,
     topic,
     exclude,
+    exactTopic,
+    excluded,
     matchCase,
     regex,
     start,
@@ -198,7 +242,24 @@ export function MessageArchive({
 
   function download(query: MessageQuery) {
     run(async () => {
-      const result = await exportMessages(profileId, name, query, format, demo);
+      const controller = new AbortController();
+      setExportController(controller);
+      let result;
+      try {
+        result = await exportMessages(
+          profileId,
+          name,
+          query,
+          format,
+          demo,
+          controller.signal,
+        );
+      } catch (reason) {
+        if (controller.signal.aborted) return tr("已取消导出");
+        throw reason;
+      } finally {
+        setExportController(null);
+      }
       if (result.canceled) return tr("已取消导出");
       if (!result.count) return tr("没有可导出的消息");
       return result.path !== result.filename
@@ -216,10 +277,10 @@ export function MessageArchive({
     setExcludeOpen(false);
     setMatchCase(false);
     setRegex(false);
-    setFrom("");
-    setTo("");
+    setExactTopic("");
+    setExcluded("");
     setDirection("all");
-    setPages([0]);
+    chooseRange("all");
   }
 
   function toggleRow(id: number, isOpen: boolean) {
@@ -279,14 +340,27 @@ export function MessageArchive({
         </div>
         <div className="grow" />
         <div className="archive-range">
+          <select
+            aria-label={tr("时间范围")}
+            value={range}
+            onChange={(e) => chooseRange(e.target.value as ArchiveRange)}
+          >
+            {Object.entries(archiveRanges).map(([key, label]) => (
+              <option key={key} value={key}>
+                {tr(label)}
+              </option>
+            ))}
+            {range === "custom" && (
+              <option disabled value="custom">
+                {tr("自定义")}
+              </option>
+            )}
+          </select>
           <DateTimePicker
             label={tr("开始时间")}
             value={from}
             defaultTime={[0, 0]}
-            onChange={(next) => {
-              setFrom(next);
-              setPages([0]);
-            }}
+            onChange={(next) => customRange("from", next)}
           />
           <span className="archive-range-sep" aria-hidden="true">
             –
@@ -295,10 +369,7 @@ export function MessageArchive({
             label={tr("结束时间")}
             value={to}
             defaultTime={[23, 59]}
-            onChange={(next) => {
-              setTo(next);
-              setPages([0]);
-            }}
+            onChange={(next) => customRange("to", next)}
           />
         </div>
         <select
@@ -352,9 +423,13 @@ export function MessageArchive({
           .*
         </button>
         <button
-          className={excludeOpen || exclude ? "icon active" : "icon"}
-          title={tr("内容排除")}
-          aria-label={tr("内容排除")}
+          className={
+            excludeOpen || exclude || exactTopic || excluded
+              ? "icon active"
+              : "icon"
+          }
+          title={tr("主题筛选和内容排除")}
+          aria-label={tr("主题筛选和内容排除")}
           aria-expanded={excludeOpen}
           onClick={() => setExcludeOpen(!excludeOpen)}
         >
@@ -383,37 +458,77 @@ export function MessageArchive({
         )}
       </header>
       <div className="message-filters">
-        {excludeOpen ? (
-          <label className="search">
-            <input
-              autoFocus
-              type="search"
-              aria-invalid={badExclude}
-              aria-label={tr("内容排除")}
-              placeholder={tr("隐藏正文包含该内容的消息")}
-              value={exclude}
-              onChange={(e) => {
-                setExclude(e.target.value);
-                setPages([0]);
-              }}
-            />
-          </label>
-        ) : (
-          exclude && (
-            <button
-              className="chip"
-              title={exclude}
-              onClick={() => {
-                setExclude("");
-                setPages([0]);
-              }}
-            >
-              <span>
-                {tr("内容排除")} · {exclude}
-              </span>
-              <X />
-            </button>
-          )
+        {[
+          {
+            label: "内容排除",
+            placeholder: "隐藏正文包含该内容的消息",
+            value: exclude,
+            update: setExclude,
+            autoFocus: true,
+            invalid: badExclude,
+          },
+          { label: "精确主题", value: exactTopic, update: setExactTopic },
+          {
+            label: "排除主题（每行一个）",
+            value: excluded,
+            update: setExcluded,
+            multiline: true,
+          },
+        ].map(
+          ({
+            label,
+            placeholder,
+            value,
+            update,
+            autoFocus,
+            invalid,
+            multiline,
+          }) => {
+            const change = (next: string) => {
+              update(next);
+              setPages([0]);
+            };
+            const props = {
+              value,
+              placeholder: tr(placeholder ?? label),
+              autoFocus,
+              "aria-invalid": invalid,
+              "aria-label": tr(label),
+            };
+            if (excludeOpen)
+              return (
+                <label key={label} className="search">
+                  {multiline ? (
+                    <textarea
+                      {...props}
+                      rows={1}
+                      onChange={(e) => change(e.target.value)}
+                    />
+                  ) : (
+                    <input
+                      {...props}
+                      type="search"
+                      onChange={(e) => change(e.target.value)}
+                    />
+                  )}
+                </label>
+              );
+            return (
+              value && (
+                <button
+                  key={label}
+                  className="chip"
+                  title={value}
+                  onClick={() => change("")}
+                >
+                  <span>
+                    {tr(label)} · {value.split("\n").join(", ")}
+                  </span>
+                  <X />
+                </button>
+              )
+            );
+          },
         )}
         {badQuery && <span role="alert">{tr("搜索正则表达式无效")}</span>}
         {badExclude && <span role="alert">{tr("排除正则表达式无效")}</span>}
@@ -422,9 +537,11 @@ export function MessageArchive({
         )}
       </div>
       {!real && (
-        <p className="archive-demo-note">{tr("演示连接仅显示当前实时消息。")}</p>
+        <p className="archive-demo-note">
+          {tr("演示连接仅显示当前实时消息。")}
+        </p>
       )}
-      <div className="gridrow headings archive-grid">
+      <div className="gridrow headings">
         <span>{tr("时间")}</span>
         <span>{tr("方向")}</span>
         <span>{tr("主题 / 消息内容")}</span>
@@ -445,12 +562,29 @@ export function MessageArchive({
           <div className="empty" role="alert">
             {error}
           </div>
+        ) : canceled ? (
+          <div className="empty" role="status">
+            {tr("已取消搜索")}
+          </div>
         ) : loading ? (
           <div className="empty" role="status">
             {tr("正在读取消息…")}
+            <button
+              className="btn"
+              onClick={() => {
+                searchController.current?.abort();
+                setCanceled(true);
+                setRows([]);
+                setLoading(false);
+              }}
+            >
+              {tr("取消搜索")}
+            </button>
           </div>
         ) : !rows.length ? (
-          <div role="status"><EmptyState title={tr("暂无匹配消息")} /></div>
+          <div role="status">
+            <EmptyState title={tr("暂无匹配消息")} />
+          </div>
         ) : (
           rows.slice(0, pageSize).map((m) => {
             const stamp = formatStamp(new Date(m.timestamp));
@@ -485,7 +619,7 @@ export function MessageArchive({
                 }
               >
                 <summary
-                  className="gridrow entry archive-grid"
+                  className="gridrow entry"
                   onDoubleClick={sideMode ? maximize : undefined}
                   aria-pressed={sideMode ? selected : undefined}
                   onClick={(e) => {
@@ -501,7 +635,9 @@ export function MessageArchive({
                   </span>
                   <div className="payload">
                     <strong title={m.topic}>
-                      {m.retain && <small className="retain-flag">Retain</small>}
+                      {m.retain && (
+                        <small className="retain-flag">Retain</small>
+                      )}
                       <span className="topic-tail">
                         <code dir="ltr">
                           <Marked text={m.topic} matcher={matcher} />
@@ -510,7 +646,9 @@ export function MessageArchive({
                     </strong>
                     <div
                       className={
-                        active ? "payload-preview is-collapsed" : "payload-preview"
+                        active
+                          ? "payload-preview is-collapsed"
+                          : "payload-preview"
                       }
                       aria-hidden={active || undefined}
                     >
@@ -550,7 +688,12 @@ export function MessageArchive({
       </div>
       <footer className="archive-footer">
         <div className="archive-pages">
-          <button className="btn" onClick={() => setPages([0])}>
+          <button
+            className="btn"
+            onClick={() =>
+              range === "custom" ? setPages([0]) : chooseRange(range)
+            }
+          >
             {tr("刷新")}
           </button>
           <select
@@ -569,7 +712,18 @@ export function MessageArchive({
             ))}
           </select>
           <span role="status">
-            {tr("第 {{page}} 页", { page: pages.length })}
+            <span>{tr("第 {{page}} 页", { page: pages.length })}</span>
+            {elapsed !== null && (
+              <>
+                {" · "}
+                {tr("已加载 {{count}} 条", {
+                  count: Math.min(rows.length, pageSize),
+                })}
+                {" · "}
+                {elapsed} ms ·{" "}
+                {rows.length > pageSize ? tr("还有下一页") : tr("已到末页")}
+              </>
+            )}
           </span>
           <button
             className="btn"
@@ -588,6 +742,11 @@ export function MessageArchive({
         </div>
         <div className="archive-export">
           <p role="status">{notice}</p>
+          {exportController && (
+            <button className="btn" onClick={() => exportController.abort()}>
+              {tr("取消导出")}
+            </button>
+          )}
           <select
             aria-label={tr("导出格式")}
             value={format}
@@ -606,18 +765,7 @@ export function MessageArchive({
           <button
             className="btn primary"
             disabled={busy || invalid || badQuery || badExclude}
-            onClick={() =>
-              download({
-                ...baseQuery,
-                topic,
-                exclude,
-                matchCase,
-                regex,
-                from: start,
-                to: end,
-                direction,
-              })
-            }
+            onClick={() => download(query)}
           >
             {tr("导出筛选结果")}
           </button>

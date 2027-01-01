@@ -20,18 +20,20 @@ type MessagePolicy struct {
 }
 
 type MessageQuery struct {
-	export    bool
-	Startup   bool   `json:"startup"`
-	Live      bool   `json:"live"`
-	Topic     string `json:"topic"`
-	Exclude   string `json:"exclude"`
-	MatchCase bool   `json:"matchCase"`
-	Regex     bool   `json:"regex"`
-	From      int64  `json:"from"`
-	To        int64  `json:"to"`
-	Direction string `json:"direction"`
-	Before    int64  `json:"before"`
-	Limit     int    `json:"limit"`
+	export         bool
+	Startup        bool     `json:"startup"`
+	Live           bool     `json:"live"`
+	Topic          string   `json:"topic"`
+	ExactTopic     string   `json:"exactTopic"`
+	ExcludedTopics []string `json:"excludedTopics"`
+	Exclude        string   `json:"exclude"`
+	MatchCase      bool     `json:"matchCase"`
+	Regex          bool     `json:"regex"`
+	From           int64    `json:"from"`
+	To             int64    `json:"to"`
+	Direction      string   `json:"direction"`
+	Before         int64    `json:"before"`
+	Limit          int      `json:"limit"`
 }
 
 type Message struct {
@@ -51,6 +53,7 @@ type pendingMessage struct {
 	timestamp int64
 	msg       mqtt.Message
 	flush     chan error
+	canceled  <-chan struct{}
 }
 
 func (s *Store) openMessages() error {
@@ -164,13 +167,27 @@ func (s *Store) RecordMessage(profileID string, msg mqtt.Message) {
 
 // A marker in the same FIFO waits for every preceding commit, including a partial batch.
 func (s *Store) flushMessages() error {
+	return s.flushMessagesContext(context.Background())
+}
+
+func (s *Store) flushMessagesContext(ctx context.Context) error {
 	if s.queue == nil {
 		return sql.ErrConnDone
 	}
+	// Only a reader that receives the result can consume a pending write error.
 	done := make(chan error)
-	s.queue <- pendingMessage{flush: done}
-	s.health.observeQueue()
-	return <-done
+	select {
+	case <-ctx.Done():
+		return ctx.Err()
+	case s.queue <- pendingMessage{flush: done, canceled: ctx.Done()}:
+		s.health.observeQueue()
+	}
+	select {
+	case <-ctx.Done():
+		return ctx.Err()
+	case err := <-done:
+		return err
+	}
 }
 
 func (s *Store) writeMessages(queue <-chan pendingMessage) {
@@ -205,8 +222,11 @@ func (s *Store) writeMessages(queue <-chan pendingMessage) {
 			}
 		}
 		if item.flush != nil {
-			item.flush <- failure
-			failure = nil
+			select {
+			case item.flush <- failure:
+				failure = nil
+			case <-item.canceled:
+			}
 		}
 	}
 }
@@ -337,6 +357,9 @@ func (s *Store) Messages(profileID string, q MessageQuery) ([]Message, error) {
 }
 
 func (s *Store) MessagesContext(ctx context.Context, profileID string, q MessageQuery) ([]Message, error) {
+	if err := ctx.Err(); err != nil {
+		return nil, err
+	}
 	if q.Limit < 1 || q.Limit > 501 || q.Before < 0 {
 		return nil, errors.New("消息分页参数无效")
 	}
@@ -393,7 +416,7 @@ func (s *Store) MessagesContext(ctx context.Context, profileID string, q Message
 		s.messageMu.RUnlock()
 	} else {
 		defer s.messageMu.RUnlock()
-		if err := s.flushMessages(); err != nil {
+		if err := s.flushMessagesContext(ctx); err != nil {
 			return nil, err
 		}
 	}
@@ -408,9 +431,15 @@ func (s *Store) MessagesContext(ctx context.Context, profileID string, q Message
 		query += ` AND id>COALESCE((SELECT last_id FROM live_message_clear WHERE profile_id=?),0)`
 		args = append(args, profileID)
 	}
-	if q.Topic != "" && !goFilter {
-		query += ` AND (instr(topic,?)>0 OR instr(payload,CAST(? AS BLOB))>0)`
-		args = append(args, q.Topic, q.Topic)
+	if q.ExactTopic != "" {
+		query += " AND topic=?"
+		args = append(args, q.ExactTopic)
+	}
+	if n := len(q.ExcludedTopics); n > 0 {
+		query += " AND topic NOT IN (?" + strings.Repeat(",?", n-1) + ")"
+		for _, topic := range q.ExcludedTopics {
+			args = append(args, topic)
+		}
 	}
 	if q.From != 0 {
 		query += ` AND timestamp>=?`
@@ -436,6 +465,10 @@ func (s *Store) MessagesContext(ctx context.Context, profileID string, q Message
 		query += " AND timestamp>=?"
 		args = append(args, time.Now().Add(-time.Duration(days)*24*time.Hour).UnixMilli())
 	}
+	if q.Topic != "" && !goFilter {
+		query += ` AND (instr(topic,?)>0 OR instr(payload,CAST(? AS BLOB))>0)`
+		args = append(args, q.Topic, q.Topic)
+	}
 	cancel := func() {}
 	if goFilter {
 		ctx, cancel = context.WithTimeout(ctx, 3*time.Second)
@@ -446,21 +479,30 @@ func (s *Store) MessagesContext(ctx context.Context, profileID string, q Message
 		sqlQuery += ` LIMIT ?`
 		args = append(args, q.Limit)
 	}
+	searchError := func(err error) error {
+		if goFilter && errors.Is(ctx.Err(), context.DeadlineExceeded) {
+			return errors.New("搜索超时，请缩小时间范围或简化表达式")
+		}
+		if ctx.Err() != nil {
+			return ctx.Err()
+		}
+		return err
+	}
 	rows, err := s.archiveReader.QueryContext(ctx, sqlQuery, args...)
 	if err != nil {
-		return nil, err
+		return nil, searchError(err)
 	}
 	defer rows.Close()
 	remaining := 16 << 20 // Same byte budget as appendLiveMessages.
 	result := []Message{}
 	for rows.Next() {
-		if goFilter && ctx.Err() != nil {
-			return nil, errors.New("搜索超时，请缩小时间范围或简化表达式")
+		if ctx.Err() != nil {
+			break
 		}
 		var m Message
 		var payload any
 		if err := rows.Scan(&m.ID, &m.Timestamp, &m.Sent, &m.Topic, &m.QoS, &m.Retain, &payload); err != nil {
-			return nil, err
+			return nil, searchError(err)
 		}
 		switch v := payload.(type) {
 		case string:
@@ -493,8 +535,8 @@ func (s *Store) MessagesContext(ctx context.Context, profileID string, q Message
 			break
 		}
 	}
-	if goFilter && ctx.Err() != nil {
-		return nil, errors.New("搜索超时，请缩小时间范围或简化表达式")
+	if err := searchError(rows.Err()); err != nil {
+		return nil, err
 	}
-	return result, rows.Err()
+	return result, nil
 }

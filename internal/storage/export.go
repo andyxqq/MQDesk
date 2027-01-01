@@ -53,7 +53,7 @@ func (s *Store) ExportMessages(ctx context.Context, profile string, q MessageQue
 		if err := ctx.Err(); err != nil {
 			return 0, err
 		}
-		rows, err := s.Messages(profile, q)
+		rows, err := s.MessagesContext(ctx, profile, q)
 		if err != nil {
 			return 0, err
 		}
@@ -61,6 +61,9 @@ func (s *Store) ExportMessages(ctx context.Context, profile string, q MessageQue
 			break
 		}
 		for _, m := range rows {
+			if err := ctx.Err(); err != nil {
+				return 0, err
+			}
 			row := exportRow{time.UnixMilli(m.Timestamp).UTC().Format("2006-01-02T15:04:05.000Z"), "rx", m.Topic, m.QoS, m.Retain, m.Size, "utf-8", m.Text}
 			if m.Sent {
 				row.Direction = "tx"

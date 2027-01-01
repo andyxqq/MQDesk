@@ -460,7 +460,30 @@ try {
     for (const archive of [false, true]) {
       if (archive) {
         await button('历史消息').click();
-        await view.locator('.archive-results summary').first().click();
+        const firstRow = view.locator('.archive-results summary').first();
+        await firstRow.waitFor();
+        const panel = view.locator('.message-panel');
+        for (const width of [980, 720, 390]) {
+          await panel.evaluate((el, w) => { el.style.width = w + 'px'; }, width);
+          const bounds = await firstRow.evaluate(row => {
+            const time = row.querySelector('time');
+            const direction = row.querySelector('.rx, .tx');
+            const text = document.createRange();
+            text.selectNodeContents(time);
+            return {
+              timeVisible: time.offsetWidth > 0,
+              timeEnd: text.getBoundingClientRect().right,
+              directionStart: direction.getBoundingClientRect().left,
+              directionEnd: direction.getBoundingClientRect().right,
+              payloadStart: row.querySelector('.payload').getBoundingClientRect().left,
+            };
+          });
+          assert.equal(bounds.timeVisible, width > 610);
+          assert(bounds.timeEnd + 4 <= bounds.directionStart, 'timestamp overlaps direction at ' + width);
+          assert(bounds.directionEnd <= bounds.payloadStart, 'direction overlaps topic at ' + width);
+        }
+        await panel.evaluate(el => el.style.removeProperty('width'));
+        await firstRow.click();
       }
       const source = view.locator(archive ? '.archive-results details[open] code' : 'article.expanded .payload strong').first();
       const topic = await source.textContent();
@@ -1531,6 +1554,17 @@ try {
     window.mygo = {
       channel: receive => ({ receive, closes: 0, close() { this.closes++; } }),
       callWith(method, args, { signal }) {
+        if (method === 'Desktop.ExportMessages') {
+          window.exportSignal = signal;
+          if (window.holdExport) return new Promise((_, reject) =>
+            signal.addEventListener('abort', () => reject(signal.reason)));
+        }
+        if (method === 'Desktop.Messages' && !args[1].live) {
+          window.historyQuery = args[1];
+          if (args[1].topic === 'slow') return new Promise(resolve => {
+            window.slowHistory = { signal, resolve };
+          });
+        }
         // Allow a late reply even after abort to exercise the generation guard too.
         (window.restoreSignals ??= []).push(signal);
         return this.call(method, ...args);
@@ -1784,8 +1818,65 @@ try {
   await btn('501 条新消息').click();
   await page.locator('.messages[data-message-count="500"]').waitFor();
   await btn('历史消息').click();
+  const range = page.getByLabel('时间范围', {exact:true});
+  await range.selectOption('5m');
+  await page.waitForFunction(() => window.historyQuery?.to - window.historyQuery?.from === 300000);
+  const snapshot = await page.evaluate(() => window.historyQuery.to);
+  await page.getByText('已加载 50 条', {exact:false}).first().waitFor();
   await btn('下一页').click();
   await page.getByText('第 2 页', {exact:true}).waitFor();
+  await page.waitForFunction(() => window.historyQuery.before === 452);
+  assert.equal(await page.evaluate(() => window.historyQuery.to), snapshot);
+  await btn('导出筛选结果').click();
+  await page.waitForFunction(end => window.archiveRequest?.[1].to === end, snapshot);
+  assert.equal(await page.evaluate(() => window.archiveRequest[1].before), 0);
+  await page.locator('.archive-pages button').first().click();
+  await page.waitForFunction(end => window.historyQuery.to > end, snapshot);
+  for (const [preset, hours] of [['1h', 1], ['24h', 24]]) {
+    await range.selectOption(preset);
+    await page.waitForFunction(h => window.historyQuery.to - window.historyQuery.from === h * 3600000, hours);
+  }
+  const unchangedEnd = await page.evaluate(() => window.historyQuery.to);
+  await page.locator('.archive-range .dt-clear').first().click();
+  assert.equal(await range.inputValue(), 'custom');
+  await page.waitForFunction(() => !window.historyQuery.from && window.historyQuery.to > 0);
+  assert.equal(await page.evaluate(() => window.historyQuery.to), unchangedEnd);
+  await range.selectOption('today');
+  await page.waitForFunction(() => window.historyQuery.from === new Date(window.historyQuery.to).setHours(0,0,0,0));
+  await range.selectOption('all');
+  await page.waitForFunction(() => !window.historyQuery.to && !window.historyQuery.from);
+  const searchHistory = page.locator('[data-archive-search]');
+  await searchHistory.fill('slow');
+  await page.waitForFunction(() => window.slowHistory);
+  await btn('取消搜索').click();
+  assert.ok(await page.evaluate(() => window.slowHistory.signal.aborted));
+  await page.evaluate(() => { window.slowHistory.resolve([]); window.slowHistory = null; });
+  await btn('刷新').click();
+  await page.waitForFunction(() => window.slowHistory);
+  await searchHistory.fill('unique');
+  await page.locator('.archive-results code').filter({hasText:'unique'}).waitFor();
+  assert.ok(await page.evaluate(() => window.slowHistory.signal.aborted));
+  await page.evaluate(() => window.slowHistory.resolve([]));
+  await page.evaluate(() => { window.slowHistory = null; });
+  await searchHistory.fill('slow');
+  await page.waitForFunction(() => window.slowHistory);
+  await btn('消息记录').click();
+  await page.waitForFunction(() => window.slowHistory.signal.aborted);
+  await page.evaluate(() => window.slowHistory.resolve([]));
+  await btn('历史消息').click();
+  await btn('主题筛选和内容排除').click();
+  await page.getByPlaceholder('精确主题').fill('unique');
+  await page.getByPlaceholder('排除主题（每行一个）').fill('A\nB');
+  await page.waitForFunction(() => window.historyQuery.exactTopic === 'unique' && window.historyQuery.excludedTopics.join() === 'A,B');
+  await page.evaluate(() => { window.holdExport = true; });
+  await btn('导出筛选结果').click();
+  await searchHistory.fill('unique');
+  await page.waitForFunction(() => window.historyQuery.topic === 'unique' && window.historyQuery.exactTopic === 'unique');
+  assert.equal(await page.evaluate(() => window.exportSignal.aborted), false);
+  await btn('取消导出').click();
+  assert.ok(await page.evaluate(() => window.exportSignal.aborted));
+  await page.evaluate(() => { window.holdExport = false; window.archiveRequest = null; });
+  await page.locator('.archive-header').getByRole('button',{name:'重置'}).click();
   await btn('导出全部').click();
   await page.waitForFunction(() => window.archiveRequest?.[2].endsWith('.json'));
   assert.equal(await page.evaluate(() => window.archiveRequest[1].topic), '');

@@ -168,8 +168,12 @@ aside .subs {
   font: 10px/11px var(--mono);
   color: var(--mute);
 }
+.message-panel .message-archive {
+  /* Archive timestamps include the date and milliseconds on one line. */
+  --message-meta-columns: 144px 76px;
+}
 .message-panel .log .gridrow {
-  grid-template-columns: 108px 64px minmax(0, 1fr) 36px 60px 16px;
+  grid-template-columns: var(--message-meta-columns, 108px 64px) minmax(0, 1fr) 36px 60px 16px;
 }
 .log .detail {
   margin-left: 142px;
@@ -199,7 +203,7 @@ aside .subs {
 }
 @container messages (max-width: 800px) {
   .message-panel .log .gridrow {
-    grid-template-columns: 94px 56px minmax(0, 1fr) 30px 48px 14px;
+    grid-template-columns: var(--message-meta-columns, 94px 56px) minmax(0, 1fr) 30px 48px 14px;
     gap: 5px;
     padding-inline: 10px;
   }

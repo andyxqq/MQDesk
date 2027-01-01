@@ -919,6 +919,36 @@ export const enMessages: Record<string, string> = {
   "z_oa7_gkj": "Port",
   // 第 {{index}} 条记录：{{error}}
   "z_obw_w_3f_3f_2x_32_2s_2t_3c_3h_3h_w_kf5_rlc_itx_1ee2_3f_3f_2t_36_36_33_36_3h_3h": "Record {{index}}: {{error}}",
+  // 最近 5 分钟
+  "z_kcg_sep_w_1h_w_g7a_tcv": "Last 5 minutes",
+  // 最近 1 小时
+  "z_kcg_sep_w_1d_w_i6n_k52": "Last hour",
+  // 最近 24 小时
+  "z_kcg_sep_w_1e_1g_w_i6n_k52": "Last 24 hours",
+  // 今天
+  "z_fka_hm1": "Today",
+  // 时间范围
+  "z_k52_tmc_pvn_h6c": "Time range",
+  // 自定义
+  "z_pnu_i3e_fgp": "Custom",
+  // 主题筛选和内容排除
+  "z_fgb_u54_od7_sg9_gp8_g3p_i49_jo2_tpg": "Topic filters and content exclusion",
+  // 精确主题
+  "z_on2_nse_fgb_u54": "Exact topic",
+  // 排除主题（每行一个）
+  "z_jo2_tpg_fgb_u54_1edk_lan_qx8_feo_ffu_1edl": "Exclude topics (one per line)",
+  // 已取消搜索
+  "z_ik2_gk6_lmw_jrw_opu": "Search canceled",
+  // 取消搜索
+  "z_gk6_lmw_jrw_opu": "Cancel search",
+  // 取消导出
+  "z_gk6_lmw_i64_g6y": "Cancel export",
+  // 已加载 {{count}} 条
+  "z_ik2_gbk_scd_w_3f_3f_2r_33_39_32_38_3h_3h_w_kf5": "Loaded {{count}}",
+  // 还有下一页
+  "z_sew_kcp_fez_feo_u45": "More available",
+  // 已到末页
+  "z_ik2_g8g_kdn_u45": "Last page",
   // 第 {{page}} 页
   "z_obw_w_3f_3f_34_2p_2v_2t_3h_3h_w_u45": "Page {{page}}",
   // 第 {{retries}} 次自动重连
