@@ -1,6 +1,7 @@
 package storage
 
 import (
+	"context"
 	"encoding/json"
 	"strings"
 	"testing"
@@ -8,6 +9,104 @@ import (
 
 	"mqdesk/internal/mqtt"
 )
+
+func TestPendingRestoreDoesNotBlockClear(t *testing.T) {
+	s, err := Open(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer s.Close()
+	// Hold the only reader so clearing races a deterministic slow restore.
+	reader, err := s.archiveReader.Conn(context.Background())
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer reader.Close()
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	done := make(chan error, 1)
+	go func() {
+		_, err := s.MessagesContext(ctx, "a", MessageQuery{Startup: true, Live: true, Limit: 500})
+		done <- err
+	}()
+	deadline := time.Now().Add(2 * time.Second)
+	for s.archiveReader.Stats().WaitCount == 0 {
+		if time.Now().After(deadline) {
+			t.Fatal("restore did not reach reader")
+		}
+		time.Sleep(time.Millisecond)
+	}
+	cleared := make(chan error, 1)
+	go func() { cleared <- s.ClearLiveMessages("a") }()
+	select {
+	case err := <-cleared:
+		if err != nil {
+			t.Fatal(err)
+		}
+	case <-time.After(2 * time.Second):
+		t.Fatal("clear blocked behind pending restore")
+	}
+	cancel()
+	select {
+	case err := <-done:
+		if err != context.Canceled {
+			t.Fatalf("cancelled restore: %v", err)
+		}
+	case <-time.After(2 * time.Second):
+		t.Fatal("cancelled restore still waiting for reader")
+	}
+}
+
+func TestStartupSnapshot(t *testing.T) {
+	dir := t.TempDir()
+	s, err := Open(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := s.SaveProfile(Settings{ID: "a"}, ""); err != nil {
+		t.Fatal(err)
+	}
+	msg := mqtt.Message{Timestamp: time.Now().UnixMilli(), Topic: "same", Text: "same"}
+	s.RecordMessage("a", msg)
+	s.RecordMessage("a", msg)
+	if err := s.Close(); err != nil {
+		t.Fatal(err)
+	}
+	s, err = Open(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer s.Close()
+	if err := s.BeginWorkspace(); err != nil {
+		t.Fatal(err)
+	}
+	s.RecordMessage("a", msg)
+	var q MessageQuery
+	if err := json.Unmarshal([]byte(`{"live":true,"startup":true,"limit":500}`), &q); err != nil {
+		t.Fatal(err)
+	}
+	rows, err := s.Messages("a", q)
+	if err != nil || len(rows) != 2 || rows[0].ID == rows[1].ID {
+		t.Fatalf("startup rows: %v, %v", rows, err)
+	}
+	if all, err := s.Messages("a", MessageQuery{Live: true, Limit: 500}); err != nil || len(all) != 3 {
+		t.Fatalf("live rows: %v, %v", all, err)
+	}
+	s.RecordMessage("a", msg) // Still queued when the WebView reloads.
+	if err := s.BeginWorkspace(); err != nil {
+		t.Fatal(err)
+	}
+	s.RecordMessage("a", msg)
+	if rows, err := s.Messages("a", q); err != nil || len(rows) != 4 {
+		t.Fatalf("reload rows: %v, %v", rows, err)
+	}
+	if err := s.ClearLiveMessages("a"); err != nil {
+		t.Fatal(err)
+	}
+	if rows, err := s.Messages("a", q); err != nil || len(rows) != 0 {
+		t.Fatalf("after clear: %v, %v", rows, err)
+	}
+}
 
 func TestMessages(t *testing.T) {
 	dir := t.TempDir()

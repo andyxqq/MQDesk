@@ -128,7 +128,7 @@ MQDesk 是一款面向物联网与后端开发者的跨平台桌面 MQTT 调试�
 - **多连接并行管理**：支持多级分组与折叠、侧栏连接搜索、**本地置顶**；后台在线连接显示**未读消息数角标（上限 `999+`）**；订阅支持**别名、颜色标签**与单独启停开关。
 - **完整 MQTT 支持**：MQTT 3.1.1 / 5.0，支持 MQTT、MQTTS、WS、WSS 四种传输方式、遗嘱消息（LWT）、Clean Session / Clean Start 与会话过期时间（可查看会话恢复状态）以及自动重连。
 - **原生轻量体验**：Go 后端 + React 前端单文件嵌入，支持**浅色 / 深色 / 跟随系统**主题、**简体中文 / English** 界面切换以及关闭到系统托盘。
-- **Windows 应用内安全更新**：基于 **Ed25519** 签名校验，支持后台下载、断点续传、失败自动回滚（保留 `mqdesk.sqlite3.pre-update`），并自动适配环境变量代理及 Windows 系统代理（PAC / 手动代理 / WPAD）。
+- **Windows、macOS 和 Linux 应用内安全更新**：基于 **Ed25519** 签名校验，支持后台下载、断点续传、失败自动回滚（`.deb` 除外，保留 `mqdesk.sqlite3.pre-update`），并自动适配环境变量代理及 Windows 系统代理（PAC / 手动代理 / WPAD）。
 
 <p align="center">
   <img src="docs/images/connection.png" alt="MQDesk 连接设置：MQTT 5.0、MQTTS、私有 CA 与会话过期配置" width="760">
@@ -143,7 +143,7 @@ MQDesk 是一款面向物联网与后端开发者的跨平台桌面 MQTT 调试�
 - macOS 用户请按芯片选择安装包。Apple Silicon 下载 `macOS-arm64.dmg`，Intel 下载 `macOS-x64.dmg`。打开磁盘映像，将 MQDesk 拖入「应用程序」，然后推出磁盘映像。应用仅使用临时签名，未经 Apple 公证。如果系统阻止首次启动，请先验证下载来源和文件完整性，确认可信后再前往「系统设置 → 隐私与安全性」选择「仍要打开」。
 - Linux x64 安装版（Ubuntu 24.04 或满足依赖的 Debian 系统）在下载目录执行 `sudo apt install ./MQDesk-*-Linux-x64.deb`，自动安装依赖和应用菜单入口。升级时指定新版文件，卸载用 `sudo apt remove mqdesk`。
 - Linux x64 便携版用户解压 `.tar.gz` 后运行 `./MQDesk/MQDesk`。需要 GTK 4.14+ 和 WebKitGTK 6.0（Ubuntu 24.04 可安装 `libgtk-4-1 libwebkitgtk-6.0-4`）。
-- 两个平台均需手动更新，可用 `shasum -a 256 文件名` 对照 `SHA256SUMS.txt`。
+- macOS 从可写目录运行时支持在设置中检查并安装更新。Linux x64 便携版升级需要目录可写，`.deb` 版通过 `pkexec` 授权后由 APT 安装，不支持自动回滚。无法授权时请手动安装，可用 `shasum -a 256 文件名` 对照 `SHA256SUMS.txt`。
 
 如需在 Linux 应用菜单中显示 MQDesk，解压后执行以下命令，并确保桌面会话的 `PATH` 包含 `~/.local/bin`。
 
@@ -270,7 +270,15 @@ go vet ./...
 
 以下命令在 `frontend/` 目录执行。仅运行单元测试可用 `pnpm run test:unit`。
 
-桌面回归测试使用已构建的 EXE 和 WebView2。部分场景使用本地 MQTT Broker 或 EMQX 公共 Broker：
+macOS 在图形桌面下进入 `frontend` 执行以下命令。脚本自动构建前端和带 `desktoptest` 标签的临时 Go 程序，使用独立 SQLite 和临时 WKWebView 会话。截图保存在 `build/screenshots/`。
+
+```sh
+pnpm run test:desktop                 # 示例和 100、1000 两档回放
+pnpm run test:desktop -- --mqtt       # 本地 Aedes 回环、SQLite 和 390 px 归档弹窗
+pnpm run test:desktop -- --debug      # 保留交互窗口，可用 Safari 网页检查器调试
+```
+
+组合使用 `--debug --mqtt` 可加载本地测试连接。退出客户端即可结束调试。Windows 使用已构建的 EXE 和 WebView2，公网 Broker 和空闲性能测试仅支持 Windows。
 
 ```powershell
 pnpm run test:desktop

@@ -35,6 +35,8 @@ export type { Preferences } from "./desktop";
 
 export type SettingsProps = {
   picker: RefObject<HTMLInputElement | null>;
+  statusBar: boolean;
+  onStatusBarChange: (visible: boolean) => void;
   density: string;
   onDensityChange: (value: string) => void;
   tolerant: boolean;
@@ -68,6 +70,8 @@ const themes = {
 
 export function Settings({
   density,
+  statusBar,
+  onStatusBarChange,
   onDensityChange,
   tolerant,
   onToleranceChange,
@@ -302,6 +306,10 @@ export function Settings({
           </select>
         </label>
         <label className="settings-row">
+          <span>{t("statusBar")}</span>
+          <input type="checkbox" checked={statusBar} onChange={event => onStatusBarChange(event.currentTarget.checked)} />
+        </label>
+        <label className="settings-row">
           <span>{tr("消息显示密度")}</span>
           <select value={density} onChange={event => onDensityChange(event.currentTarget.value)}>
             <option value="compact">{tr("紧凑")}</option>
@@ -385,9 +393,10 @@ export function Settings({
       </section>
       {isDesktop && (
         <section className="settings-section">
-          <h3>{tr("全局归档设置")}</h3>
+          <h3 id="archive-policy" tabIndex={-1}>{tr("全局归档设置")}</h3>
           <p>
-            {tr("条数按连接计算。缩短保留期限或减少条数会删除超出限制的历史消息。")}
+            {tr("条数按连接计算。缩短保留期限或减少条数会删除超出限制的历史消息。")}{" "}
+            {t("archiveDisabledHint")}
           </p>
           {policy ? (
             <form

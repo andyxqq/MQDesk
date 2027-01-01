@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import "./testImports.mjs";
 
-const { parseBrokerPaste, brokerAddress } = await import("./brokerAddress.ts");
+const { parseBrokerPaste, brokerAddress, validBrokerHost } = await import("./brokerAddress.ts");
 const { default: i18n } = await import("./i18n.ts");
 const initial = { protocol: "mqtt", host: "", port: "1883", path: "/mqtt" };
 const existing = Object.freeze({
@@ -16,6 +16,19 @@ const existing = Object.freeze({
   clientId: "test",
   caPem: "cert",
   sessionExpiry: 60,
+});
+
+test("manual and legacy hosts cannot expose user info or query strings", () => {
+  for (const host of ["user:secret@host", "host?token=x", "host/path", "host:1883", "[::1]:80", "bad..name"]) {
+    assert.equal(validBrokerHost(host), false);
+    assert.equal(brokerAddress({ ...existing, host }, false), "");
+    assert.equal(brokerAddress({ ...existing, host }), "");
+  }
+  for (const host of ["::1", "[::1]"]) {
+    const source = { ...existing, host, path: "/mqtt?token=private" };
+    assert.equal(brokerAddress(source, false), "wss://[::1]:9001");
+    assert.equal(brokerAddress(source), "wss://[::1]:9001/mqtt?token=private");
+  }
 });
 
 test("new and existing addresses round-trip and undo only restores address fields", () => {

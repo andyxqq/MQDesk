@@ -186,7 +186,8 @@ class ConnectionAccumulator {
     return this.other;
   }
 
-  recordMessages(items: readonly Message[], nowMs: number) {
+  // Restored rows contribute to totals, never to the live five-second window.
+  recordMessages(items: readonly Message[], nowMs: number | null) {
     for (const m of items) {
       const bytes = messageSize(m);
       const sent = !!m.sent;
@@ -197,7 +198,7 @@ class ConnectionAccumulator {
         this.rx++;
         this.rxBytes += bytes;
       }
-      this.window.add(nowMs, sent, bytes);
+      if (nowMs !== null) this.window.add(nowMs, sent, bytes);
       const entry = this.getTopic(m.topic);
       if (sent) {
         entry.txCount++;
@@ -205,9 +206,9 @@ class ConnectionAccumulator {
       } else {
         entry.rxCount++;
         entry.rxBytes += bytes;
-        entry.lastRxAt = nowMs;
+        entry.lastRxAt = nowMs ?? Math.max(entry.lastRxAt, m.timestamp ?? 0);
       }
-      entry.window.add(nowMs, sent, bytes);
+      if (nowMs !== null) entry.window.add(nowMs, sent, bytes);
     }
   }
 
@@ -312,6 +313,11 @@ export class MessageStatsStore {
     return acc;
   }
 
+  restoreMessages(id: string, items: readonly Message[]) {
+    if (!id || !items.length) return;
+    this.get(id).recordMessages(items, null);
+  }
+
   recordMessages(id: string, items: readonly Message[], nowMs = Date.now()) {
     if (!id || !items.length) return;
     this.get(id).recordMessages(items, nowMs);
@@ -323,8 +329,7 @@ export class MessageStatsStore {
   }
 
   setManualOffline(id: string) {
-    if (!id) return;
-    this.get(id).setManualOffline();
+    this.map.get(id)?.setManualOffline();
   }
 
   recordUnexpectedDisconnect(id: string) {
@@ -339,6 +344,10 @@ export class MessageStatsStore {
 
   deleteConnection(id: string) {
     this.map.delete(id);
+  }
+
+  rates(id: string) {
+    return this.get(id).window.snapshot(Date.now());
   }
 
   snapshot(id: string, nowMs = Date.now()): ConnectionStatsSnapshot {

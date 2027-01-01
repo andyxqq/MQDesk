@@ -30,3 +30,29 @@ test('single oversized message skips live list without flushing prior messages',
   const old = [text('x')];
   assert.deepEqual(appendLiveMessages(old, [text('long'), text('y')], 4), [...old, text('y')]);
 });
+
+test('a late publish result precedes its cross-topic reply, including after restore', () => {
+  const timestamp = Date.parse('2026-12-28T17:20:37.677+08:00');
+  const sent = { topic: '/u/device/u', text: 'request', sent: true, timestamp };
+  const reply = { topic: '/u/device/d', text: 'reply', sent: false, timestamp: timestamp + 21 };
+  const earlier = { ...reply, timestamp: timestamp - 1 };
+  const previous = [earlier, reply];
+  const expected = [earlier, sent, reply];
+  assert.deepEqual(appendLiveMessages(previous, [sent]), expected);
+  assert.deepEqual(previous, [earlier, reply]);
+  assert.deepEqual(appendLiveMessages([], [...previous, sent]), expected);
+  assert.deepEqual(appendLiveMessages([earlier, sent], [reply]), expected);
+});
+
+test('same-millisecond sends precede receives and preserve order within each direction', () => {
+  const first = { ...text('one'), timestamp: 100 };
+  const second = { ...text('two'), timestamp: 100 };
+  const sent = { ...first, sent: true };
+  assert.deepEqual(appendLiveMessages([first, second], [sent]), [sent, first, second]);
+});
+
+test('a delayed send does not displace a newer reply at the byte limit', () => {
+  const reply = { ...text('b'), timestamp: 200 };
+  const sent = { ...text('a'), sent: true, timestamp: 100 };
+  assert.deepEqual(appendLiveMessages([reply], [sent], 2), [reply]);
+});

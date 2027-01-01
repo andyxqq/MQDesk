@@ -69,6 +69,20 @@ func versionParts(v string) []int {
 func setupName(version string) string { return "MQDesk-" + version + "-Setup-x64.exe" }
 
 func assetName(version string, portable bool) string {
+	if runtime.GOOS == "linux" {
+		suffix := ".deb"
+		if portable {
+			suffix = ".tar.gz"
+		}
+		return "MQDesk-" + version + "-Linux-x64" + suffix
+	}
+	if runtime.GOOS == "darwin" {
+		arch := runtime.GOARCH
+		if arch == "amd64" {
+			arch = "x64"
+		}
+		return "MQDesk-" + version + "-macOS-" + arch + ".dmg"
+	}
 	if portable {
 		return "MQDesk-" + version + "-Standalone-x64.zip"
 	}
@@ -138,9 +152,9 @@ func (Desktop) CheckUpdate(ctx context.Context) (UpdateInfo, error) {
 	for _, a := range release.Assets {
 		assets[a.Name] = a.Size
 	}
-	portable := !installedDesktop()
+	portable, supported := updateTarget()
 	size := assets[assetName(version, portable)]
-	ok := size > 0 && size <= 512<<20 && assets["SHA256SUMS.txt"] > 0 && assets["SHA256SUMS.txt.sig"] == ed25519.SignatureSize && publicKey() != nil && runtime.GOOS == "windows" && runtime.GOARCH == "amd64"
+	ok := size > 0 && size <= 512<<20 && assets["SHA256SUMS.txt"] > 0 && assets["SHA256SUMS.txt.sig"] == ed25519.SignatureSize && publicKey() != nil && supported
 	return UpdateInfo{version, release.Body, size, portable, ok}, nil
 }
 

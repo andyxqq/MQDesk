@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"io/fs"
 	"log"
+	"net/url"
 	"os"
 	"path/filepath"
 	"runtime"
@@ -44,6 +45,11 @@ func (d Desktop) MoveProfiles(groups map[string]string) error {
 }
 
 func (d Desktop) Profiles() ([]storage.Profile, error) {
+	// This is the single-window frontend's bootstrap call. A broken archive
+	// must not prevent users from opening their connection settings.
+	if err := d.store.BeginWorkspace(); err != nil {
+		log.Printf("capture live archive boundary: %v", err)
+	}
 	return d.store.Profiles()
 }
 
@@ -76,8 +82,8 @@ func (d Desktop) PublishHistory(profileID string) ([]storage.HistoryEntry, error
 	return d.store.PublishHistory(profileID)
 }
 
-func (d Desktop) Messages(profileID string, query storage.MessageQuery) ([]storage.Message, error) {
-	return d.store.Messages(profileID, query)
+func (d Desktop) Messages(ctx context.Context, profileID string, query storage.MessageQuery) ([]storage.Message, error) {
+	return d.store.MessagesContext(ctx, profileID, query)
 }
 
 func (d Desktop) ClearLiveMessages(profileID string) error {
@@ -85,6 +91,14 @@ func (d Desktop) ClearLiveMessages(profileID string) error {
 }
 
 func (d Desktop) ClearMessages(profileID string) error { return d.store.ClearMessages(profileID) }
+
+func (d Desktop) ArchiveHealth(profileID string) storage.ArchiveHealth {
+	return d.store.ArchiveHealth(profileID)
+}
+
+func (d Desktop) AcknowledgeArchiveError(failed int64) {
+	d.store.AcknowledgeArchiveError(failed)
+}
 
 func (d Desktop) GetMessagePolicy() (storage.MessagePolicy, error) { return d.store.GetMessagePolicy() }
 
@@ -346,6 +360,10 @@ func enableCloseToTray(window *mygo.Window, store *storage.Store) {
 	})
 }
 
+var createWindow = func(opts mygo.WindowOptions, _ *storage.Store) *mygo.Window {
+	return mygo.NewWindow(opts)
+}
+
 func main() {
 	prepareDesktop()
 	startup := time.Now()
@@ -387,18 +405,30 @@ func main() {
 	})
 	mygo.App.WhenReady(func() {
 		startupLog("app-ready")
-		url := "/"
+		params := url.Values{}
+		if prefs, err := store.GetPreferences(); err == nil {
+			params.Set("theme", prefs.Theme)
+			params.Set("lang", prefs.Language)
+		}
 		switch rate := os.Getenv("MQDESK_BENCHMARK"); rate {
 		case "sample", "100", "1000":
-			url += "?benchmark=" + rate
+			params.Set("benchmark", rate)
 		}
 		opts := mygo.WindowOptions{
-			Title: "MQ Desk", URL: url, Width: 1320, Height: 870, MinWidth: 390, MinHeight: 540,
+			Title: "MQ Desk", URL: "/?" + params.Encode(), Width: 1320, Height: 870, MinWidth: 390, MinHeight: 540,
+			Hidden:            true,
 			TitleBarStyle:     mygo.TitleBarHidden,
 			TitleBarHeight:    36,
 			HideWindowButtons: runtime.GOOS == "windows" || runtime.GOOS == "darwin",
 		}
-		window := mygo.NewWindow(opts)
+		window := createWindow(opts, store)
+		// Show the first page even if WebView never reports readiness.
+		fallback := time.AfterFunc(5*time.Second, window.Show)
+		window.OnReadyToShow(func() {
+			if fallback.Stop() {
+				window.Show()
+			}
+		})
 		if runtime.GOOS == "linux" {
 			if err := window.SetIcon(linuxIcon); err != nil {
 				log.Printf("set window icon: %v", err)

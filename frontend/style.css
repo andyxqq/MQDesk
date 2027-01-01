@@ -419,7 +419,7 @@ main {
   --publish-min: 130px;
   --publish-default: 174px;
   --log-min: 164px;
-  --header-height: 56px;
+  --header-height: 44px;
   --split-height: 10px;
   grid-template-rows:
     var(--header-height) minmax(var(--log-min), 1fr)
@@ -431,6 +431,7 @@ main {
   overflow: auto;
 }
 .connection {
+  container: connection / inline-size;
   gap: 13px;
   margin-bottom: 0;
 }
@@ -1435,9 +1436,6 @@ output {
   white-space: nowrap;
 }
 @media (max-width: 1080px) {
-  .stats {
-    display: none;
-  }
   main {
     padding-inline: 12px;
   }
@@ -1487,7 +1485,6 @@ output {
 @media (max-width: 700px) {
   main {
     padding: 0 7px 7px;
-    --header-height: 62px;
     --log-min: 190px;
     --publish-min: 150px;
   }

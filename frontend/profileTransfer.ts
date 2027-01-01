@@ -6,6 +6,7 @@ import {
 
 import { parseCommands, type QuickCommand } from "./quickCommands";
 import { tr } from "./i18n";
+import { validBrokerHost } from "./brokerAddress";
 import type { Favorite, Preferences, ScheduledPublish } from "./desktop";
 export type ProfileSubscription = {
   topic: string;
@@ -375,7 +376,7 @@ export function parseProfileBackup(text: string): ParsedBackup {
         parentPath(value.parentId);
       if (group) addGroup(group);
       const host = requiredText(value.host, tr("主机"));
-      if (/[\s/?#@]/.test(host)) invalid(tr("主机"));
+      if (!validBrokerHost(host)) invalid(tr("主机"));
       const port = integer(value.port, tr("端口"), 1, 65535);
       const protocol = value.protocol ?? "mqtt";
       if (

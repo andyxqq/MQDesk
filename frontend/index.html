@@ -4,10 +4,86 @@
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width,initial-scale=1" />
     <title>MQ Desk · MQTT 调试工作台</title>
+    <script>
+      (() => {
+        const params = new URLSearchParams(location.search);
+        let theme = params.get('theme'), lang = params.get('lang');
+        try {
+          theme ??= localStorage.getItem('mqdesk.preferences');
+          lang ??= localStorage.getItem('mqdesk.language');
+        } catch { /* Storage can be disabled. Keep the default appearance. */ }
+        const dark = theme === 'dark' || (theme === 'system' && matchMedia('(prefers-color-scheme: dark)').matches);
+        document.documentElement.dataset.theme = dark ? 'dark' : 'light';
+        document.documentElement.lang = lang === 'en-US' ? 'en-US' : 'zh-CN';
+      })();
+    </script>
+    <style>
+      #startup {
+        position: fixed; inset: 0; z-index: 10000; display: grid; place-content: center;
+        justify-items: center; background: #f5f7fa; color: #182438;
+        font: 13px/1.5 system-ui, sans-serif;
+      }
+      [data-theme="dark"] #startup { background: #141820; color: #e5ecf7; }
+      #startup svg { width: 80px; height: 80px; }
+      #startup strong { margin-top: 4px; font-size: 25px; letter-spacing: -.8px; font-weight: 650; }
+      #startup small { font: inherit; color: inherit; opacity: .76; }
+      #startup .actions { display: flex; gap: 10px; margin-top: 14px; }
+      #startup button { padding: 6px 16px; border-radius: 6px; background: #116ceb; color: white; cursor: pointer; }
+      #startup button + button { background: transparent; color: inherit; border: 1px solid currentColor; }
+      #startup .track { width: 144px; height: 3px; margin: 23px 0 12px; border-radius: 3px; overflow: hidden; background: #438afa30; }
+      #startup .track::after { content: ''; display: block; width: 50%; height: 100%; background: #3184ff; border-radius: inherit; animation: transfer 1.45s ease-in-out infinite; }
+      #startup .pulse { stroke-dasharray: 42 100; animation: signal-flow 1.45s linear infinite; }
+      @keyframes signal-flow { from { stroke-dashoffset: 42; } to { stroke-dashoffset: -100; } }
+      @keyframes transfer { from { transform: translateX(-100%); } to { transform: translateX(200%); } }
+      @media (prefers-reduced-motion: reduce) {
+        #startup .pulse, #startup .track::after { animation: none; }
+        #startup .pulse { stroke-dasharray: none; }
+        #startup .track::after { width: 100%; }
+      }
+    </style>
     <link rel="icon" type="image/svg+xml" href="data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCAyNTYgMjU2IiByb2xlPSJpbWciIGFyaWEtbGFiZWxsZWRieT0idGl0bGUiPgogIDx0aXRsZSBpZD0idGl0bGUiPk1RRGVzayBmYXZpY29uPC90aXRsZT4KICA8cmVjdCB3aWR0aD0iMjU2IiBoZWlnaHQ9IjI1NiIgcng9IjYyIiBmaWxsPSIjMTE2Q0VCIi8+CiAgPHBhdGggZD0iTTQ4IDE0Mkg3OEwxMDAgODhMMTI2IDE2NkwxNTEgMTA2TDE3NiAxNDIuNjRIMjA4IiBmaWxsPSJub25lIiBzdHJva2U9IiNmZmYiIHN0cm9rZS13aWR0aD0iMTkiIHN0cm9rZS1saW5lY2FwPSJyb3VuZCIgc3Ryb2tlLWxpbmVqb2luPSJyb3VuZCIvPgogIDxjaXJjbGUgY3g9IjQ4IiBjeT0iMTQyIiByPSI5IiBmaWxsPSIjZmZmIi8+Cjwvc3ZnPgo=" />
   </head>
   <body style="margin: 0">
-    <div id="root"></div>
+    <div id="startup" role="status">
+      <svg viewBox="0 0 256 256" aria-hidden="true">
+        <rect x="24" y="24" width="208" height="208" rx="56" fill="#116CEB" />
+        <g fill="none" stroke="white" stroke-width="16" stroke-linecap="round" stroke-linejoin="round">
+          <path id="startup-wave" pathLength="100" d="M52 142H82L100 92L126 164L150 108L170 142.64H204" />
+          <use href="#startup-wave" class="pulse" stroke="#8ae9ff" />
+        </g>
+      </svg>
+      <strong>MQDesk</strong>
+      <div class="track" aria-hidden="true"></div>
+      <small>正在加载工作区…</small>
+    </div>
+    <script>
+      (() => {
+        const splash = document.getElementById('startup');
+        const english = document.documentElement.lang === 'en-US';
+        const label = splash.querySelector('small');
+        if (english) label.textContent = 'Loading workspace…';
+        setTimeout(() => {
+          if (!splash.isConnected) return;
+          label.textContent = english ? 'Startup is taking longer than expected.' : '启动时间较长，请稍候。';
+          const retry = document.createElement('button');
+          retry.textContent = english ? 'Reload' : '重新加载';
+          retry.onclick = () => location.reload();
+          const actions = document.createElement('div');
+          actions.className = 'actions';
+          actions.append(retry);
+          if (window.mygo?.call) {
+            const quit = document.createElement('button');
+            quit.textContent = english ? 'Quit' : '退出应用';
+            quit.onclick = () => window.mygo.call('Desktop.Quit').catch(() => {
+              label.textContent = english ? 'Could not quit. Try reloading.' : '退出失败，请尝试重新加载。';
+            });
+            actions.append(quit);
+          }
+          splash.append(actions);
+        }, 12000);
+      })();
+    </script>
+    <div id="root" inert></div>
     <script type="module" src="/app.tsx"></script>
   </body>
 </html>

@@ -1,11 +1,107 @@
-.message-archive {
-  min-height: 0;
+.shell:has(> .workspace-status) {
+  box-sizing: border-box;
+  padding-bottom: 24px;
+}
+.shell:has(> .workspace-status) main {
+  padding-bottom: 4px;
+}
+.workspace-status {
+  position: absolute;
+  inset: auto 0 0;
+  height: 24px;
+  box-sizing: border-box;
+  padding: 0 14px;
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  border-top: 1px solid var(--line);
+  color: var(--mute);
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+.broker-info {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex: 1;
+  min-width: 0;
+}
+.broker-link, .archive-status button {
+  height: 23px;
+  color: var(--mute);
+  font-size: 12px;
+  white-space: nowrap;
+}
+.broker-link {
   overflow: hidden;
+  text-overflow: ellipsis;
+}
+.broker-link:hover {
+  color: var(--blue);
+  text-decoration: underline;
+}
+.name > div:has(> .archive-status :is([data-state="ok"], [data-state="off"])),
+.name .archive-size,
+.archive-status svg {
+  display: none;
+}
+.archive-health {
+  white-space: normal;
+}
+@container connection-info (width < 450px) {
+  .archive-status .archive-label { display: none; }
+  .archive-status svg { display: block; }
+}
+@media (max-width: 850px) {
+  .archive-size { display: none; }
+}
+@media (max-width: 700px) {
+  .connection-rates { display: none; }
+}
+@media (max-width: 520px) {
+  .connection-count { display: none; }
+  .workspace-status { gap: 6px; padding-inline: 6px; }
+}
+.archive-status button:is(:hover, :focus-visible) {
+  text-decoration: underline;
+}
+.archive-status [data-state="failed"],
+.archive-status [data-state="busy"] {
+  color: var(--red-text, #b73232);
+  font-weight: 600;
+}
+.archive-health dl {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  gap: 8px 16px;
+}
+.archive-health dd {
+  margin: 0;
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+.archive-health :is(dt, p) {
+  overflow-wrap: anywhere;
+}
+.archive-health footer {
+  flex-wrap: wrap;
 }
 
-.archive-header {
+.message-archive {
+  min-height: 0;
+  overflow: auto;
+}
+
+.message-panel .message-archive > header.archive-header {
+  display: flex;
   gap: 8px;
   flex-wrap: wrap;
+}
+
+.archive-header > .search {
+  flex: 1 1 150px;
+  min-width: 90px;
 }
 
 .message-archive .search:has([aria-invalid="true"]) {
@@ -29,13 +125,9 @@
   border-bottom: 1px solid var(--line);
 }
 
-.archive-grid {
-  grid-template-columns: 144px 70px minmax(0, 1fr) 44px 60px 18px;
-}
-
-.archive-results {
+.message-archive .archive-results {
   flex: 1;
-  min-height: 0;
+  min-height: 100px;
 }
 
 .archive-results details {
@@ -133,8 +225,21 @@
 }
 
 /* Custom DateTimePicker matching .search / select aesthetic */
+.message-archive .search textarea {
+  min-width: 0;
+  width: 100%;
+  resize: vertical;
+  background: transparent;
+  border: 0;
+  outline: 0;
+  font: inherit;
+  color: var(--ink);
+  padding: 0;
+}
+
 .archive-range {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   gap: 4px;
 }
@@ -333,9 +438,6 @@
 }
 
 @media (max-width: 720px) {
-  .archive-grid {
-    grid-template-columns: 132px 62px minmax(0, 1fr) 36px 52px 16px;
-  }
   .archive-results .detail {
     margin: 0 16px 12px 16px;
   }

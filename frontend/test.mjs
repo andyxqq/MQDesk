@@ -3,6 +3,60 @@ import { chromium } from "playwright-core";
 import assert from "node:assert/strict";
 const browser = await chromium.launch({ channel: process.platform === 'darwin' ? 'chrome' : 'msedge' });
 try {
+  // Hold configuration and history independently. Only configuration gates the splash.
+  const boot = await browser.newPage({viewport: {width:390, height:540}, reducedMotion:'reduce'});
+  boot.setDefaultTimeout(3000);
+  await boot.addInitScript(() => {
+    window.mygo = {async call(method) {
+      if (method === 'Desktop.Quit') window.quitCalled = true;
+      if (method === 'Desktop.Profiles') return new Promise(resolve => window.profiles = resolve);
+      if (method === 'Desktop.GetPreferences') return {theme:'dark', language:'en-US'};
+      if (method === 'Desktop.Messages') return new Promise(() => {});
+      return [];
+    }};
+  });
+  await boot.goto(new URL('./dist/index.html?theme=dark&lang=en-US', import.meta.url).href);
+  const splash = boot.locator('#startup');
+  await splash.waitFor();
+  assert.match(await splash.innerText(), /Loading workspace/);
+  assert.equal(await splash.evaluate(el => getComputedStyle(el).backgroundColor), 'rgb(20, 24, 32)');
+  assert.equal(await splash.evaluate(el => el.getAnimations({subtree:true}).length), 0);
+  await boot.evaluate(() => window.profiles([{id:'slow', name:'Slow archive'}]));
+  await splash.waitFor({state:'detached'});
+  await boot.getByRole('heading', {name:'Slow archive'}).waitFor();
+  await boot.emulateMedia({ reducedMotion:'no-preference' });
+  await boot.clock.install();
+  await boot.goto(new URL('./dist/index.html?theme=light&lang=zh-CN', import.meta.url).href);
+  await splash.waitFor();
+  assert.match(await splash.innerText(), /正在加载工作区/);
+  assert.equal(await splash.evaluate(el => el.getAnimations({subtree:true}).length), 2);
+  await boot.clock.fastForward(12500);
+  await boot.getByRole('button', {name:'重新加载'}).waitFor();
+  await boot.getByRole('button', {name:'退出应用'}).click();
+  assert.equal(await boot.evaluate(() => window.quitCalled), true);
+  await boot.evaluate(() => window.profiles([]));
+  await splash.waitFor({state:'detached'});
+  assert.equal(await boot.locator('#root').evaluate(el => el.inert), false);
+  await boot.close();
+
+  // One scheduled tick produces one send and one matching Broker echo.
+  const scheduled = await browser.newPage();
+  scheduled.setDefaultTimeout(4000);
+  await scheduled.clock.install({ time: new Date('2026-01-01T00:00:00Z') });
+  await scheduled.clock.pauseAt(new Date('2026-01-01T00:01:00Z'));
+  await scheduled.addInitScript(() => localStorage.setItem('mqdesk.scheduledTasks', JSON.stringify([{
+    id: 'timer', profileId: 'demo-0', name: 'timer', topic: 'factory/line01/status',
+    payload: 'ok', format: 'Text', qos: 0, retain: false, intervalMs: 1000,
+    enabled: true, createdAt: 1, updatedAt: 1,
+  }])));
+  await scheduled.goto(new URL('./dist/index.html', import.meta.url).href);
+  await scheduled.locator('.messages[data-message-count="24"]').waitFor();
+  await scheduled.clock.runFor(1000);
+  await scheduled.locator('.messages[data-message-count="26"]').waitFor();
+  await scheduled.clock.runFor(1000);
+  await scheduled.locator('.messages[data-message-count="28"]').waitFor();
+  await scheduled.close();
+
   const layout = await browser.newPage({viewport: {width:1320, height:870}});
   layout.setDefaultTimeout(4000);
   await layout.goto(new URL('./dist/index.html', import.meta.url).href);
@@ -38,11 +92,11 @@ try {
   await layout.getByTitle('双行显示订阅').click();
   await layout.getByTitle('单行显示订阅').click();
   const info = layout.locator('.connection-info');
-  const link = info.locator('.broker-link');
+  const link = layout.locator('.workspace-status .broker-link');
   assert(await info.evaluate(el => el.clientHeight < 30));
   assert.equal(await link.getAttribute('title'), 'mqtt://192.168.1.100:1883');
   await layout.evaluate(() => { navigator.clipboard.writeText = async text => { window.address = text; }; });
-  const version = info.locator('.broker-version');
+  const version = layout.locator('.workspace-status .broker-version');
   const versionColor = () => version.evaluate(el => getComputedStyle(el).color);
   const normalColor = await versionColor();
   await link.hover();
@@ -52,8 +106,10 @@ try {
   assert.equal(await layout.evaluate(() => window.address), await link.getAttribute('title'));
   await layout.setViewportSize({width: 1100, height: 870});
   await layout.locator('.side-detail.overlay').waitFor();
-  assert(await info.evaluate(el => el.querySelector('.broker-link').getBoundingClientRect().top >=
-    el.querySelector('.name').getBoundingClientRect().bottom));
+  assert(await info.evaluate(el => el.clientHeight < 30));
+  assert.equal(await heightOf('.connection'), 44);
+  assert.equal(await heightOf('.workspace-status'), 24);
+  assert.equal(await layout.locator('.archive-status').count(), 0);
   assert.equal(await heightOf('.messages'), readingHeight);
   await layout.setViewportSize({width: 1320, height: 870});
   await layout.locator('.side-detail:not(.overlay)').waitFor();
@@ -109,6 +165,44 @@ try {
       }));
     }
   }
+  await layout.setViewportSize({width: 1320, height: 870});
+  const rates = layout.locator('.connection-rates');
+  await rates.click();
+  await layout.locator('dialog.stats-dialog').waitFor();
+  await layout.keyboard.press('Escape');
+  await layout.locator('dialog.stats-dialog').waitFor({state:'detached'});
+  await layout.getByRole('button', {name:'模拟推送'}).click();
+  await layout.waitForFunction(() => !document.querySelector('.connection-rates').textContent.includes('↓ 0 ↑'));
+  await layout.locator('.nav').filter({hasText:'本地调试'}).click();
+  assert.match(await rates.innerText(), /↓ 0 ↑ 0/);
+  assert.equal(await link.getAttribute('title'), 'mqtt://127.0.0.1:1883');
+  await layout.evaluate(() => { navigator.clipboard.writeText = async text => { window.address = text; }; });
+  await link.click();
+  assert.equal(await layout.evaluate(() => window.address), await link.getAttribute('title'));
+  await layout.locator('aside button[title="设置"]').click();
+  await layout.getByLabel('显示底部状态栏').uncheck();
+  await layout.reload();
+  await layout.locator('.connection').waitFor();
+  assert.equal(await layout.locator('.workspace-status').count(), 0);
+  await layout.locator('.nav').filter({hasText:'本地调试'}).click({button:'right'});
+  await layout.getByText(/复制链接 · MQTT/).waitFor();
+  await layout.keyboard.press('Escape');
+  for (const width of [1320, 1100, 1081, 390]) {
+    await layout.setViewportSize({width, height:870});
+    assert(await layout.evaluate(() => {
+      const q = selector => document.querySelector(selector);
+      q('.name h1').textContent = 'Long name '.repeat(20);
+      for (const count of document.querySelectorAll('.stats strong')) count.textContent = '100000';
+      for (const bytes of document.querySelectorAll('.stats-details > span')) bytes.textContent = '97.66 MiB';
+      return q('.name h1').offsetWidth > 0 &&
+        q('.name b').getBoundingClientRect().right <= q('.stats').getBoundingClientRect().left;
+    }), 'Header overlap at ' + width);
+  }
+  await layout.locator('.stats-trigger').click();
+  await layout.locator('dialog.stats-dialog').waitFor();
+  await layout.keyboard.press('Escape');
+  await layout.locator('dialog.stats-dialog').waitFor({state:'detached'});
+  await layout.waitForFunction(() => document.activeElement.matches('.stats-trigger'));
   await layout.close();
 
   const replay = await browser.newPage();
@@ -145,9 +239,9 @@ try {
   }
   const beforeTrim = await anchorTop();
   await replay.getByRole('button', { name: '模拟推送' }).click();
-  await replay.locator('article[data-message-id="history-50000"]:not([data-index="50000"])').waitFor({ state: 'attached' });
-  assert(Math.abs(await anchorTop() - beforeTrim) < 3, 'Paused row moved during retention');
   await replay.locator('.new-messages').waitFor();
+  assert.equal(await anchor.getAttribute('data-index'), '50000');
+  assert(Math.abs(await anchorTop() - beforeTrim) < 3, 'Paused row moved during retention');
   await replay.getByRole('button', {name:'停止推送'}).click();
   await replay.getByRole('button', {name:'正则表达式', exact:true}).click();
   await replay.getByPlaceholder('搜索主题或消息').fill('^.+');
@@ -362,7 +456,8 @@ try {
   await badge.waitFor();
   await follow.getByRole('button', {name:'停止推送'}).click();
   assert.equal(await stream.evaluate(el => el.scrollTop), 0);
-  assert.equal(parseInt(await badge.innerText()), Number(await stream.getAttribute('data-message-count')) - 24);
+  assert.equal(await stream.getAttribute('data-message-count'), '24');
+  assert(parseInt(await badge.innerText()) > 0);
   await follow.getByPlaceholder('搜索主题或消息').fill('telemetry');
   await badge.waitFor({state:'hidden'});
   const matched = Number(await stream.getAttribute('data-message-count'));
@@ -405,7 +500,30 @@ try {
     for (const archive of [false, true]) {
       if (archive) {
         await button('历史消息').click();
-        await view.locator('.archive-results summary').first().click();
+        const firstRow = view.locator('.archive-results summary').first();
+        await firstRow.waitFor();
+        const panel = view.locator('.message-panel');
+        for (const width of [980, 720, 390]) {
+          await panel.evaluate((el, w) => { el.style.width = w + 'px'; }, width);
+          const bounds = await firstRow.evaluate(row => {
+            const time = row.querySelector('time');
+            const direction = row.querySelector('.rx, .tx');
+            const text = document.createRange();
+            text.selectNodeContents(time);
+            return {
+              timeVisible: time.offsetWidth > 0,
+              timeEnd: text.getBoundingClientRect().right,
+              directionStart: direction.getBoundingClientRect().left,
+              directionEnd: direction.getBoundingClientRect().right,
+              payloadStart: row.querySelector('.payload').getBoundingClientRect().left,
+            };
+          });
+          assert.equal(bounds.timeVisible, width > 610);
+          assert(bounds.timeEnd + 4 <= bounds.directionStart, 'timestamp overlaps direction at ' + width);
+          assert(bounds.directionEnd <= bounds.payloadStart, 'direction overlaps topic at ' + width);
+        }
+        await panel.evaluate(el => el.style.removeProperty('width'));
+        await firstRow.click();
       }
       const source = view.locator(archive ? '.archive-results details[open] code' : 'article.expanded .payload strong').first();
       const topic = await source.textContent();
@@ -1048,10 +1166,12 @@ try {
   await btn("暂停滚动").click();
   await list.evaluate((el) => (el.scrollTop = 0));
   await btn("模拟推送").click();
-  await page.locator("article").nth(25).waitFor();
+  await page.locator('.new-messages').waitFor();
   await btn("停止推送").click();
+  assert.equal(await list.getAttribute('data-message-count'), '25');
   assert.equal(await list.evaluate((el) => el.scrollTop), 0);
   await btn("恢复跟随").click();
+  assert(Number(await list.getAttribute('data-message-count')) > 25);
   assert(await atBottom());
   const first = { data: ['a"}b', { id: 1 }] };
   const raw = `11${JSON.stringify(first)}22[2]FF`;
@@ -1459,6 +1579,7 @@ try {
   await btn('历史消息').click();
   assert.equal(await page.locator('dialog[open]').count(), 0);
   await page.locator('.archive-results details').nth(1).waitFor();
+  assert.equal(await page.locator('.archive-status').count(), 0);
   const binaryRows = JSON.parse(await downloadArchive('导出全部'));
   assert.equal(binaryRows.length, 2);
   assert.equal(binaryRows[0].payload, 'AP9B');
@@ -1471,13 +1592,48 @@ try {
   await page.addInitScript(() => {
     window.pending = [];
     window.mygo = {
-      channel: receive => ({ receive, close() {} }),
+      channel: receive => ({ receive, closes: 0, close() { this.closes++; } }),
+      callWith(method, args, { signal }) {
+        if (method === 'Desktop.ExportMessages') {
+          window.exportSignal = signal;
+          if (window.holdExport) return new Promise((_, reject) =>
+            signal.addEventListener('abort', () => reject(signal.reason)));
+        }
+        if (method === 'Desktop.Messages' && !args[1].live) {
+          window.historyQuery = args[1];
+          if (args[1].topic === 'slow') return new Promise(resolve => {
+            window.slowHistory = { signal, resolve };
+          });
+        }
+        // Allow a late reply even after abort to exercise the generation guard too.
+        (window.restoreSignals ??= []).push(signal);
+        return this.call(method, ...args);
+      },
       async call(method, ...args) {
         if (method === 'Desktop.Profiles') return sessionStorage.emptyDesktop ? [] : [{ id: 'second', name: '第二连接' }, { id: 'test', name: '延迟测试', version: '5.0', clean: false, sessionExpiry: 120, password: 'test-secret' }];
+        if (method === 'Desktop.ArchiveHealth') {
+          (window.healthReads ??= []).push(performance.now());
+          return {
+            enabled: true, queued: 9, capacity: 10, backlogged: true, committed: 42,
+            writeFailed: true, failed: 7, profileFailed: args[0] === 'test' ? 3 : 0,
+            lastSuccess: 1700000001000, lastErrorAt: 1700000000000,
+            lastError: window.acknowledged ? '' : 'disk full',
+            databaseBytes: 1048576, freeBytes: -1, ...window.healthOverride,
+          };
+        }
+        if (method === 'Desktop.AcknowledgeArchiveError') {
+          window.acknowledged = args[0];
+          if (window.healthOverride) window.healthOverride.lastError = '';
+          return;
+        }
         if (method === 'Desktop.GetMessagePolicy') return { enabled: true, limit: 10000, days: 30 };
         if (method === 'Desktop.ClearMessages') { window.cleared = args[0]; return; }
         if (method === 'Desktop.ClearLiveMessages') { sessionStorage.liveCleared = args[0]; return; }
+        if (method === 'Desktop.Ready') window.readyCalled = true;
         if (method === 'Desktop.Messages') {
+          if (args[1].live && sessionStorage.slowRestore) {
+            return new Promise((resolve, reject) => (window.reads ??= []).push({id:args[0], resolve, reject}));
+          }
           if (args[1].live && sessionStorage.liveCleared === args[0]) return [];
           if (window.cleared) return [];
           const q = args[1];
@@ -1488,7 +1644,8 @@ try {
         if (method === 'Desktop.RetryNow') { window.retryAttempt = args[1]; return; }
         if (method === 'Desktop.Connect') {
           window.connectConfig = args[2];
-          window.emitMQTT = args.at(-1).receive;
+          window.mqttChannel = args.at(-1);
+          window.emitMQTT = window.mqttChannel.receive;
           return new Promise(() => {});
         }
         if (method === 'Desktop.Publish') {
@@ -1496,6 +1653,7 @@ try {
         }
         if (method === 'Desktop.ExportMessages') {
           window.archiveRequest = args;
+          if (args[2].endsWith('.csv')) await new Promise(resolve => { window.finishExport = resolve; });
           return {count: args[1].topic ? 1 : 501, path: args[2]};
         }
         if (method === 'Desktop.SaveFile') {
@@ -1517,6 +1675,7 @@ try {
   await page.evaluate(() => { sessionStorage.emptyDesktop = '1'; });
   await page.reload();
   await page.getByRole('heading', {name: '欢迎使用 MQDesk'}).waitFor();
+  assert.equal(await page.locator('.workspace-status').innerText(), '—');
   const chooser = page.waitForEvent('filechooser');
   await btn('导入连接').click();
   await (await chooser).setFiles([]);
@@ -1525,13 +1684,73 @@ try {
   await page.getByRole('dialog').waitFor();
   const newProfile = page.getByRole('dialog');
   await newProfile.getByLabel('连接名称').fill('离线配置');
+  await newProfile.getByLabel('主机地址').fill('user:secret@host');
+  await newProfile.getByRole('button', {name:'仅保存'}).click();
+  await newProfile.getByText('请在认证字段中填写用户名和密码').waitFor();
   await newProfile.getByLabel('主机地址').fill('127.0.0.1');
   await newProfile.getByRole('button', {name:'仅保存'}).click();
   await btn('离线配置').waitFor();
   assert.equal(await page.evaluate(() => window.savedProfile.name), '离线配置');
   assert.equal(await page.evaluate(() => window.connectConfig), undefined);
   await btn('连接').waitFor();
-  await page.evaluate(() => { delete sessionStorage.emptyDesktop; });
+  await page.evaluate(() => { delete sessionStorage.emptyDesktop; sessionStorage.slowRestore = '1'; });
+  await page.reload();
+  await page.waitForFunction(() => window.readyCalled && window.reads?.length);
+  const readIds = () => page.evaluate(() => window.reads.map(r => r.id));
+  assert.deepEqual(await readIds(), ['second']);
+  await btn('延迟测试').click();
+  await btn('第二连接').click();
+  assert.deepEqual(await readIds(), ['second', 'test', 'second']);
+  const aborted = () => page.evaluate(() => window.restoreSignals.map(signal => signal.aborted));
+  assert.deepEqual(await aborted(), [true, true, false]);
+  await page.evaluate(() => {
+    window.row = {id:1, timestamp:1700000000000, topic:'same', text:'same', sent:false, qos:1};
+    window.reads[0].resolve([window.row]);
+    window.reads[1].resolve([window.row]);
+    window.reads[2].reject(new Error('slow read failed'));
+  });
+  await btn('重试恢复消息').waitFor();
+  assert.equal(await page.locator('.messages').getAttribute('data-message-count'), '0');
+  await btn('重试恢复消息').click();
+  await btn('连接').click();
+  await page.waitForFunction(() => window.emitMQTT);
+  await page.evaluate(() => {
+    window.emitMQTT({state:'online'});
+    window.emitMQTT({message:{...window.row, id:'live', stamp:'12:01'}});
+  });
+  await page.locator('.messages[data-message-count="1"]').waitFor();
+  await page.evaluate(() => window.reads[3].resolve([window.row]));
+  await page.locator('.messages[data-message-count="2"]').waitFor();
+  await btn('延迟测试').click();
+  await btn('更多消息操作').click();
+  await btn('清空记录').click();
+  await btn('确认清空').click();
+  await page.waitForFunction(() => sessionStorage.liveCleared === 'test');
+  assert.deepEqual(await aborted(), [true, true, false, false, true]);
+  await page.evaluate(() => window.reads[4].resolve([window.row]));
+  await btn('第二连接').click();
+  await page.locator('.messages[data-message-count="2"]').waitFor();
+  await btn('延迟测试').click();
+  assert.equal(await page.locator('.messages').getAttribute('data-message-count'), '0');
+  assert.deepEqual(await readIds(), ['second','test','second','second','test']);
+  // Delete the selected connection while its archive read is still in flight.
+  await page.reload();
+  await page.waitForFunction(() => window.readyCalled && window.reads?.length);
+  await btn('连接设置').click();
+  await btn('删除连接').click();
+  await btn('确认删除').click();
+  await btn('第二连接').waitFor({state:'detached'});
+  await page.waitForFunction(() => window.reads.length === 2);
+  assert.deepEqual(await readIds(), ['second', 'test']);
+  assert.deepEqual(await aborted(), [true, false]);
+  await page.evaluate(() => {
+    const row = {id:1, timestamp:1700000000000, topic:'deleted', text:'stale', sent:false, qos:1};
+    window.reads[0].resolve([row]);
+    window.reads[1].resolve([{...row, topic:'survivor', text:'current'}]);
+  });
+  await page.locator('.messages[data-message-count="1"] article', {hasText:'current'}).waitFor();
+  assert.equal(await btn('第二连接').count(), 0);
+  await page.evaluate(() => { delete sessionStorage.slowRestore; delete sessionStorage.liveCleared; });
   await page.reload();
   await btn('延迟测试').click();
   assert.equal(await btn('工厂网关').count(), 0);
@@ -1565,6 +1784,25 @@ try {
   assert.match(await failure.innerText(), /认证失败 · MQTT 5.0 CONNACK 0x86/);
   assert(!(await failure.innerText()).includes(config.password));
   assert(!(await failure.innerText()).includes('hidden'));
+  const failureViewport = page.viewportSize();
+  await page.locator('aside button[title="设置"]').click();
+  await page.getByLabel('显示底部状态栏').uncheck();
+  await btn('返回工作台').click();
+  await page.setViewportSize({width:390, height:780});
+  await page.locator('.connection .archive-status [data-state="failed"]').waitFor();
+  assert(await page.locator('.connection').evaluate(header => {
+    const name = header.querySelector('h1');
+    const original = name.textContent;
+    name.textContent = 'Long connection name '.repeat(10);
+    const items = ['h1', '.name b', '.archive-status button', '.failure-toggle', '.stats-trigger']
+      .map(selector => header.querySelector(selector).getBoundingClientRect());
+    name.textContent = original;
+    return items.every((item, i) => item.width > 0 && (!i || item.left >= items[i - 1].right));
+  }));
+  await page.setViewportSize(failureViewport);
+  await page.locator('aside button[title="设置"]').click();
+  await page.getByLabel('显示底部状态栏').check();
+  await btn('返回工作台').click();
   await btn('立即重试').click();
   assert.equal(await page.evaluate(() => window.retryAttempt), 1);
   await page.evaluate(() => {
@@ -1634,15 +1872,74 @@ try {
         text: '', binary: 'AP9B', size: 3, sent: false, qos: 0 } });
     }
   });
-  await page.locator('.messages[data-message-count="500"]').waitFor();
-  assert.match(await page.locator('.stats').textContent(), /接收\s*501\s*1503 B\s*发送\s*1\s*2 B/);
+  await btn('501 条新消息').waitFor();
+  assert.equal(await page.locator('.messages').getAttribute('data-message-count'), '1');
+  assert.match(await page.locator('.stats').textContent(), /接收\s*501\s*1\.5 KiB\s*发送\s*1\s*2 B/);
   await page.getByText('已从实时缓存淘汰，显示快照').waitFor();
   assert.equal(await page.locator('.side-detail .payload-code .cm-content').textContent(), evictedBody);
   await btn('关闭详情').click();
   await btn('501 条新消息').click();
+  await page.locator('.messages[data-message-count="500"]').waitFor();
   await btn('历史消息').click();
+  const range = page.getByLabel('时间范围', {exact:true});
+  await range.selectOption('5m');
+  await page.waitForFunction(() => window.historyQuery?.to - window.historyQuery?.from === 300000);
+  const snapshot = await page.evaluate(() => window.historyQuery.to);
+  await page.getByText('已加载 50 条', {exact:false}).first().waitFor();
   await btn('下一页').click();
   await page.getByText('第 2 页', {exact:true}).waitFor();
+  await page.waitForFunction(() => window.historyQuery.before === 452);
+  assert.equal(await page.evaluate(() => window.historyQuery.to), snapshot);
+  await btn('导出筛选结果').click();
+  await page.waitForFunction(end => window.archiveRequest?.[1].to === end, snapshot);
+  assert.equal(await page.evaluate(() => window.archiveRequest[1].before), 0);
+  await page.locator('.archive-pages button').first().click();
+  await page.waitForFunction(end => window.historyQuery.to > end, snapshot);
+  for (const [preset, hours] of [['1h', 1], ['24h', 24]]) {
+    await range.selectOption(preset);
+    await page.waitForFunction(h => window.historyQuery.to - window.historyQuery.from === h * 3600000, hours);
+  }
+  const unchangedEnd = await page.evaluate(() => window.historyQuery.to);
+  await page.locator('.archive-range .dt-clear').first().click();
+  assert.equal(await range.inputValue(), 'custom');
+  await page.waitForFunction(() => !window.historyQuery.from && window.historyQuery.to > 0);
+  assert.equal(await page.evaluate(() => window.historyQuery.to), unchangedEnd);
+  await range.selectOption('today');
+  await page.waitForFunction(() => window.historyQuery.from === new Date(window.historyQuery.to).setHours(0,0,0,0));
+  await range.selectOption('all');
+  await page.waitForFunction(() => !window.historyQuery.to && !window.historyQuery.from);
+  const searchHistory = page.locator('[data-archive-search]');
+  await searchHistory.fill('slow');
+  await page.waitForFunction(() => window.slowHistory);
+  await btn('取消搜索').click();
+  assert.ok(await page.evaluate(() => window.slowHistory.signal.aborted));
+  await page.evaluate(() => { window.slowHistory.resolve([]); window.slowHistory = null; });
+  await btn('刷新').click();
+  await page.waitForFunction(() => window.slowHistory);
+  await searchHistory.fill('unique');
+  await page.locator('.archive-results code').filter({hasText:'unique'}).waitFor();
+  assert.ok(await page.evaluate(() => window.slowHistory.signal.aborted));
+  await page.evaluate(() => window.slowHistory.resolve([]));
+  await page.evaluate(() => { window.slowHistory = null; });
+  await searchHistory.fill('slow');
+  await page.waitForFunction(() => window.slowHistory);
+  await btn('消息记录').click();
+  await page.waitForFunction(() => window.slowHistory.signal.aborted);
+  await page.evaluate(() => window.slowHistory.resolve([]));
+  await btn('历史消息').click();
+  await btn('主题筛选和内容排除').click();
+  await page.getByPlaceholder('精确主题').fill('unique');
+  await page.getByPlaceholder('排除主题（每行一个）').fill('A\nB');
+  await page.waitForFunction(() => window.historyQuery.exactTopic === 'unique' && window.historyQuery.excludedTopics.join() === 'A,B');
+  await page.evaluate(() => { window.holdExport = true; });
+  await btn('导出筛选结果').click();
+  await searchHistory.fill('unique');
+  await page.waitForFunction(() => window.historyQuery.topic === 'unique' && window.historyQuery.exactTopic === 'unique');
+  assert.equal(await page.evaluate(() => window.exportSignal.aborted), false);
+  await btn('取消导出').click();
+  assert.ok(await page.evaluate(() => window.exportSignal.aborted));
+  await page.evaluate(() => { window.holdExport = false; window.archiveRequest = null; });
+  await page.locator('.archive-header').getByRole('button',{name:'重置'}).click();
   await btn('导出全部').click();
   await page.waitForFunction(() => window.archiveRequest?.[2].endsWith('.json'));
   assert.equal(await page.evaluate(() => window.archiveRequest[1].topic), '');
@@ -1652,7 +1949,58 @@ try {
   await btn('导出筛选结果').click();
   await page.waitForFunction(() => window.archiveRequest?.[2].endsWith('.csv'));
   assert.equal(await page.evaluate(() => window.archiveRequest[1].topic), 'unique');
-  await btn('清空归档').click();
+  await btn('归档写入失败').waitFor();
+  assert.match(await page.locator('.archive-size').innerText(), /1\.0 MiB/);
+  assert.equal(await page.locator('.broker-version').innerText(), 'MQTT 5.0');
+  const originalViewport = page.viewportSize();
+  for (const width of [850, 700, 520, 390]) {
+    await page.setViewportSize({width, height:780});
+    assert.equal(await page.locator('.archive-size').isVisible(), false);
+    assert.equal(await page.locator('.connection-rates').isVisible(), width > 700);
+    assert.equal(await page.locator('.connection-count').isVisible(), width > 520);
+    assert(await btn('归档写入失败').isVisible());
+  }
+  await page.setViewportSize(originalViewport);
+  await page.locator('aside button[title="设置"]').click();
+  await page.getByLabel('显示底部状态栏').uncheck();
+  await btn('返回工作台').click();
+  await page.locator('.connection .archive-status [data-state="failed"]').waitFor();
+  await btn('归档写入失败').click();
+  const health = page.locator('dialog.archive-health');
+  await health.getByText('disk full').waitFor();
+  assert.deepEqual(await health.locator('dd').allTextContents().then(values => values.slice(0, 6)),
+    ['9 / 10', '42', '7', '3', '1.0 MiB', '未知']);
+  await btn('确认全局错误（保留计数）').click();
+  await health.getByText('disk full').waitFor({state:'detached'});
+  assert.equal(await page.evaluate(() => window.acknowledged), 7);
+  assert.equal(await health.getByRole('status').textContent(), '归档写入失败');
+  await health.getByText('错误已确认，等待下一次成功写入。').waitFor();
+  await page.evaluate(() => {
+    window.healthOverride = { failed: 8, profileFailed: 4, lastError: 'read only', lastErrorAt: 1700000002000 };
+  });
+  await health.getByText('read only').waitFor();
+  assert.equal(await health.locator('dd').nth(3).textContent(), '4');
+  await page.evaluate(() => {
+    Object.assign(window.healthOverride, { writeFailed: false, committed: 43, lastSuccess: 1700000003000 });
+  });
+  await health.getByText('写入已恢复，请确认上次错误。').waitFor();
+  await btn('确认全局错误（保留计数）').click();
+  await health.getByRole('status').filter({hasText:'归档积压'}).waitFor();
+  assert.equal(await page.evaluate(() => window.acknowledged), 8);
+  await page.evaluate(() => { window.healthOverride.backlogged = false; });
+  await health.getByText('归档正常').waitFor();
+  assert.equal(await health.locator('dd').nth(2).textContent(), '8');
+  await page.evaluate(() => { window.healthOverride.enabled = false; });
+  await health.getByText('归档已关闭').waitFor();
+  assert.ok(await page.evaluate(() => window.healthReads.every((at, i, reads) => !i || at - reads[i-1] >= 999)));
+  await health.getByRole('button', {name:'清空归档'}).click();
+  await health.getByRole('alert').filter({hasText:'归档操作进行中，请稍后重试。'}).waitFor();
+  assert.equal(await page.evaluate(() => window.cleared), undefined);
+  await page.evaluate(() => window.finishExport());
+  await page.locator('#clear-archive:enabled').waitFor();
+  await health.getByRole('button', {name:'清空归档'}).click();
+  await page.getByText(/确定永久删除「延迟测试」的全部归档消息/).waitFor();
+  assert.equal(await page.evaluate(() => window.cleared), undefined);
   await page.keyboard.press('Escape');
   await page.locator('dialog[open]').waitFor({state:'detached'});
   await btn('清空归档').click();
@@ -1687,6 +2035,49 @@ try {
   assert.equal(await unreadBadge.count(), 0);
   await btn('第二连接').click();
   assert.equal(await unreadBadge.count(), 0);
+  // Keep both channel callbacks to exercise concurrent sessions and late events.
+  await page.evaluate(() => { window.firstChannel = window.emitMQTT; });
+  await btn('连接').click();
+  await page.waitForFunction(() => window.emitMQTT !== window.firstChannel);
+  await page.evaluate(() => window.emitMQTT({ state: 'online' }));
+  await page.locator('.name i.green').waitFor();
+  await btn('消息记录').click();
+  await btn('更多消息操作').click();
+  await btn('清空记录').click();
+  await btn('确认清空').click();
+  const liveCount = n => page.locator(`.messages[data-message-count="${n}"]`).waitFor();
+  await liveCount(0);
+  await btn('暂停滚动').click();
+  await page.evaluate(() => {
+    const packet = { stamp: '12:03', topic: 'same', text: 'ok', qos: 0 };
+    window.firstChannel({ message: { ...packet, id: 'background', sent: false } });
+    window.emitMQTT({ message: { ...packet, id: 'scheduled', sent: true } });
+    window.emitMQTT({ message: { ...packet, id: 'echo', sent: false } });
+  });
+  await unreadBadge.filter({ hasText: /^1$/ }).waitFor();
+  await liveCount(0);
+  await btn('2 条新消息').click();
+  await liveCount(2);
+  assert.match(await page.locator('.stats').textContent(), /接收\s*1\s*2 B\s*发送\s*1\s*2 B/);
+  await testNav.click();
+  await liveCount(500);
+  await btn('第二连接').click();
+  await liveCount(2);
+  await page.evaluate(() => { window.oldSession = window.mqttChannel; });
+  await btn('断开').click();
+  assert.equal(await page.evaluate(() => window.oldSession.closes), 1);
+  await page.evaluate(() => { window.closedChannel = window.emitMQTT; });
+  await btn('连接').click();
+  await page.waitForFunction(() => window.emitMQTT !== window.closedChannel);
+  await page.evaluate(() => {
+    window.emitMQTT({ state: 'online' });
+    const message = { stamp: '12:04', topic: 'rx', text: 'ok', sent: false, qos: 0 };
+    window.closedChannel({ message: { ...message, id: 'stale' } });
+    window.emitMQTT({ message: { ...message, id: 'fresh' } });
+  });
+  await liveCount(3);
+  assert.deepEqual(await page.evaluate(() => [window.oldSession.closes, window.mqttChannel.closes]), [1, 0]);
+  assert.match(await page.locator('.stats').textContent(), /接收\s*2\s*4 B\s*发送\s*1\s*2 B/);
   assert.deepEqual(errors, []);
   console.log("Prototype smoke tests passed");
 } finally {

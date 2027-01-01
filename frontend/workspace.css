@@ -168,8 +168,12 @@ aside .subs {
   font: 10px/11px var(--mono);
   color: var(--mute);
 }
+.message-panel .message-archive {
+  /* Archive timestamps include the date and milliseconds on one line. */
+  --message-meta-columns: 144px 76px;
+}
 .message-panel .log .gridrow {
-  grid-template-columns: 108px 64px minmax(0, 1fr) 36px 60px 16px;
+  grid-template-columns: var(--message-meta-columns, 108px 64px) minmax(0, 1fr) 36px 60px 16px;
 }
 .log .detail {
   margin-left: 142px;
@@ -199,7 +203,7 @@ aside .subs {
 }
 @container messages (max-width: 800px) {
   .message-panel .log .gridrow {
-    grid-template-columns: 94px 56px minmax(0, 1fr) 30px 48px 14px;
+    grid-template-columns: var(--message-meta-columns, 94px 56px) minmax(0, 1fr) 30px 48px 14px;
     gap: 5px;
     padding-inline: 10px;
   }
@@ -284,12 +288,9 @@ aside .subs {
   container: connection-info / inline-size;
   display: flex;
   align-items: center;
-  flex-wrap: wrap;
-  gap: 2px 14px;
   padding-left: 18px;
 }
-.connection-info .name,
-.connection-info .broker-info {
+.connection-info .name {
   max-width: 100%;
   min-width: 0;
 }
@@ -301,31 +302,8 @@ aside .subs {
 .connection-info .name b {
   line-height: 15px;
   padding: 3px 8px;
-}
-.connection-info .broker-info {
-  display: flex;
-  align-items: center;
-  white-space: nowrap;
-  font-size: 12px;
-  line-height: 18px;
-  font-weight: 400;
-  color: var(--mute);
-  gap: 8px;
-}
-.connection-info .broker-link {
-  display: block;
-  color: inherit;
-  font: inherit;
-  overflow: hidden;
-  text-overflow: ellipsis;
-}
-.broker-version {
   flex: none;
-}
-.connection-info .broker-link:hover {
-  color: var(--blue);
-  background: transparent;
-  text-decoration: underline;
+  white-space: nowrap;
 }
 .connection-info .failure-toggle svg {
   display: none;
@@ -338,21 +316,7 @@ aside .subs {
     display: block;
   }
 }
-@container connection-info (min-width: 420px) {
-  .connection-info .name {
-    max-width: 45%;
-  }
-  .connection-info .broker-info {
-    max-width: calc(55% - 14px);
-    padding-left: 14px;
-    border-left: 1px solid var(--line);
-    border-radius: 0;
-  }
-}
 @container connection-info (width < 420px) {
-  .connection-info .name {
-    flex-basis: 100%;
-  }
   .connection-info h1 {
     font-size: 17px;
   }
@@ -363,9 +327,6 @@ aside .subs {
   }
   .connection-info .name b {
     padding-inline: 5px;
-  }
-  .broker-version {
-    display: none;
   }
 }
 @media (max-width: 940px) {

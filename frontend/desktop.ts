@@ -12,6 +12,7 @@ export type Message = {
   qos: number;
   retain: boolean;
   stamp: string;
+  timestamp?: number;
   text: string;
 };
 
@@ -19,6 +20,7 @@ const desktop = (
   window as Window & {
     mygo?: {
       call(method: string, ...args: unknown[]): Promise<unknown>;
+      callWith?(method: string, args: unknown[], options: { signal: AbortSignal }): Promise<unknown>;
       channel<T>(receive: (value: T) => void): { close(): void };
       platform: string;
       window: {
@@ -34,6 +36,11 @@ const desktop = (
 
 export function desktopCall<T>(method: string, ...args: unknown[]): Promise<T> {
   return desktop!.call(`Desktop.${method}`, ...args) as Promise<T>;
+}
+
+export function desktopCallWithSignal<T>(method: string, signal: AbortSignal, ...args: unknown[]): Promise<T> {
+  if (!desktop?.callWith) return desktopCall<T>(method, ...args);
+  return desktop.callWith(`Desktop.${method}`, args, { signal }) as Promise<T>;
 }
 
 export type SaveFileResult = { canceled: boolean; path: string };
@@ -62,6 +69,7 @@ export async function saveFile(
 }
 
 export const isDesktop = !!desktop;
+export const isLinux = desktop?.platform === "linux";
 export const isWindows = desktop?.platform === "win32";
 export function updateChannel(receive: (p: { bytes: number; speed: number; retry: number }) => void) {
   return desktop!.channel(receive);
