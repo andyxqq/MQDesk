@@ -66,6 +66,7 @@ export const resources = {
       disconnected: "未连接",
       connect: "连接",
       connectionLog: "连接日志",
+      statusBar: "显示底部状态栏",
       retryRestore: "重试恢复消息",
       archiveHealth: {
         title: "归档健康",
@@ -173,6 +174,7 @@ export const resources = {
       disconnected: "Disconnected",
       connect: "Connect",
       connectionLog: "Connection log",
+      statusBar: "Show status bar",
       retryRestore: "Retry message restore",
       archiveHealth: {
         title: "Archive health",

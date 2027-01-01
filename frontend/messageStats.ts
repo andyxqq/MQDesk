@@ -346,6 +346,10 @@ export class MessageStatsStore {
     this.map.delete(id);
   }
 
+  rates(id: string) {
+    return this.get(id).window.snapshot(Date.now());
+  }
+
   snapshot(id: string, nowMs = Date.now()): ConnectionStatsSnapshot {
     return this.get(id).snapshot(nowMs);
   }

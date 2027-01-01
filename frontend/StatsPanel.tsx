@@ -34,11 +34,25 @@ function formatLocalTime(ms: number) {
   );
 }
 
-function formatTotalBytes(bytes: number) {
-  if (bytes >= 1024 * 1024)
-    return `${(bytes / (1024 * 1024)).toFixed(2)} MiB (${bytes} B)`;
-  if (bytes >= 1024) return `${(bytes / 1024).toFixed(1)} KiB (${bytes} B)`;
-  return `${bytes} B`;
+export function formatTotalBytes(bytes: number, compact = false) {
+  if (bytes < 1024) return `${bytes} B`;
+  const unit = Math.min(4, Math.floor(Math.log2(bytes) / 10));
+  const value = (bytes / 1024 ** unit).toFixed(unit === 1 ? 1 : 2);
+  return `${value} ${["B", "KiB", "MiB", "GiB", "TiB"][unit]}${compact ? "" : ` (${bytes} B)`}`;
+}
+
+export function ConnectionRates({ id, store, onClick }: { id: string; store: MessageStatsStore; onClick: React.MouseEventHandler<HTMLButtonElement> }) {
+  const [, tick] = useState(0);
+  useEffect(() => {
+    const timer = window.setInterval(() => tick(n => n + 1), 1000);
+    return () => window.clearInterval(timer);
+  }, []);
+  const { rxRate, txRate } = store.rates(id);
+  return (
+    <button className="connection-rates" aria-haspopup="dialog" title={tr("查看消息统计详情")} onClick={onClick}>
+      ↓ {formatMsgRate(rxRate)} ↑ {formatMsgRate(txRate)} {tr("条/s")}
+    </button>
+  );
 }
 
 export function StatsDialog({

@@ -1,10 +1,13 @@
 import { useEffect, useRef, useState } from "react";
+import { createPortal } from "react-dom";
+import { DatabaseZap } from "lucide-react";
 import { useTranslation } from "react-i18next";
 import { acknowledgeArchiveError, archiveHealth, type ArchiveHealth } from "./archive";
 import { tr } from "./i18n";
 import { Modal } from "./Modal";
 
-export function ArchiveStatus({ profileId, name, policy, clear }: {
+export function ArchiveStatus({ target, profileId, name, policy, clear }: {
+  target: HTMLElement | null;
   profileId: string;
   name: string;
   policy: () => void;
@@ -64,9 +67,16 @@ export function ArchiveStatus({ profileId, name, policy, clear }: {
   }
   return (
     <>
-      <div className="archive-status" role="status">
-        <button data-state={state} aria-haspopup="dialog" onClick={() => { setClearBusy(false); setOpen(true); }}>{label}</button>
-      </div>
+      {target && createPortal(
+        <div className="archive-status" role="status">
+          <button data-state={state} title={label} aria-label={label} aria-haspopup="dialog" onClick={() => { setClearBusy(false); setOpen(true); }}>
+            <DatabaseZap aria-hidden="true" />
+            <span className="archive-label">{label}</span>
+            {h && <span className="archive-size"> · {size(h.databaseBytes)}</span>}
+          </button>
+        </div>,
+        target,
+      )}
       {open && (
         <Modal title={t("archiveHealth.title")} close={() => setOpen(false)} className="archive-health">
           <strong role="status">{label}</strong>

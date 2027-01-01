@@ -9,10 +9,29 @@ export const defaultPorts = {
 
 type Address = { protocol: string; host: string; port: string; path: string };
 
+export function validBrokerHost(host: string) {
+  if (!host || /[\s/?#@\\]/.test(host)) return false;
+  if (host.includes(":")) {
+    const address = host.startsWith("[") && host.endsWith("]") ? host.slice(1, -1) : host;
+    if (!/^[a-f\d:.]+$/i.test(address)) return false;
+    try {
+      new URL(`mqtt://[${address}]`);
+      return true;
+    } catch {
+      return false;
+    }
+  }
+  const name = host.replace(/\.$/, "");
+  return name.length <= 253 && name.split(".").every(
+    label => /^[a-z\d](?:[a-z\d-]{0,61}[a-z\d])?$/i.test(label),
+  );
+}
+
 export function brokerAddress(
   { protocol, host, port, path }: Address,
   includePath = true,
 ) {
+  if (!validBrokerHost(host)) return "";
   const name = host.includes(":") && !host.startsWith("[") ? `[${host}]` : host;
   return `${protocol}://${name}:${port}${includePath && (protocol === "ws" || protocol === "wss") ? path : ""}`;
 }
@@ -34,22 +53,8 @@ export function parseBrokerPaste(text: string, current: Address) {
   const parts = /^(\[[^\]]+\]|[^:]*)(?::(.*))?$/.exec(authority);
   if (!parts?.[1]) return { error: tr("请输入有效的主机地址") };
   const [, name, explicit] = parts;
-  let host = name;
-  if (name.startsWith("[")) {
-    try {
-      host = new URL(`mqtt://${name}`).hostname.slice(1, -1);
-    } catch {
-      return { error: tr("请输入有效的主机地址") };
-    }
-  } else if (
-    name.replace(/\.$/, "").length > 253 ||
-    !name
-      .replace(/\.$/, "")
-      .split(".")
-      .every((label) => /^[a-z\d](?:[a-z\d-]{0,61}[a-z\d])?$/i.test(label))
-  ) {
-    return { error: tr("请输入有效的主机地址") };
-  }
+  if (!validBrokerHost(name)) return { error: tr("请输入有效的主机地址") };
+  const host = name.startsWith("[") ? new URL(`mqtt://${name}`).hostname.slice(1, -1) : name;
   if (
     explicit !== undefined &&
     (!/^\d+$/.test(explicit) || +explicit < 1 || +explicit > 65535)

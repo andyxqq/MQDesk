@@ -35,6 +35,8 @@ export type { Preferences } from "./desktop";
 
 export type SettingsProps = {
   picker: RefObject<HTMLInputElement | null>;
+  statusBar: boolean;
+  onStatusBarChange: (visible: boolean) => void;
   density: string;
   onDensityChange: (value: string) => void;
   tolerant: boolean;
@@ -68,6 +70,8 @@ const themes = {
 
 export function Settings({
   density,
+  statusBar,
+  onStatusBarChange,
   onDensityChange,
   tolerant,
   onToleranceChange,
@@ -300,6 +304,10 @@ export function Settings({
               </option>
             ))}
           </select>
+        </label>
+        <label className="settings-row">
+          <span>{t("statusBar")}</span>
+          <input type="checkbox" checked={statusBar} onChange={event => onStatusBarChange(event.currentTarget.checked)} />
         </label>
         <label className="settings-row">
           <span>{tr("消息显示密度")}</span>

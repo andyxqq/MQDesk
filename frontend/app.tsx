@@ -47,6 +47,8 @@ import {
   Power,
   SlidersHorizontal,
   ArrowDownLeft,
+  ChartColumn,
+  RotateCw,
   ArrowUpRight,
   Trash2,
   Braces,
@@ -73,7 +75,7 @@ import { Modal, dismissModal } from "./Modal";
 import { FavoritesDialog, SaveFavoriteDialog, type FavoriteDraft } from "./Favorites";
 import { type MenuTarget } from "./SubscriptionMenu";
 import { validateWill, type Will, type ParsedBackup } from "./profileTransfer";
-import { brokerAddress, defaultPorts, parseBrokerPaste } from "./brokerAddress";
+import { brokerAddress, defaultPorts, parseBrokerPaste, validBrokerHost } from "./brokerAddress";
 import {
   browserPublishHistory,
   deleteBrowserProfileData,
@@ -114,7 +116,7 @@ import { newCommand, type QuickCommand } from "./quickCommands";
 
 import { VariableForm } from "./VariableForm";
 import { ScheduledDialog } from "./Scheduled";
-import { StatsDialog } from "./StatsPanel";
+import { ConnectionRates, formatTotalBytes, StatsDialog } from "./StatsPanel";
 
 import { QuickPalette } from "./QuickPalette";
 import { detectMacPlatform, matchShortcutAction } from "./shortcuts";
@@ -185,7 +187,11 @@ function App() {
   const subscriptionWrites = useRef(new Set<string>());
   const profileWrite = useRef(false);
   const favoriteWrite = useRef(false);
-  const statsButtonRef = useRef<HTMLButtonElement>(null);
+  const statsButtonRef = useRef<HTMLButtonElement | null>(null);
+  function openStats(event: React.MouseEvent<HTMLButtonElement>) {
+    statsButtonRef.current = event.currentTarget;
+    setStatsOpen(true);
+  }
   const liveSearchRef = useRef<HTMLInputElement>(null);
   const paletteReturnFocusRef = useRef<HTMLElement | null>(null);
   const macPlatform = isMac || detectMacPlatform();
@@ -474,6 +480,7 @@ function App() {
     open(false);
     simulate(false);
   };
+  const [statusBar, setStatusBar] = useState(() => localStorage.getItem("mqdesk.statusBar") !== "hidden");
   const [density, setDensity] = useState(() => {
     const saved = localStorage.getItem("mqdesk.messageDensity");
     return saved === "compact" || saved === "relaxed" ? saved : "standard";
@@ -561,6 +568,7 @@ function App() {
     if (extras.preferences) await changePreferences(extras.preferences);
   }
   async function copyAddress(value: string) {
+    if (!value) return tell(tr("请输入有效的主机地址"));
     try {
       await navigator.clipboard.writeText(value);
       tell(tr("已复制到剪贴板"));
@@ -868,6 +876,14 @@ function App() {
     window.addEventListener("keydown", onKeyDown);
     return () => window.removeEventListener("keydown", onKeyDown);
   }, [macPlatform]);
+  const [archiveTarget, setArchiveTarget] = useState<HTMLDivElement | null>(null);
+  const showBar = statusBar && !maximized;
+  const connectionStatus = c.online ? tr("已连接")
+    : c.retryAt || c.mqttState === "retrying" ? tr("等待重连")
+    : c.mqttState === "connecting" ? tr("连接中")
+    : c.connectionFailed ? tr("连接失败") : tr("未连接");
+  const address = brokerAddress(c, false);
+
   return (
     <>
       <div
@@ -942,6 +958,11 @@ function App() {
                     !matchesSource(group, demoGroupSource),
                 )}
                 density={density}
+                statusBar={statusBar}
+                onStatusBarChange={visible => {
+                  localStorage.setItem("mqdesk.statusBar", visible ? "visible" : "hidden");
+                  setStatusBar(visible);
+                }}
                 onDensityChange={(value) => {
                   const list = document.querySelector(".message-panel .messages");
                   if (list) {
@@ -1059,23 +1080,19 @@ function App() {
                   </button>
                 )}
                 {c.restore === "failed" && (
-                  <button className="btn" onClick={stream.restore}>{t("retryRestore")}</button>
+                  <button className="btn retry-restore" onClick={stream.restore} title={t("retryRestore")}>
+                    <RotateCw />
+                    <span>{t("retryRestore")}</span>
+                  </button>
                 )}
                 <div className="connection-info grow min-w-0">
                   <div className="name">
                     <h1 title={c.name}>{c.name}</h1>
-                    <b className={c.online ? "online" : ""}>
+                    <b className={c.online ? "online" : ""} title={connectionStatus}>
                       <i className={statusClass(c)} />
-                      {c.online
-                        ? tr("已连接")
-                        : c.retryAt || c.mqttState === "retrying"
-                          ? tr("等待重连")
-                          : c.mqttState === "connecting"
-                            ? tr("连接中")
-                            : c.connectionFailed
-                              ? tr("连接失败")
-                              : tr("未连接")}
+                      <span>{connectionStatus}</span>
                     </b>
+                    {!showBar && isDesktop && c.real && <div ref={setArchiveTarget} />}
                     {c.failure && (
                       <button
                         className="failure-toggle"
@@ -1092,34 +1109,26 @@ function App() {
                       </button>
                     )}
                   </div>
-                  <div className="broker-info">
-                    <button
-                      className="broker-link"
-                      title={brokerAddress(c)}
-                      aria-label={tr("复制链接") + " " + brokerAddress(c)}
-                      onClick={() => copyAddress(brokerAddress(c))}
-                    >
-                      {brokerAddress(c, false).replace(/^mqtt:\/\//, "")}
-                    </button>
-                    <span className="broker-version">· MQTT {c.version}</span>
-                  </div>
                 </div>
                 <button
-                  ref={statsButtonRef}
                   type="button"
                   className="stats stats-trigger"
                   aria-haspopup="dialog"
                   aria-expanded={statsOpen}
                   title={tr("查看消息统计详情")}
-                  onClick={() => setStatsOpen(true)}
+                  aria-label={tr("查看消息统计详情")}
+                  onClick={openStats}
                 >
-                  <ArrowDownLeft />
-                  {t("ui.received")}
-                  <strong>{c.totals.rx}</strong> {c.totals.rxBytes} B
-                  <em />
-                  <ArrowUpRight />
-                  {t("ui.send")}
-                  <strong>{c.totals.tx}</strong> {c.totals.txBytes} B
+                  <ChartColumn className="stats-compact" />
+                  <span className="stats-details">
+                    <ArrowDownLeft />
+                    {t("ui.received")}
+                    <strong>{c.totals.rx}</strong> <span>{formatTotalBytes(c.totals.rxBytes, true)}</span>
+                    <em />
+                    <ArrowUpRight />
+                    {t("ui.send")}
+                    <strong>{c.totals.tx}</strong> <span>{formatTotalBytes(c.totals.txBytes, true)}</span>
+                  </span>
                 </button>
                 <button
                   className="variables-button"
@@ -1245,6 +1254,7 @@ function App() {
         </main>
         {isDesktop && (
           <ArchiveStatus
+            target={archiveTarget}
             profileId={c.real ? c.id : ""}
             name={c.name}
             policy={() => {
@@ -1264,6 +1274,28 @@ function App() {
               return true;
             }}
           />
+        )}
+        {showBar && (
+          <div className="workspace-status">
+            {connections.length ? (
+              <>
+                <div className="broker-info">
+                  <button className="broker-link" disabled={!address}
+                    title={address || tr("请输入有效的主机地址")}
+                    aria-label={tr("复制链接") + " " + address}
+                    onClick={() => copyAddress(brokerAddress(c))}>
+                    {address || "—"}
+                  </button>
+                  <span className="broker-version">MQTT {c.version}</span>
+                </div>
+                <span className="connection-count" title={tr("已连接")}>
+                  {connections.filter(item => item.online).length}/{connections.length}
+                </span>
+                <ConnectionRates id={c.id} store={statsStore} onClick={openStats} />
+                {isDesktop && c.real && <div ref={setArchiveTarget} />}
+              </>
+            ) : "—"}
+          </div>
         )}
         {modal && (
           <Modal key={modal} title={tr(modal)} close={close}>
@@ -1775,6 +1807,11 @@ function ConnectionForm({
       onSubmit={(e) => {
         e.preventDefault();
         try {
+          if (!validBrokerHost(draft.host)) {
+            return setError(draft.host.includes("@")
+              ? tr("请在认证字段中填写用户名和密码")
+              : tr("请输入有效的主机地址"));
+          }
           if (will) validateWill(will);
           if (
             tls &&

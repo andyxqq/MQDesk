@@ -1,3 +1,4 @@
+import { validBrokerHost } from "./brokerAddress";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Pin, Search, Server, Zap } from "lucide-react";
 import { Modal } from "./Modal";
@@ -179,7 +180,7 @@ export function QuickPalette({
                   )}
                 </span>
                 <span className="palette-item-sub">
-                  {conn.host} · {conn.client}
+                  {validBrokerHost(conn.host) ? conn.host : "—"} · {conn.client}
                 </span>
               </span>
             </button>

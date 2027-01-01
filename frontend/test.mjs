@@ -92,11 +92,11 @@ try {
   await layout.getByTitle('双行显示订阅').click();
   await layout.getByTitle('单行显示订阅').click();
   const info = layout.locator('.connection-info');
-  const link = info.locator('.broker-link');
+  const link = layout.locator('.workspace-status .broker-link');
   assert(await info.evaluate(el => el.clientHeight < 30));
   assert.equal(await link.getAttribute('title'), 'mqtt://192.168.1.100:1883');
   await layout.evaluate(() => { navigator.clipboard.writeText = async text => { window.address = text; }; });
-  const version = info.locator('.broker-version');
+  const version = layout.locator('.workspace-status .broker-version');
   const versionColor = () => version.evaluate(el => getComputedStyle(el).color);
   const normalColor = await versionColor();
   await link.hover();
@@ -106,8 +106,10 @@ try {
   assert.equal(await layout.evaluate(() => window.address), await link.getAttribute('title'));
   await layout.setViewportSize({width: 1100, height: 870});
   await layout.locator('.side-detail.overlay').waitFor();
-  assert(await info.evaluate(el => el.querySelector('.broker-link').getBoundingClientRect().top >=
-    el.querySelector('.name').getBoundingClientRect().bottom));
+  assert(await info.evaluate(el => el.clientHeight < 30));
+  assert.equal(await heightOf('.connection'), 44);
+  assert.equal(await heightOf('.workspace-status'), 24);
+  assert.equal(await layout.locator('.archive-status').count(), 0);
   assert.equal(await heightOf('.messages'), readingHeight);
   await layout.setViewportSize({width: 1320, height: 870});
   await layout.locator('.side-detail:not(.overlay)').waitFor();
@@ -163,6 +165,44 @@ try {
       }));
     }
   }
+  await layout.setViewportSize({width: 1320, height: 870});
+  const rates = layout.locator('.connection-rates');
+  await rates.click();
+  await layout.locator('dialog.stats-dialog').waitFor();
+  await layout.keyboard.press('Escape');
+  await layout.locator('dialog.stats-dialog').waitFor({state:'detached'});
+  await layout.getByRole('button', {name:'模拟推送'}).click();
+  await layout.waitForFunction(() => !document.querySelector('.connection-rates').textContent.includes('↓ 0 ↑'));
+  await layout.locator('.nav').filter({hasText:'本地调试'}).click();
+  assert.match(await rates.innerText(), /↓ 0 ↑ 0/);
+  assert.equal(await link.getAttribute('title'), 'mqtt://127.0.0.1:1883');
+  await layout.evaluate(() => { navigator.clipboard.writeText = async text => { window.address = text; }; });
+  await link.click();
+  assert.equal(await layout.evaluate(() => window.address), await link.getAttribute('title'));
+  await layout.locator('aside button[title="设置"]').click();
+  await layout.getByLabel('显示底部状态栏').uncheck();
+  await layout.reload();
+  await layout.locator('.connection').waitFor();
+  assert.equal(await layout.locator('.workspace-status').count(), 0);
+  await layout.locator('.nav').filter({hasText:'本地调试'}).click({button:'right'});
+  await layout.getByText(/复制链接 · MQTT/).waitFor();
+  await layout.keyboard.press('Escape');
+  for (const width of [1320, 1100, 1081, 390]) {
+    await layout.setViewportSize({width, height:870});
+    assert(await layout.evaluate(() => {
+      const q = selector => document.querySelector(selector);
+      q('.name h1').textContent = 'Long name '.repeat(20);
+      for (const count of document.querySelectorAll('.stats strong')) count.textContent = '100000';
+      for (const bytes of document.querySelectorAll('.stats-details > span')) bytes.textContent = '97.66 MiB';
+      return q('.name h1').offsetWidth > 0 &&
+        q('.name b').getBoundingClientRect().right <= q('.stats').getBoundingClientRect().left;
+    }), 'Header overlap at ' + width);
+  }
+  await layout.locator('.stats-trigger').click();
+  await layout.locator('dialog.stats-dialog').waitFor();
+  await layout.keyboard.press('Escape');
+  await layout.locator('dialog.stats-dialog').waitFor({state:'detached'});
+  await layout.waitForFunction(() => document.activeElement.matches('.stats-trigger'));
   await layout.close();
 
   const replay = await browser.newPage();
@@ -1635,6 +1675,7 @@ try {
   await page.evaluate(() => { sessionStorage.emptyDesktop = '1'; });
   await page.reload();
   await page.getByRole('heading', {name: '欢迎使用 MQDesk'}).waitFor();
+  assert.equal(await page.locator('.workspace-status').innerText(), '—');
   const chooser = page.waitForEvent('filechooser');
   await btn('导入连接').click();
   await (await chooser).setFiles([]);
@@ -1643,6 +1684,9 @@ try {
   await page.getByRole('dialog').waitFor();
   const newProfile = page.getByRole('dialog');
   await newProfile.getByLabel('连接名称').fill('离线配置');
+  await newProfile.getByLabel('主机地址').fill('user:secret@host');
+  await newProfile.getByRole('button', {name:'仅保存'}).click();
+  await newProfile.getByText('请在认证字段中填写用户名和密码').waitFor();
   await newProfile.getByLabel('主机地址').fill('127.0.0.1');
   await newProfile.getByRole('button', {name:'仅保存'}).click();
   await btn('离线配置').waitFor();
@@ -1740,6 +1784,25 @@ try {
   assert.match(await failure.innerText(), /认证失败 · MQTT 5.0 CONNACK 0x86/);
   assert(!(await failure.innerText()).includes(config.password));
   assert(!(await failure.innerText()).includes('hidden'));
+  const failureViewport = page.viewportSize();
+  await page.locator('aside button[title="设置"]').click();
+  await page.getByLabel('显示底部状态栏').uncheck();
+  await btn('返回工作台').click();
+  await page.setViewportSize({width:390, height:780});
+  await page.locator('.connection .archive-status [data-state="failed"]').waitFor();
+  assert(await page.locator('.connection').evaluate(header => {
+    const name = header.querySelector('h1');
+    const original = name.textContent;
+    name.textContent = 'Long connection name '.repeat(10);
+    const items = ['h1', '.name b', '.archive-status button', '.failure-toggle', '.stats-trigger']
+      .map(selector => header.querySelector(selector).getBoundingClientRect());
+    name.textContent = original;
+    return items.every((item, i) => item.width > 0 && (!i || item.left >= items[i - 1].right));
+  }));
+  await page.setViewportSize(failureViewport);
+  await page.locator('aside button[title="设置"]').click();
+  await page.getByLabel('显示底部状态栏').check();
+  await btn('返回工作台').click();
   await btn('立即重试').click();
   assert.equal(await page.evaluate(() => window.retryAttempt), 1);
   await page.evaluate(() => {
@@ -1811,7 +1874,7 @@ try {
   });
   await btn('501 条新消息').waitFor();
   assert.equal(await page.locator('.messages').getAttribute('data-message-count'), '1');
-  assert.match(await page.locator('.stats').textContent(), /接收\s*501\s*1503 B\s*发送\s*1\s*2 B/);
+  assert.match(await page.locator('.stats').textContent(), /接收\s*501\s*1\.5 KiB\s*发送\s*1\s*2 B/);
   await page.getByText('已从实时缓存淘汰，显示快照').waitFor();
   assert.equal(await page.locator('.side-detail .payload-code .cm-content').textContent(), evictedBody);
   await btn('关闭详情').click();
@@ -1886,6 +1949,22 @@ try {
   await btn('导出筛选结果').click();
   await page.waitForFunction(() => window.archiveRequest?.[2].endsWith('.csv'));
   assert.equal(await page.evaluate(() => window.archiveRequest[1].topic), 'unique');
+  await btn('归档写入失败').waitFor();
+  assert.match(await page.locator('.archive-size').innerText(), /1\.0 MiB/);
+  assert.equal(await page.locator('.broker-version').innerText(), 'MQTT 5.0');
+  const originalViewport = page.viewportSize();
+  for (const width of [850, 700, 520, 390]) {
+    await page.setViewportSize({width, height:780});
+    assert.equal(await page.locator('.archive-size').isVisible(), false);
+    assert.equal(await page.locator('.connection-rates').isVisible(), width > 700);
+    assert.equal(await page.locator('.connection-count').isVisible(), width > 520);
+    assert(await btn('归档写入失败').isVisible());
+  }
+  await page.setViewportSize(originalViewport);
+  await page.locator('aside button[title="设置"]').click();
+  await page.getByLabel('显示底部状态栏').uncheck();
+  await btn('返回工作台').click();
+  await page.locator('.connection .archive-status [data-state="failed"]').waitFor();
   await btn('归档写入失败').click();
   const health = page.locator('dialog.archive-health');
   await health.getByText('disk full').waitFor();

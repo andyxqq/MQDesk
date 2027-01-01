@@ -30,7 +30,7 @@ import { BrandMark } from "./BrandMark";
 
 import { ContextMenu, type MenuTarget, SubscriptionMenu } from "./SubscriptionMenu";
 
-import { brokerAddress } from "./brokerAddress";
+import { brokerAddress, validBrokerHost } from "./brokerAddress";
 import { isDesktop } from "./desktop";
 
 import { EmptyState } from "./EmptyState";
@@ -677,8 +677,8 @@ export function ConnectionSidebar({
           label={tr("连接操作 {{name}}", { name: menuConnection.name })}
           dismiss={() => setNavMenu(null)}
           items={[
-            [<Link />, tr("复制链接"), () => copyAddress(brokerAddress(menuConnection))],
-            [<Copy />, tr("复制Host"), () => copyAddress(menuConnection.host)],
+            [<Link />, `${tr("复制链接")} · MQTT ${menuConnection.version}`, () => copyAddress(brokerAddress(menuConnection))],
+            [<Copy />, tr("复制Host"), () => copyAddress(validBrokerHost(menuConnection.host) ? menuConnection.host : "")],
             [
               pins.includes(menuConnection.id) ? <PinOff /> : <Pin />,
               pins.includes(menuConnection.id) ? tr("取消置顶") : tr("置顶"),
