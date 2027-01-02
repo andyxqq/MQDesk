@@ -6,6 +6,7 @@ export type ShortcutAction =
   | "quickPalette"
   | "newConnection"
   | "formatJson"
+  | "focusMode"
   | "favorite"
   | "escape"
   | "navPrev"
@@ -57,6 +58,8 @@ export function shortcutHint(action: ShortcutAction, mac: boolean): string {
       return `${mod} + N`;
     case "formatJson":
       return `${mod} + ${shift} + F`;
+    case "focusMode":
+      return `${mod} + ${shift} + M`;
     case "favorite":
       return `${mod} + S`;
     case "escape":
@@ -105,6 +108,12 @@ export const shortcutCheatSheet: readonly {
     scope: () => tr("焦点在发布编辑器且为 JSON 格式"),
   },
   {
+    id: "focusMode",
+    keys: (mac) => shortcutHint("focusMode", mac),
+    label: () => tr("切换专注模式"),
+    scope: () => tr("有活动连接且无阻塞弹窗时"),
+  },
+  {
     id: "favorite",
     keys: (mac) => shortcutHint("favorite", mac),
     label: () => tr("收藏当前消息"),
@@ -114,7 +123,7 @@ export const shortcutCheatSheet: readonly {
     id: "escape",
     keys: () => "Esc",
     label: () => tr("逐层退出当前交互"),
-    scope: () => tr("优先关闭菜单/弹窗，再退出搜索/详情/展开行"),
+    scope: () => tr("优先关闭菜单/弹窗，再退出专注/搜索/详情/展开行"),
   },
   {
     id: "nav",
@@ -163,6 +172,9 @@ export function matchShortcutAction(
     }
     if (key === "f" && event.shiftKey) {
       return event.repeat ? null : "formatJson";
+    }
+    if (key === "m" && event.shiftKey) {
+      return event.repeat ? null : "focusMode";
     }
     if (key === "f" && !event.shiftKey) {
       return event.repeat ? null : "search";

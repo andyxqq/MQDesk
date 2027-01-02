@@ -31,6 +31,7 @@ export type MessageAction =
 
 type Props = {
   profile: Connection;
+  focusMode: boolean;
   hasBaseline: boolean;
   saveCommands: (items: QuickCommand[]) => Promise<void>;
   tell: (text: string) => void;
@@ -117,6 +118,7 @@ export function ArchiveSummary({
 
 export function MessageActions({
   profile,
+  focusMode,
   hasBaseline,
   saveCommands,
   tell,
@@ -136,6 +138,9 @@ export function MessageActions({
     const { message, archive, fill } = position;
     const act = (kind: Exclude<MessageAction["kind"], "field">) =>
       onAction({ kind, message }, archive);
+    const compare: [ReactNode, string, () => void][] = focusMode ? [] : [
+      [<GitCompare />, hasBaseline ? tr("与基准对比") : tr("与上一条对比"), () => act("compare")],
+    ];
     const clear: [ReactNode, string, () => void][] = hasBaseline
       ? [[<Ban />, tr("取消基准"), () => act("clearBaseline")]] : [];
     return (
@@ -149,7 +154,7 @@ export function MessageActions({
             [<Copy />, tr("复制 Topic"), () => copy(message.topic)],
             [<Filter />, tr("仅看此 Topic"), () => act("only")],
             [<Ban />, tr("排除此 Topic"), () => act("exclude")],
-            [<GitCompare />, hasBaseline ? tr("与基准对比") : tr("与上一条对比"), () => act("compare")],
+            ...compare,
             [<ClipboardPaste />, tr("填入发布区"), () => fill(message)],
             [
               <Plus />,

@@ -138,7 +138,7 @@
 
 ### B5　专注模式
 
-- [ ] 从消息「更多」或快速查找中的「切换专注模式」进入。快捷键需核对 `frontend/shortcuts.ts`，保留已有的 `Ctrl/⌘ + Shift + F` 格式化 JSON。隐藏侧栏、发布区、右侧详情及常规状态栏，保留消息工具栏、当前连接名、异常提示和退出按钮。仅查看消息时不触发隐藏发布区的发送快捷键。
+- [x] 从消息「更多」或快速查找中的「切换专注模式」进入。快捷键需核对 `frontend/shortcuts.ts`，保留已有的 `Ctrl/⌘ + Shift + F` 格式化 JSON。隐藏侧栏、发布区、右侧详情及常规状态栏，保留消息工具栏、当前连接名、异常提示和退出按钮。仅查看消息时不触发隐藏发布区的发送快捷键。
 - **验收**　Esc 先关菜单或弹窗，再退出专注。还原进入前各面板宽高、开关、滚动锚点及焦点，切换连接不得覆盖其他连接布局。输入法组合输入不触发快捷键。
 
 <a id="v06"></a>
@@ -302,7 +302,7 @@
 | v0.5.0 | B2 | 已验收 | 消息菜单、Topic 和字段筛选、快捷指令预填、上一条原文对比，详见 B2 验收记录。 |
 | v0.5.0 | B3 | 已验收 | 详情标签、MQTT 5 属性查看、上一条/手动基准与 JSON 对比，详见 B3 验收记录。 |
 | v0.5.0 | B4 | 已验收 | 按连接/页面/视图恢复现场、滚动锚点淘汰定位、持久化边界隔离与损坏配置回退，详见 B4 验收记录。 |
-| v0.5.0 | B5 | 待开发 | 专注模式 |
+| v0.5.0 | B5 | 已验收 | 专注模式（菜单/`>` 命令/快捷键 `Ctrl/⌘ + Shift + M`）、Esc 层级退出、布局/滚动锚点/焦点还原及归档异常保留，详见 B5 验收记录。 |
 | v0.6.0 | C1–C6 | 待开发 | 检查三种表、自动建行、转换与配置迁移 |
 | v0.7.0 | D1–D2 | 待开发 | 检查实时与历史曲线、规则边界和阈值线 |
 | v0.8.0 | E1 | 待开发 | 检查树的分支筛选、计数和清空 |
@@ -348,6 +348,14 @@
 - 错误确认与写入恢复独立。确认后若仍未成功提交，启用归档时底栏继续提示失败。再次失败产生新的待确认错误。恢复后仍有未确认错误时，详情提示写入已恢复，确认后保留累计失败数。
 - `go test ./...`、`go test -race ./internal/storage -run TestArchiveHealth -count=3`、`go vet ./internal/storage`、Windows 和 Linux amd64 存储测试交叉编译通过。前端 `pnpm exec tsc --noEmit` 和 `pnpm test`（51 项单测、构建、浏览器回归）通过。模拟 CSV 导出挂起时清空，健康弹窗保留并提示忙碌，导出结束后重试进入清空确认。
 - macOS 临时 Go overlay 和独立 SQLite 在 390 × 540 英文深色窗口复验首次失败、确认、再次失败、成功提交、确认最新错误，累计失败数保留为 2。保留策略跳转和清空范围确认通过。Windows WebView2 回归仍待补。
+
+### B5 验收记录
+
+- 入口与快捷键：实时消息与历史消息「更多」菜单新增「进入专注模式 / 退出专注」（保留 `#message-actions` 的分隔线与红色清空项样式隔离，并保留历史页原有 `#clear-archive` 按钮）；`frontend/QuickPalette.tsx` 新增 `>` 命令模式并在命令模式下提供「切换专注模式」，普通搜索保持原有切换连接和填入快捷指令行为；`frontend/shortcuts.ts` 新增 `focusMode`（`Ctrl/⌘ + Shift + M`），严格保留 `Ctrl/⌘ + Shift + F` 格式化 JSON，并继续拦截输入法组合输入（`isComposing` / `keyCode === 229`）和长按连发。
+- 布局隔离与恢复：`focusMode` 为纯运行态内存状态，不写入 `localStorage` 或 `workspaceState`，切换连接不覆盖其他连接布局；复用 A5 的 `showBar = statusBar && !maximized && !focusing` 隐藏常规底部状态栏并在专注模式下将归档异常保留在连接状态旁；隐藏侧栏、分割线、发布区（`hidden`、`aria-hidden`、`inert` 并在 `onKeyDownCapture` 拦截隐藏发布区发送快捷键）、右侧详情，覆盖 `data-publish="maximized"` / `folded` 以确保任何布局下进入专注都能查看消息区。
+- Esc 层级与现场还原：Esc 优先关闭菜单或弹窗（含 popover、模态框、日期选择器等），其次关闭设置页，再退出专注模式（优先于切换回实时页或关闭隐藏的右侧详情）；进入与退出前后捕获/恢复暂停列表和历史列表滚动锚点，保持 `sideDetail`、`detailWidth`、`detailTab`、`comparison`、`publishFolded`、`publishHeight` 及进入前页面；从菜单或命令面板进入时记录触发控件并在退出后恢复焦点（若专注期间已切换连接则不覆盖目标连接布局与页面）。
+- 样式与国际化：补齐 `frontend/i18nMessages.ts` 新增英文翻译，适配 `.mac-shell` 红绿灯区域，以及 `#message-actions` / `#archive-actions` 的分隔线与快捷键提示样式。
+- 验证结果：根目录 `go test ./... -count=1` 通过；`frontend/` 下 `pnpm run test:unit`（75 项，含 `shortcuts.test.mjs` 新增专注模式/IME/保留格式化用例）、`tsc --noEmit`、`vite build`、全量 `node test.mjs`（含 B5 实时与历史「更多」进入、零偏好写入、隐藏发布区 `Ctrl/⌘ + Enter` 不发送、Esc 先关菜单再退专注、面板宽高/对比标签/滚动锚点/焦点还原、IME 拦截、`Ctrl/⌘ + Shift + F` 格式化保留、QuickPalette `>` 命令、跨连接切换不覆盖、发布区最大化进入与还原、归档异常专注态可见、390×540 英文深色不重叠）全部通过；macOS WKWebView `node desktop-test.mjs`（`sample`、`100`、`1000`）及 `node desktop-test.mjs --mqtt` 全部通过。未运行 Windows WebView2 回归，未连接公网 Broker。
 
 ### B4 验收记录
 

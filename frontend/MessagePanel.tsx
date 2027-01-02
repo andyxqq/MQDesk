@@ -1,3 +1,4 @@
+import { useRef } from "react";
 import {
   PanelRight,
   Power,
@@ -6,6 +7,8 @@ import {
   Search,
   ListFilter,
   FilterX,
+  Maximize2,
+  Minimize2,
   Pause,
   Play,
   Trash2,
@@ -43,6 +46,8 @@ import type { useDrafts } from "./useDrafts";
 import type { useSubscriptions } from "./useSubscriptions";
 type Props = {
   messagePage: "live" | "archive" | "events";
+  focusMode: boolean;
+  onToggleFocusMode: (origin?: HTMLElement | null) => void;
   side: ReturnType<typeof useSideDetail>;
   onArchiveClear: () => void;
   setMessagePage: (page: "live" | "archive" | "events") => void;
@@ -69,6 +74,8 @@ type Props = {
 
 export function MessagePanel({
   messagePage,
+  focusMode,
+  onToggleFocusMode,
   side,
   onArchiveClear,
   setMessagePage,
@@ -129,6 +136,8 @@ export function MessagePanel({
   const { stop, sessions, start } = connectionActions;
   const { patch } = drafts;
   const { retrySubscriptions, edit } = subscriptions;
+  const sideMode = side.enabled && !focusMode;
+  const moreButtonRef = useRef<HTMLButtonElement>(null);
   return (
     <section className="panel message-panel">
       <nav className="message-pages">
@@ -145,7 +154,7 @@ export function MessagePanel({
                 : t("connectionLog")}
           </button>
         ))}
-        {isMessagePage && (
+        {isMessagePage && !focusMode && (
           <button
             className="mode-toggle"
             title={side.enabled ? tr("行内展开") : tr("右侧详情")}
@@ -183,11 +192,14 @@ export function MessagePanel({
       {messagePage === "archive" ? (
         <MessageArchive
           actionRef={stream.archiveAction}
+          focusMode={focusMode}
+          onToggleFocusMode={onToggleFocusMode}
+          macPlatform={macPlatform}
           key={c.id}
           profileId={c.id}
           name={c.name}
           maximize={() => side.setExpanded(true)}
-          sideMode={side.enabled}
+          sideMode={sideMode}
           selectedId={side.selected?.id}
           select={side.select}
           onClear={onArchiveClear}
@@ -337,6 +349,7 @@ export function MessagePanel({
                 <span>{paused ? tr("已暂停") : tr("跟随中")}</span>
               </button>
               <button
+                ref={moreButtonRef}
                 className="icon"
                 title={tr("更多消息操作")}
                 aria-label={tr("更多消息操作")}
@@ -352,6 +365,18 @@ export function MessagePanel({
               </button>
               <div id="message-actions" popover="auto" className="create-menu">
                 <button
+                  onClick={(event) => {
+                    event.currentTarget.parentElement!.hidePopover();
+                    onToggleFocusMode(moreButtonRef.current);
+                  }}
+                >
+                  {focusMode ? <Minimize2 /> : <Maximize2 />}
+                  <span>{focusMode ? tr("退出专注") : tr("进入专注模式")}</span>
+                  <small className="menu-shortcut">{shortcutHint("focusMode", macPlatform)}</small>
+                </button>
+                <hr className="menu-divider" />
+                <button
+                  className="danger-item"
                   onClick={(event) => {
                     event.currentTarget.parentElement!.hidePopover();
                     dialog("清空记录");
@@ -406,12 +431,13 @@ export function MessagePanel({
           </div>
           <MessageList
             profileId={c.id}
+            focusMode={focusMode}
             getScrollAnchor={stream.getScrollAnchor}
             setScrollAnchor={stream.setScrollAnchor}
             density={density}
             readingPosition={readingPosition}
             maximize={() => side.setExpanded(true)}
-            sideMode={side.enabled}
+            sideMode={sideMode}
             selectedId={side.selected?.id}
             select={side.select}
             messages={visible}

@@ -49,6 +49,7 @@ import { Icon } from "./Icon";
 import type { useDrafts } from "./useDrafts";
 import type { usePublish } from "./usePublish";
 type Props = {
+  hidden?: boolean;
   publishFolded: boolean;
   layout: ReturnType<typeof usePublishLayout>;
   c: Connection;
@@ -67,6 +68,7 @@ type Props = {
 };
 
 export function PublishPanel({
+  hidden = false,
   publishFolded,
   layout,
   c,
@@ -113,8 +115,11 @@ export function PublishPanel({
     <section
       className="panel publish"
       aria-label={t("ui.publishMessage")}
+      hidden={hidden}
+      aria-hidden={hidden || undefined}
+      inert={hidden || undefined}
       onKeyDownCapture={(event) => {
-        if (publishFolded || !event.currentTarget.contains(event.target as Node)) return;
+        if (hidden || publishFolded || !event.currentTarget.contains(event.target as Node)) return;
         if (
           (event.ctrlKey || event.metaKey) &&
           event.key === "Enter" &&

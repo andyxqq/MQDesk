@@ -61,6 +61,7 @@ import {
   History,
   Menu,
   ArrowLeft,
+  Minimize2,
 } from "lucide-react";
 import { initReactI18next, useTranslation } from "react-i18next";
 
@@ -125,7 +126,7 @@ import { ScheduledDialog } from "./Scheduled";
 import { ConnectionRates, formatTotalBytes, StatsDialog } from "./StatsPanel";
 
 import { QuickPalette } from "./QuickPalette";
-import { detectMacPlatform, matchShortcutAction } from "./shortcuts";
+import { detectMacPlatform, matchShortcutAction, shortcutHint } from "./shortcuts";
 import { Settings } from "./Settings";
 import { useUpdates } from "./useUpdates";
 import { version } from "./package.json";
@@ -141,6 +142,7 @@ function App() {
   );
   const [selectedId, select] = useState("");
   const [hidden, toggle] = useState(false);
+  const [focusMode, setFocusMode] = useState(false);
   const [drawer, open] = useState(false);
   const [groupTarget, setGroupTarget] = useState("");
   const [createdGroups, setCreatedGroups] = useState(() => storedNames(groupsKey));
@@ -219,11 +221,12 @@ function App() {
       return { ...prev, [next.profileId]: next };
     });
   const isMessagePage = messagePage === "live" || messagePage === "archive";
+  const focusing = focusMode && connections.length > 0 && !settingsOpen;
   const layout = usePublishLayout(c.id);
   const publishFolded = layout.mode === "folded";
   const maximized = layout.mode === "maximized";
   const split =
-    !maximized && (side.enabled || !!comparison) && !side.overlay && isMessagePage && connections.length > 0;
+    !maximized && !focusing && (side.enabled || !!comparison) && !side.overlay && isMessagePage && connections.length > 0;
   const subscriptionWrites = useRef(new Set<string>());
   const profileWrite = useRef(false);
   const favoriteWrite = useRef(false);
@@ -234,6 +237,12 @@ function App() {
   }
   const liveSearchRef = useRef<HTMLInputElement>(null);
   const paletteReturnFocusRef = useRef<HTMLElement | null>(null);
+  const exitFocusRef = useRef<HTMLButtonElement | null>(null);
+  const focusOriginRef = useRef<{
+    profileId: string;
+    returnFocus: HTMLElement | null;
+    returnPage: WorkspacePage;
+  } | null>(null);
   const macPlatform = isMac || detectMacPlatform();
   const activeIdRef = useRef(c.id);
   const connectionsRef = useRef(connections);
@@ -709,6 +718,7 @@ function App() {
       stop(c);
       const remaining = connections.filter((profile) => profile.id !== c.id);
       setConnections((current) => current.filter((profile) => profile.id !== c.id));
+      if (!remaining.length) setFocusMode(false);
       switchTo(remaining[0]?.id ?? "");
       dialog("");
       tell(tr("已删除连接"));
@@ -779,9 +789,75 @@ function App() {
       setHistoryLoading(false);
     }
   }
+  function captureLiveScrollAnchor() {
+    if (messagePage !== "live" || !paused) return;
+    const el = document.querySelector<HTMLDivElement>(".message-panel .messages");
+    if (!el || !visible.length) return;
+    const top = el.getBoundingClientRect().top;
+    const rows = el.querySelectorAll<HTMLElement>("article[data-message-id]");
+    for (const row of rows) {
+      const rect = row.getBoundingClientRect();
+      if (rect.bottom > top) {
+        const id = row.dataset.messageId!;
+        const index = Number(row.dataset.index);
+        const msg = Number.isInteger(index) ? visible[index] : undefined;
+        stream.setScrollAnchor(c.id, {
+          id,
+          offset: Math.max(0, Math.round(top - rect.top)),
+          index: Number.isInteger(index) ? index : undefined,
+          timestamp: msg?.timestamp,
+        });
+        return;
+      }
+    }
+  }
+  function enterFocusMode(origin?: HTMLElement | null) {
+    if (!connections.length || settingsOpen) return;
+    captureLiveScrollAnchor();
+    const returnFocus =
+      origin ?? (document.activeElement instanceof HTMLElement ? document.activeElement : null);
+    focusOriginRef.current = {
+      profileId: c.id,
+      returnFocus,
+      returnPage: messagePage,
+    };
+    if (messagePage === "events") setMessagePage("live");
+    setFocusMode(true);
+    window.requestAnimationFrame(() => {
+      if (
+        !returnFocus ||
+        !returnFocus.isConnected ||
+        returnFocus.closest("aside, .publish, .side-detail, .workspace-status")
+      ) {
+        exitFocusRef.current?.focus();
+      }
+    });
+  }
+  function exitFocusMode() {
+    captureLiveScrollAnchor();
+    const originState = focusOriginRef.current;
+    focusOriginRef.current = null;
+    setFocusMode(false);
+    if (originState && originState.profileId === activeIdRef.current) {
+      if (originState.returnPage === "events") setMessagePage("events");
+      const restore = () => {
+        const target = originState.returnFocus;
+        if (target && target.isConnected && target.getClientRects().length > 0) {
+          target.focus({ preventScroll: true });
+        }
+      };
+      window.requestAnimationFrame(() => window.requestAnimationFrame(restore));
+    }
+  }
+  function toggleFocusMode(origin?: HTMLElement | null) {
+    if (focusing) exitFocusMode();
+    else enterFocusMode(origin);
+  }
   const shortcutStateRef = useRef({
     c,
+    connectionsCount: connections.length,
     settingsOpen,
+    focusing,
     messagePage,
     profilesReady,
     query,
@@ -792,6 +868,8 @@ function App() {
     format,
     favoriteFromComposer,
     favoriteFromMessage,
+    toggleFocusMode,
+    exitFocusMode,
     dialog,
     search,
     setExpanded,
@@ -801,7 +879,9 @@ function App() {
   });
   shortcutStateRef.current = {
     c,
+    connectionsCount: connections.length,
     settingsOpen,
+    focusing,
     messagePage,
     profilesReady,
     query,
@@ -812,6 +892,8 @@ function App() {
     format,
     favoriteFromComposer,
     favoriteFromMessage,
+    toggleFocusMode,
+    exitFocusMode,
     dialog,
     search,
     setExpanded,
@@ -827,7 +909,7 @@ function App() {
       const target = event.target instanceof Element ? event.target : null;
       const hasOpenOverlay = () =>
         !!document.querySelector(
-          "dialog[open], :popover-open, .subscription-menu, .template-menu, .cm-tooltip-autocomplete",
+          "dialog[open], :popover-open, .subscription-menu, .template-menu, .cm-tooltip-autocomplete, .dt-popover",
         );
 
       if (action === "escape") {
@@ -836,6 +918,11 @@ function App() {
           event.preventDefault();
           st.setSettingsOpen(false);
           if (document.activeElement instanceof HTMLElement) document.activeElement.blur();
+          return;
+        }
+        if (st.focusing) {
+          event.preventDefault();
+          st.exitFocusMode();
           return;
         }
         if (st.messagePage !== "live") {
@@ -857,6 +944,13 @@ function App() {
 
       // Block workspace shortcuts when any modal dialog or settings view is active.
       if (document.querySelector("dialog[open]") || st.settingsOpen) return;
+
+      if (action === "focusMode") {
+        if (!st.connectionsCount) return;
+        event.preventDefault();
+        st.toggleFocusMode();
+        return;
+      }
 
       if (action === "quickPalette") {
         event.preventDefault();
@@ -900,6 +994,7 @@ function App() {
       }
 
       if (action === "formatJson") {
+        if (st.focusing) return;
         if (target?.closest(".publish .cm-editor") && st.c.format === "JSON" && st.c.body) {
           event.preventDefault();
           st.format();
@@ -908,14 +1003,14 @@ function App() {
       }
 
       if (action === "favorite") {
-        if (target?.closest(".publish")) {
+        if (!st.focusing && target?.closest(".publish")) {
           event.preventDefault();
           st.favoriteFromComposer();
           return;
         }
         const detail = st.comparison?.message ?? st.side.selected;
         const archived = st.comparison?.archive ?? st.messagePage === "archive";
-        if (target?.closest(".side-detail") && detail && !archived) {
+        if (!st.focusing && target?.closest(".side-detail") && detail && !archived) {
           event.preventDefault();
           st.favoriteFromMessage(detail);
           return;
@@ -940,19 +1035,20 @@ function App() {
         const focusedId = target
           ?.closest("article[data-message-id]")
           ?.getAttribute("data-message-id");
-        const activeId = st.side.enabled ? (st.side.selected?.id ?? focusedId) : focusedId;
+        const useSide = st.side.enabled && !st.focusing;
+        const activeId = useSide ? (st.side.selected?.id ?? focusedId) : focusedId;
         let idx = activeId ? st.visible.findIndex((m) => m.id === activeId) : -1;
         if (idx < 0) idx = delta > 0 ? 0 : st.visible.length - 1;
         else idx = Math.max(0, Math.min(st.visible.length - 1, idx + delta));
         const nextMsg = st.visible[idx];
         if (!nextMsg) return;
         event.preventDefault();
-        if (st.side.enabled) st.side.select(nextMsg);
+        if (useSide) st.side.select(nextMsg);
         const rowEl = document.querySelector<HTMLElement>(
           `article[data-message-id="${CSS.escape(nextMsg.id)}"]`,
         );
         rowEl?.scrollIntoView({ block: "nearest" });
-        if (!st.side.enabled) {
+        if (!useSide) {
           rowEl?.querySelector<HTMLButtonElement>("button.entry")?.focus();
         }
       }
@@ -961,7 +1057,7 @@ function App() {
     return () => window.removeEventListener("keydown", onKeyDown);
   }, [macPlatform]);
   const [archiveTarget, setArchiveTarget] = useState<HTMLDivElement | null>(null);
-  const showBar = statusBar && !maximized;
+  const showBar = statusBar && !maximized && !focusing;
   const connectionStatus = c.online ? tr("已连接")
     : c.retryAt || c.mqttState === "retrying" ? tr("等待重连")
     : c.mqttState === "connecting" ? tr("连接中")
@@ -976,6 +1072,7 @@ function App() {
           (isDesktop ? "desktop-shell " : "") +
           (isMac ? "mac-shell " : "") +
           (hidden ? "hiddenSide " : "") +
+          (focusing ? "focus-mode " : "") +
           (drawer ? "drawer" : "")
         }
       >
@@ -1015,6 +1112,7 @@ function App() {
         <main
           ref={side.main}
           data-density={density}
+          data-focus={focusing ? "true" : undefined}
           className={split ? "split-details" : undefined}
           data-publish={layout.mode}
           style={
@@ -1142,19 +1240,21 @@ function App() {
               )}
             </section>
           ) : (
-            <MessageActions profile={c} hasBaseline={!!manual} saveCommands={saveCommands} tell={tell} onAction={messageAction}>
+            <MessageActions focusMode={focusing} profile={c} hasBaseline={!!manual} saveCommands={saveCommands} tell={tell} onAction={messageAction}>
               <header className="connection">
-                <button
-                  className="mobile"
-                  onClick={() => {
-                    toggle(false);
-                    open(true);
-                  }}
-                  aria-label={tr("打开导航")}
-                >
-                  <Menu />
-                </button>
-                {hidden && (
+                {!focusing && (
+                  <button
+                    className="mobile"
+                    onClick={() => {
+                      toggle(false);
+                      open(true);
+                    }}
+                    aria-label={tr("打开导航")}
+                  >
+                    <Menu />
+                  </button>
+                )}
+                {!focusing && hidden && (
                   <button
                     className="desktop"
                     onClick={() => toggle(false)}
@@ -1194,6 +1294,20 @@ function App() {
                     )}
                   </div>
                 </div>
+                {focusing ? (
+                  <button
+                    ref={exitFocusRef}
+                    type="button"
+                    className="btn focus-exit"
+                    title={shortcutHint("focusMode", macPlatform)}
+                    aria-label={tr("退出专注")}
+                    onClick={exitFocusMode}
+                  >
+                    <Minimize2 />
+                    <span>{tr("退出专注")}</span>
+                  </button>
+                ) : (
+                  <>
                 <button
                   type="button"
                   className="stats stats-trigger"
@@ -1270,9 +1384,13 @@ function App() {
                         ? tr("取消连接")
                         : tr("连接")}
                 </button>
+                  </>
+                )}
               </header>
               <MessagePanel
                 messagePage={messagePage}
+                focusMode={focusing}
+                onToggleFocusMode={toggleFocusMode}
                 side={side}
                 onArchiveClear={() => {
                   deleteArchiveState(c.id);
@@ -1307,6 +1425,7 @@ function App() {
                 {...layout.splitter}
               />
               <PublishPanel
+                hidden={focusing}
                 publishFolded={publishFolded}
                 layout={layout}
                 c={c}
@@ -1323,7 +1442,7 @@ function App() {
                 drafts={drafts}
                 publisher={publisher}
               />
-              {!maximized && (side.enabled || comparison) && isMessagePage && !settingsOpen && (
+              {!maximized && !focusing && (side.enabled || comparison) && isMessagePage && !settingsOpen && (
                 <SideDetail
                   panel={side}
                   archive={messagePage === "archive"}
@@ -1842,11 +1961,26 @@ function App() {
             pins={pins}
             currentId={c.id}
             commands={c.quickCommands}
+            workspaceCommands={
+              connections.length > 0 && !settingsOpen
+                ? [
+                    {
+                      id: "toggle-focus",
+                      name: tr("切换专注模式"),
+                      hint: tr("隐藏侧栏、发布区、详情和底部状态栏"),
+                      shortcut: shortcutHint("focusMode", macPlatform),
+                      run: () => toggleFocusMode(paletteReturnFocusRef.current),
+                    },
+                  ]
+                : []
+            }
             onSelectConnection={(id) => switchTo(id)}
             onApplyCommand={(cmd) => applyFavorite(cmd)}
-            close={() => {
+            close={(restoreFocus = true) => {
               setPaletteOpen(false);
-              window.requestAnimationFrame(() => paletteReturnFocusRef.current?.focus());
+              if (restoreFocus) {
+                window.requestAnimationFrame(() => paletteReturnFocusRef.current?.focus());
+              }
             }}
           />
         )}

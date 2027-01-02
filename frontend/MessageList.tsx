@@ -39,6 +39,7 @@ import { tr } from "./i18n";
 
 export function MessageList({
   profileId,
+  focusMode,
   getScrollAnchor,
   setScrollAnchor,
   sideMode,
@@ -65,6 +66,7 @@ export function MessageList({
   tell,
 }: {
   profileId?: string;
+  focusMode?: boolean;
   getScrollAnchor?: (profileId?: string) => ScrollAnchor | null;
   setScrollAnchor?: (profileId: string, anchor: ScrollAnchor | null) => void;
   sideMode: boolean;
@@ -138,15 +140,18 @@ export function MessageList({
     [profileId, setScrollAnchor, messages],
   );
 
-  // Restore saved scroll anchor when switching back to a paused connection or remounting the list.
+  // Restore saved scroll anchor when switching back to a paused connection, remounting, or toggling focus mode.
   const restoringUntil = useRef(0);
+  const lastFocusMode = useRef(focusMode);
   useLayoutEffect(() => {
     const el = list.current;
     if (!el || !profileId || !getScrollAnchor) return;
     const entering = restoredProfile.current !== profileId;
+    const focusChanged = lastFocusMode.current !== focusMode;
+    lastFocusMode.current = focusMode;
     const justPaused = !wasPaused.current && !!paused;
     wasPaused.current = paused;
-    if (!entering) {
+    if (!entering && !focusChanged) {
       if (justPaused) captureAnchor(el);
       return;
     }
@@ -186,7 +191,7 @@ export function MessageList({
       tell(tr("原定位消息已淘汰，已定位到最近可用消息"));
     }
     return () => cancelAnimationFrame(frame);
-  }, [profileId, paused, messages, virtual, virtualizer, getScrollAnchor, setScrollAnchor, captureAnchor, tell]);
+  }, [profileId, focusMode, paused, messages, virtual, virtualizer, getScrollAnchor, setScrollAnchor, captureAnchor, tell]);
 
   useLayoutEffect(() => {
     const el = list.current;
@@ -253,7 +258,7 @@ export function MessageList({
   useLayoutEffect(() => {
     const previous = lastSide.current;
     lastSide.current = { sideMode, selectedId };
-    if (!previous.sideMode || sideMode) return;
+    if (focusMode || !previous.sideMode || sideMode) return;
     const el = list.current;
     if (!el) return;
     const index = messages.findIndex(m => m.id === previous.selectedId);
@@ -267,7 +272,7 @@ export function MessageList({
       (button ?? el).focus({ preventScroll: true });
       button?.scrollIntoView({ block: 'nearest' });
     });
-  }, [sideMode, selectedId, messages, virtual, virtualizer]);
+  }, [focusMode, sideMode, selectedId, messages, virtual, virtualizer]);
   function trackScroll(el: HTMLDivElement) {
     const delta = el.scrollTop - scrollTop.current;
     scrollTop.current = el.scrollTop;

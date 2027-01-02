@@ -201,13 +201,13 @@ h2 {
   display: none;
 }
 @media (width > 940px) {
-  .mac-shell:not(.hiddenSide) .titlebar {
+  .mac-shell:not(.hiddenSide):not(.focus-mode) .titlebar {
     width: var(--sidebar-width);
   }
-  .mac-shell:not(.hiddenSide) main {
+  .mac-shell:not(.hiddenSide):not(.focus-mode) main {
     margin-top: 0;
   }
-  .mac-shell:not(.hiddenSide) .connection {
+  .mac-shell:not(.hiddenSide):not(.focus-mode) .connection {
     --app-region: drag;
   }
   .mac-shell .connection button,

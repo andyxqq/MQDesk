@@ -4,7 +4,10 @@ import {
   ArrowDownLeft,
   ArrowUpRight,
   ChevronRight,
+  Ellipsis,
   ListFilter,
+  Maximize2,
+  Minimize2,
   RotateCcw,
   Search,
   Trash2,
@@ -50,6 +53,7 @@ import {
   type ArchivePageSize,
   type ScrollAnchor,
 } from "./workspaceState";
+import { shortcutHint } from "./shortcuts";
 import "./archive.css";
 import { tr } from "./i18n";
 
@@ -87,6 +91,9 @@ const directionTabs: { key: MessageQuery["direction"]; label: string }[] = [
 
 export function MessageArchive({
   actionRef,
+  focusMode,
+  onToggleFocusMode,
+  macPlatform = false,
   sideMode,
   maximize,
   selectedId,
@@ -102,6 +109,9 @@ export function MessageArchive({
   tell,
 }: {
   actionRef: React.RefObject<((action: MessageAction) => void) | null>;
+  focusMode?: boolean;
+  onToggleFocusMode?: (origin?: HTMLElement | null) => void;
+  macPlatform?: boolean;
   sideMode?: boolean;
   maximize?: () => void;
   selectedId?: string;
@@ -132,6 +142,7 @@ export function MessageArchive({
   const from = start ? toValue(new Date(start)) : "";
   const to = end ? toValue(new Date(end)) : "";
   const searchController = useRef<AbortController | null>(null);
+  const moreButtonRef = useRef<HTMLButtonElement>(null);
   const resultsRef = useRef<HTMLDivElement>(null);
   const scrollAnchorRef = useRef<ScrollAnchor | null>(saved?.scrollAnchor ?? null);
   const needsScrollRestore = useRef(!!saved?.scrollAnchor);
@@ -244,6 +255,30 @@ export function MessageArchive({
       tell(tr("原定位消息已淘汰，已定位到最近可用消息"));
     }
   }, [loading, rows, pageSize, tell]);
+
+  const lastFocusMode = useRef(focusMode);
+  useEffect(() => {
+    if (lastFocusMode.current === focusMode) return;
+    lastFocusMode.current = focusMode;
+    const el = resultsRef.current;
+    const anchor = scrollAnchorRef.current;
+    if (!el || !anchor) return;
+    const frame = requestAnimationFrame(() => {
+      if (resultsRef.current !== el) return;
+      const displayed = rows.slice(0, pageSize).map((m) => ({
+        id: String(m.id),
+        timestamp: m.timestamp,
+      }));
+      const { index, evicted } = findAnchorIndex(displayed, anchor);
+      if (index < 0) return;
+      const row = el.querySelector<HTMLElement>(`details[data-archive-id="${CSS.escape(displayed[index].id)}"]`);
+      if (row) {
+        const offset = evicted ? 0 : anchor.offset;
+        el.scrollTop += row.getBoundingClientRect().top - el.getBoundingClientRect().top + offset;
+      }
+    });
+    return () => cancelAnimationFrame(frame);
+  }, [focusMode, rows, pageSize]);
   function chooseRange(next: ArchiveRange) {
     setRange(next);
     setBounds(archiveBounds(next));
@@ -596,6 +631,37 @@ export function MessageArchive({
           >
             <Trash2 />
           </button>
+        )}
+        {onToggleFocusMode && (
+          <>
+            <button
+              ref={moreButtonRef}
+              className="icon"
+              title={tr("更多消息操作")}
+              aria-label={tr("更多消息操作")}
+              popoverTarget="archive-actions"
+              onClick={(event) => {
+                const rect = event.currentTarget.getBoundingClientRect();
+                const menu = document.getElementById("archive-actions")!;
+                menu.style.right = window.innerWidth - rect.right + "px";
+                menu.style.top = rect.bottom + 4 + "px";
+              }}
+            >
+              <Ellipsis />
+            </button>
+            <div id="archive-actions" popover="auto" className="create-menu">
+              <button
+                onClick={(event) => {
+                  event.currentTarget.parentElement!.hidePopover();
+                  onToggleFocusMode(moreButtonRef.current);
+                }}
+              >
+                {focusMode ? <Minimize2 /> : <Maximize2 />}
+                <span>{focusMode ? tr("退出专注") : tr("进入专注模式")}</span>
+                <small className="menu-shortcut">{shortcutHint("focusMode", macPlatform)}</small>
+              </button>
+            </div>
+          </>
         )}
       </header>
       <div className="message-filters">

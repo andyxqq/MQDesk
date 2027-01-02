@@ -141,8 +141,43 @@ aside .subs {
   color: var(--warning-ink);
   font-weight: 600;
 }
-#message-actions button {
+#message-actions button.danger-item,
+#archive-actions button.danger-item {
   color: var(--red-text, #b22527);
+}
+.menu-divider {
+  border: 0;
+  border-top: 1px solid var(--line);
+  margin: 4px 2px;
+}
+.menu-shortcut {
+  margin-left: auto;
+  padding-left: 14px;
+  font-size: 11px;
+  color: var(--mute);
+  font-weight: 400;
+}
+.shell.focus-mode > aside,
+.shell.focus-mode > .shade {
+  display: none;
+}
+.shell.focus-mode main[data-focus="true"] {
+  grid-template-columns: minmax(0, 1fr);
+  grid-template-rows: var(--header-height) minmax(0, 1fr);
+  padding-bottom: 10px;
+}
+main[data-focus="true"] > :is(.panel-splitter, .publish) {
+  display: none;
+}
+main[data-focus="true"] > .message-panel {
+  display: flex;
+}
+.connection .focus-exit {
+  flex: none;
+  height: 30px;
+  padding-inline: 10px;
+  font-size: 12px;
+  gap: 5px;
 }
 .publish .retain-control {
   padding: 6px;

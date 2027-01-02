@@ -1,6 +1,30 @@
 // English translations generated from the Chinese UI source strings.
 // Keys match textKey(source) from i18n.ts.
 export const enMessages: Record<string, string> = {
+  // 切换专注模式
+  "z_g7b_jmq_ff7_lig_kyp_irz": "Toggle focus mode",
+  // 进入专注模式
+  "z_sez_g2t_ff7_lig_kyp_irz": "Enter focus mode",
+  // 退出专注
+  "z_sg0_g6y_ff7_lig": "Exit focus",
+  // 专注模式
+  "z_ff7_lig_kyp_irz": "Focus mode",
+  // 隐藏侧栏、发布区、详情和底部状态栏
+  "z_tqo_qfj_fqf_kjz_9hd_gk1_ikj_gfu_9hd_rmu_j45_gp8_iol_smg_mnq_iyp_kjz": "Hide sidebar, publisher, details, and status bar",
+  // 有活动连接且无阻塞弹窗时
+  "z_kcp_lkr_gbs_sf2_jol_ff8_k4g_tob_hge_it5_o7r_k52": "When a connection is active and no modal is open",
+  // 优先关闭菜单/弹窗，再退出专注/搜索/详情/展开行
+  "z_fmg_g20_g37_tm5_q1o_ggl_1b_it5_o7r_1edo_g3x_sg0_g6y_ff7_lig_1b_jrw_opu_1b_rmu_j45_1b_i8l_irk_qx8": "Closes menus/dialogs first, then exits focus/search/details/expanded rows",
+  // 命令
+  "z_got_fl0": "Commands",
+  // 搜索连接、快捷指令，或输入 > 查找命令
+  "z_jrw_opu_sf2_jol_9hd_iy3_jnb_jk7_fl0_1edo_jdi_scz_g2t_w_1q_w_kit_jge_got_fl0": "Search connections, quick commands, or type > for commands",
+  // 没有匹配的命令
+  "z_lgh_kcp_gft_sp9_nes_got_fl0": "No matching commands",
+  // 输入 > 查找命令
+  "z_scz_g2t_w_1q_w_kit_jge_got_fl0": "Type > for commands",
+  // ↑ / ↓ 选择 · Enter 执行 · Esc 关闭 · > 命令
+  "z_6mp_w_1b_w_6mr_w_sg9_jjd_w_53_w_1x_32_38_2t_36_w_jfr_qx8_w_53_w_1x_37_2r_w_g37_tm5_w_53_w_1q_w_got_fl0": "↑ / ↓ Select · Enter Run · Esc Close · > Commands",
   // 正文
   "z_l7n_k1z": "Payload",
   // 属性

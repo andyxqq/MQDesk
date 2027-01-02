@@ -2307,7 +2307,23 @@ try {
   await page.evaluate(() => { window.healthOverride.backlogged = false; });
   await health.getByText('归档正常').waitFor();
   assert.equal(await health.locator('dd').nth(2).textContent(), '8');
+  // B5: Focus mode hides the status bar while keeping archive failures visible beside connection status.
+  await page.evaluate(() => {
+    Object.assign(window.healthOverride, { enabled: true, writeFailed: true, backlogged: false });
+  });
+  await health.getByRole('status').filter({ hasText: '归档写入失败' }).waitFor();
+  await page.keyboard.press('Escape');
+  await page.locator('dialog[open]').waitFor({ state: 'detached' });
+  await page.keyboard.press(`${process.platform === 'darwin' ? 'Meta' : 'Control'}+Shift+M`);
+  await page.locator('.shell.focus-mode').waitFor();
+  assert.equal(await page.locator('.workspace-status').count(), 0);
+  await page.locator('.connection .archive-status [data-state="failed"]').waitFor();
+  await page.keyboard.press('Escape');
+  await page.locator('.shell.focus-mode').waitFor({ state: 'detached' });
   await page.evaluate(() => { window.healthOverride.enabled = false; });
+  await page.locator('.connection .archive-status [data-state="off"]').waitFor({ state: 'attached' });
+  await page.locator('.connection .archive-status button').evaluate(el => el.click());
+  await health.waitFor();
   await health.getByText('归档已关闭').waitFor();
   assert.ok(await page.evaluate(() => window.healthReads.every((at, i, reads) => !i || at - reads[i-1] >= 999)));
   await health.getByRole('button', {name:'清空归档'}).click();
@@ -2601,6 +2617,219 @@ try {
   await b4.getByRole('button', { name: 'Pause scrolling' }).waitFor();
   assert.deepEqual(b4Errors, []);
   await b4.close();
+
+  // B5: Focus mode entry (menu, palette > command, shortcut), Esc layering, layout/anchor/focus restore,
+  // publish shortcut guard, Ctrl/Cmd+Shift+F JSON formatting, IME guard, cross-connection isolation, narrow dark English.
+  const b5 = await browser.newPage({ viewport: { width: 1520, height: 870 } });
+  b5.setDefaultTimeout(6000);
+  const b5Errors = [];
+  b5.on('pageerror', err => b5Errors.push(err.message));
+  b5.on('console', msg => { if (msg.type() === 'error') b5Errors.push(msg.text()); });
+  await b5.goto(new URL('./dist/index.html', import.meta.url).href);
+  const b5Btn = name => b5.getByRole('button', { name, exact: true });
+  const b5Mod = process.platform === 'darwin' ? 'Meta' : 'Control';
+  const b5List = b5.locator('.messages');
+  const b5Detail = b5.locator('.side-detail');
+  const b5More = b5.locator('.message-panel .log > header button[popovertarget="message-actions"]');
+
+  // Prepare custom layout on Connection A (demo-0): open compare (active), resize detail & publish, pause at middle row.
+  await b5Btn('暂停滚动').click();
+  await b5.locator('.messages article .entry').last().press('Shift+F10');
+  await b5.getByRole('menuitem', { name: '与上一条对比' }).click();
+  await b5Detail.getByRole('tab', { name: '对比', exact: true }).waitFor();
+  const b5Div = await b5.locator('.detail-divider').boundingBox();
+  await b5.mouse.move(b5Div.x + b5Div.width / 2, b5Div.y + b5Div.height / 2);
+  await b5.mouse.down();
+  await b5.mouse.move(b5Div.x + b5Div.width / 2 - 70, b5Div.y + b5Div.height / 2, { steps: 4 });
+  await b5.mouse.up();
+  const b5DetailWidthA = Math.round((await b5Detail.boundingBox()).width);
+  const b5PubSplit = await b5.locator('.panel-splitter').boundingBox();
+  const b5InitPubH = Math.round((await b5.locator('.publish').boundingBox()).height);
+  await b5.mouse.move(b5PubSplit.x + b5PubSplit.width / 2, b5PubSplit.y + b5PubSplit.height / 2);
+  await b5.mouse.down();
+  await b5.mouse.move(b5PubSplit.x + b5PubSplit.width / 2, b5PubSplit.y + b5PubSplit.height / 2 - 42, { steps: 4 });
+  await b5.mouse.up();
+  const b5PubHeightA = Math.round((await b5.locator('.publish').boundingBox()).height);
+  assert(Math.abs(b5PubHeightA - b5InitPubH - 42) < 4);
+  const b5MidScroll = await b5List.evaluate(el => {
+    el.scrollTop = Math.round((el.scrollHeight - el.clientHeight) / 2);
+    return el.scrollTop;
+  });
+  await b5List.dispatchEvent('scroll');
+  const b5PrefsBefore = await b5.evaluate(() => ({
+    demo0: localStorage.getItem('mqdesk.workspaceState.demo-0'),
+    demo1: localStorage.getItem('mqdesk.workspaceState.demo-1'),
+    statusBar: localStorage.getItem('mqdesk.statusBar'),
+  }));
+
+  // 1) Enter focus mode from live "更多" menu; verify hidden chrome & kept elements, zero preference writes.
+  await b5More.focus();
+  await b5More.click();
+  await b5.locator('#message-actions button', { hasText: '进入专注模式' }).click();
+  await b5.locator('.shell.focus-mode').waitFor();
+  assert.equal(await b5.locator('aside').isVisible(), false);
+  assert.equal(await b5.locator('.publish').isVisible(), false);
+  assert.equal(await b5.locator('.side-detail').count(), 0);
+  assert.equal(await b5.locator('.workspace-status').count(), 0);
+  assert.equal(await b5.locator('.connection h1').isVisible(), true);
+  assert.equal(await b5.locator('.message-panel .log > header').isVisible(), true);
+  assert.equal(await b5Btn('退出专注').isVisible(), true);
+  assert.deepEqual(await b5.evaluate(() => ({
+    demo0: localStorage.getItem('mqdesk.workspaceState.demo-0'),
+    demo1: localStorage.getItem('mqdesk.workspaceState.demo-1'),
+    statusBar: localStorage.getItem('mqdesk.statusBar'),
+  })), b5PrefsBefore);
+
+  // 2) Hidden publish shortcut (Ctrl/Cmd+Enter) must not send messages in focus mode.
+  const b5CountBefore = Number(await b5List.getAttribute('data-message-count'));
+  await b5.keyboard.press(`${b5Mod}+Enter`);
+  await b5.waitForTimeout(80);
+  assert.equal(Number(await b5List.getAttribute('data-message-count')), b5CountBefore);
+
+  // 3) Esc closes open popover menu first, then second Esc exits focus mode.
+  await b5More.click();
+  await b5.locator('#message-actions:popover-open').waitFor();
+  await b5.keyboard.press('Escape');
+  await b5.locator('#message-actions:popover-open').waitFor({ state: 'detached' });
+  assert.equal(await b5.locator('.shell.focus-mode').count(), 1);
+  await b5.keyboard.press('Escape');
+  await b5.locator('.shell.focus-mode').waitFor({ state: 'detached' });
+
+  // 4) Restores panels, dimensions, compare tab, scroll anchor, and focus back to the "更多" button.
+  assert.equal(await b5.locator('aside').isVisible(), true);
+  assert.equal(await b5.locator('.publish').isVisible(), true);
+  assert.equal(await b5.locator('.workspace-status').isVisible(), true);
+  assert(Math.abs((await b5Detail.boundingBox()).width - b5DetailWidthA) < 3);
+  assert(Math.abs((await b5.locator('.publish').boundingBox()).height - b5PubHeightA) < 3);
+  await b5Detail.getByRole('tab', { name: '对比', exact: true }).waitFor();
+  const b5RestoredScroll = await b5List.evaluate(el => el.scrollTop);
+  assert(Math.abs(b5RestoredScroll - b5MidScroll) < 8, `expected scroll ~${b5MidScroll}, got ${b5RestoredScroll}`);
+  await b5.waitForFunction(() => document.activeElement?.getAttribute('popovertarget') === 'message-actions');
+
+  async function checkFocusMenu(row) {
+    await row.press('Shift+F10');
+    await b5.getByRole('menuitem', { name: '复制消息' }).waitFor();
+    assert.equal(await b5.getByRole('menuitem', { name: /与(上一条|基准)对比/ }).count(), 0);
+    await b5.keyboard.press('Escape');
+    await b5.locator('.shell.focus-mode').waitFor();
+  }
+  await b5Btn('行内展开').waitFor();
+  await b5.keyboard.press(`${b5Mod}+Shift+M`);
+  const liveEntry = b5List.locator('article .entry').nth(10);
+  await checkFocusMenu(liveEntry);
+  await liveEntry.click();
+  assert.equal(await liveEntry.getAttribute('aria-expanded'), 'true');
+  await liveEntry.click();
+  await b5Btn('退出专注').click();
+  await b5Detail.getByRole('tab', { name: '对比', exact: true }).waitFor();
+
+  // 5) IME composition must NOT trigger focus mode shortcut.
+  await b5.evaluate((isMac) => {
+    window.dispatchEvent(new KeyboardEvent('keydown', {
+      key: 'M',
+      shiftKey: true,
+      metaKey: isMac,
+      ctrlKey: !isMac,
+      isComposing: true,
+      bubbles: true,
+    }));
+    window.dispatchEvent(new KeyboardEvent('keydown', {
+      key: 'M',
+      shiftKey: true,
+      metaKey: isMac,
+      ctrlKey: !isMac,
+      keyCode: 229,
+      bubbles: true,
+    }));
+  }, process.platform === 'darwin');
+  assert.equal(await b5.locator('.shell.focus-mode').count(), 0);
+
+  // 6) Ctrl/Cmd+Shift+F still formats JSON in publish editor.
+  const b5Editor = b5.locator('.publish .cm-content');
+  await b5.getByRole('combobox', { name: '消息格式' }).selectOption('JSON');
+  await b5Editor.click();
+  await b5.keyboard.press(`${b5Mod}+a`);
+  await b5.keyboard.type('{"a":1,"b":2}');
+  await b5.keyboard.press(`${b5Mod}+Shift+F`);
+  await b5.waitForFunction(() => document.querySelector('.publish .cm-content')?.textContent?.includes('\n') || document.querySelectorAll('.publish .cm-line').length >= 3);
+
+  // 7) QuickPalette normal search stays connections/quick commands; `>` lists & runs focus mode command.
+  await b5.keyboard.press(`${b5Mod}+k`);
+  const b5PaletteInput = b5.locator('.palette-search-row input');
+  await b5PaletteInput.waitFor();
+  assert.equal(await b5.locator('.palette-group-title', { hasText: '命令' }).count(), 0);
+  await b5PaletteInput.fill('>');
+  await b5.locator('.palette-group-title', { hasText: '命令' }).waitFor();
+  await b5.locator('.palette-item', { hasText: '切换专注模式' }).click();
+  await b5.locator('.shell.focus-mode').waitFor();
+
+  // 8) Switching connection while in focus mode must not overwrite either connection's layout.
+  await b5.keyboard.press(`${b5Mod}+k`);
+  await b5PaletteInput.fill('本地调试');
+  await b5.locator('.palette-item', { hasText: '本地调试' }).first().click();
+  await b5.locator('.connection h1', { hasText: '本地调试' }).waitFor();
+  assert.equal(await b5.locator('.shell.focus-mode').count(), 1);
+  // Exit focus mode on Connection B: B keeps its own layout; A's prefs remain unchanged.
+  await b5Btn('退出专注').click();
+  await b5.locator('.shell.focus-mode').waitFor({ state: 'detached' });
+  assert.equal(await b5.evaluate(() => localStorage.getItem('mqdesk.workspaceState.demo-0')), b5PrefsBefore.demo0);
+  assert.equal(await b5.evaluate(() => localStorage.getItem('mqdesk.workspaceState.demo-1')), b5PrefsBefore.demo1);
+
+  // 9) Archive page "更多" menu enters focus mode; Esc exits focus without leaving Archive page.
+  await b5.locator('.nav').filter({ hasText: '工厂网关' }).click();
+  await b5Btn('历史消息').click();
+  await b5Btn('行内展开').waitFor();
+  const archiveList = b5.locator('.archive-results');
+  const archiveRow = archiveList.locator('details').nth(8);
+  await archiveRow.waitFor();
+  const archiveTop = await archiveList.evaluate(el => {
+    el.scrollTop = 120;
+    el.dispatchEvent(new Event('scroll'));
+    return el.scrollTop;
+  });
+  assert(archiveTop > 0);
+  await b5.locator('.message-archive button[popovertarget="archive-actions"]').click();
+  await b5.locator('#archive-actions button', { hasText: '进入专注模式' }).click();
+  await b5.locator('.shell.focus-mode').waitFor();
+  const b5Summary = archiveRow.locator('summary');
+  await checkFocusMenu(b5Summary);
+  await b5Summary.click();
+  assert(await archiveRow.evaluate(row => row.open));
+  await b5Summary.click();
+  await b5.keyboard.press('Escape');
+  await b5.locator('.shell.focus-mode').waitFor({ state: 'detached' });
+  await b5.waitForFunction(top => Math.abs(document.querySelector('.archive-results').scrollTop - top) < 3, archiveTop);
+  assert.equal(await b5.locator('.message-archive').isVisible(), true);
+  assert(Math.abs((await b5Detail.boundingBox()).width - b5DetailWidthA) < 3);
+
+  // 10) Entering focus mode from maximized publisher still reveals message panel, and restores maximized on exit.
+  await b5Btn('消息记录').click();
+  await b5Btn('最大化发送区').click();
+  await b5.locator('main[data-publish="maximized"]').waitFor();
+  await b5.keyboard.press(`${b5Mod}+Shift+M`);
+  await b5.locator('.shell.focus-mode').waitFor();
+  assert.equal(await b5.locator('.message-panel').isVisible(), true);
+  assert.equal(await b5.locator('.publish').isVisible(), false);
+  await b5.keyboard.press('Escape');
+  await b5.locator('main[data-publish="maximized"]').waitFor();
+  assert.equal(await b5.locator('.publish').isVisible(), true);
+  await b5Btn('还原发送区').click();
+
+  // 11) Narrow 390x540 dark English with long connection name does not overlap exit button.
+  await b5.evaluate(() => {
+    localStorage.setItem('mqdesk.language', 'en-US');
+    localStorage.setItem('mqdesk.preferences', 'dark');
+  });
+  await b5.setViewportSize({ width: 390, height: 540 });
+  await b5.reload();
+  await b5.getByRole('button', { name: 'More message actions' }).click();
+  await b5.locator('#message-actions button', { hasText: 'Enter focus mode' }).click();
+  await b5.locator('.shell.focus-mode').waitFor();
+  const exitBox = await b5.getByRole('button', { name: 'Exit focus', exact: true }).boundingBox();
+  const titleBox = await b5.locator('.connection h1').boundingBox();
+  assert(exitBox && titleBox && exitBox.x >= titleBox.x + titleBox.width - 1, 'exit button overlaps connection name');
+  assert.deepEqual(b5Errors, []);
+  await b5.close();
 
   assert.deepEqual(errors, []);
   console.log("Prototype smoke tests passed");

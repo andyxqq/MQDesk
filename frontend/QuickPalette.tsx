@@ -1,6 +1,6 @@
 import { validBrokerHost } from "./brokerAddress";
 import { useEffect, useMemo, useRef, useState } from "react";
-import { Pin, Search, Server, Zap } from "lucide-react";
+import { Command, Pin, Search, Server, Zap } from "lucide-react";
 import { Modal } from "./Modal";
 import { connectionList } from "./connectionList";
 import type { QuickCommand } from "./quickCommands";
@@ -16,9 +16,18 @@ export type PaletteConnection = {
   online: boolean;
 };
 
+export type PaletteAction = {
+  id: string;
+  name: string;
+  hint?: string;
+  shortcut?: string;
+  run: () => void;
+};
+
 type PaletteItem =
   | { kind: "connection"; id: string; conn: PaletteConnection; pinned: boolean }
-  | { kind: "command"; id: string; command: QuickCommand };
+  | { kind: "command"; id: string; command: QuickCommand }
+  | { kind: "action"; id: string; action: PaletteAction };
 
 export function QuickPalette({
   connections,
@@ -26,6 +35,7 @@ export function QuickPalette({
   pins,
   currentId,
   commands,
+  workspaceCommands = [],
   onSelectConnection,
   onApplyCommand,
   close,
@@ -35,17 +45,35 @@ export function QuickPalette({
   pins: readonly string[];
   currentId: string;
   commands: readonly QuickCommand[];
+  workspaceCommands?: readonly PaletteAction[];
   onSelectConnection: (id: string) => void;
   onApplyCommand: (command: QuickCommand) => void;
-  close: () => void;
+  close: (restoreFocus?: boolean) => void;
 }) {
   const [query, setQuery] = useState("");
   const [activeIndex, setActiveIndex] = useState(0);
   const inputRef = useRef<HTMLInputElement>(null);
   const listRef = useRef<HTMLDivElement>(null);
+  const commandMode = query.trimStart().startsWith(">");
 
   const items = useMemo<PaletteItem[]>(() => {
     const trimmed = query.trim();
+    if (trimmed.startsWith(">")) {
+      const cmdQuery = trimmed.slice(1).trim().toLowerCase();
+      return workspaceCommands
+        .filter(
+          (action) =>
+            !cmdQuery ||
+            action.name.toLowerCase().includes(cmdQuery) ||
+            (action.hint?.toLowerCase().includes(cmdQuery) ?? false),
+        )
+        .map<PaletteItem>((action) => ({
+          kind: "action",
+          id: `action:${action.id}`,
+          action,
+        }));
+    }
+
     const allGroups = [
       ...new Set([
         ...groups,
@@ -86,7 +114,7 @@ export function QuickPalette({
       }));
 
     return [...connRows, ...cmdRows];
-  }, [connections, groups, pins, commands, query]);
+  }, [connections, groups, pins, commands, workspaceCommands, query]);
 
   useEffect(() => {
     setActiveIndex(0);
@@ -105,7 +133,12 @@ export function QuickPalette({
 
   function activate(item: PaletteItem | undefined) {
     if (!item) return;
-    close();
+    if (item.kind === "action") {
+      close(false);
+      item.action.run();
+      return;
+    }
+    close(true);
     if (item.kind === "connection") {
       onSelectConnection(item.conn.id);
     } else {
@@ -115,16 +148,17 @@ export function QuickPalette({
 
   const connItems = items.filter((item) => item.kind === "connection");
   const cmdItems = items.filter((item) => item.kind === "command");
+  const actionItems = items.filter((item) => item.kind === "action");
 
   return (
-    <Modal title={tr("快速查找")} close={close} className="palette-dialog">
+    <Modal title={tr("快速查找")} close={() => close(true)} className="palette-dialog">
       <div className="palette-search-row">
         <Search size={16} aria-hidden="true" />
         <input
           ref={inputRef}
           type="search"
           aria-label={tr("搜索连接或快捷指令")}
-          placeholder={tr("搜索连接或快捷指令…")}
+          placeholder={tr("搜索连接、快捷指令，或输入 > 查找命令")}
           value={query}
           onChange={(e) => setQuery(e.target.value)}
           onKeyDown={(e) => {
@@ -145,8 +179,41 @@ export function QuickPalette({
       </div>
       <div className="palette-list" role="listbox" ref={listRef}>
         {!items.length && (
-          <div className="palette-empty">{tr("没有匹配的连接或快捷指令")}</div>
+          <div className="palette-empty">
+            {commandMode ? tr("没有匹配的命令") : tr("没有匹配的连接或快捷指令")}
+          </div>
         )}
+        {actionItems.length > 0 && (
+          <div className="palette-group-title">{tr("命令")}</div>
+        )}
+        {actionItems.map((item, idx) => {
+          const { action } = item;
+          return (
+            <button
+              key={item.id}
+              type="button"
+              role="option"
+              data-palette-index={idx}
+              aria-selected={activeIndex === idx}
+              className="palette-item"
+              onMouseEnter={() => setActiveIndex(idx)}
+              onClick={() => activate(item)}
+            >
+              <Command size={14} aria-hidden="true" />
+              <span className="palette-item-main">
+                <span className="palette-item-title">
+                  <span>{action.name}</span>
+                  {action.shortcut && (
+                    <span className="palette-tag">{action.shortcut}</span>
+                  )}
+                </span>
+                {action.hint && (
+                  <span className="palette-item-sub">{action.hint}</span>
+                )}
+              </span>
+            </button>
+          );
+        })}
         {connItems.length > 0 && (
           <div className="palette-group-title">{tr("连接（仅切换）")}</div>
         )}
@@ -216,7 +283,7 @@ export function QuickPalette({
         })}
       </div>
       <div className="palette-footer">
-        <span>{tr("↑ / ↓ 选择 · Enter 执行 · Esc 关闭")}</span>
+        <span>{tr("↑ / ↓ 选择 · Enter 执行 · Esc 关闭 · > 命令")}</span>
         <span>{tr("{{count}} 项结果", { count: items.length })}</span>
       </div>
     </Modal>
