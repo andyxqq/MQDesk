@@ -12,6 +12,9 @@ import {
 } from "lucide-react";
 import { Modal } from "./Modal";
 import { DateTimePicker, toValue } from "./DateTimePicker";
+import { ArchiveSummary, type MessageAction } from "./MessageActions";
+import { MessageFilterChips } from "./MessageFilterChips";
+import { changeTopic, type MessageFilters } from "./messageFilter";
 import {
   DetailCollapse,
   Marked,
@@ -50,6 +53,7 @@ const directionTabs: { key: MessageQuery["direction"]; label: string }[] = [
 ];
 
 export function MessageArchive({
+  actionRef,
   sideMode,
   maximize,
   selectedId,
@@ -63,6 +67,7 @@ export function MessageArchive({
   fill,
   tell,
 }: {
+  actionRef: React.RefObject<((action: MessageAction) => void) | null>;
   sideMode?: boolean;
   maximize?: () => void;
   selectedId?: string;
@@ -99,6 +104,18 @@ export function MessageArchive({
   const [view, setView] = useState<View>(defaultView);
   const [pageSize, setPageSize] = useState<number>(50);
   const [pages, setPages] = useState([0]);
+  const [conditions, setConditions] = useState<MessageFilters>({});
+  function updateConditions(next: MessageFilters) {
+    setConditions(next);
+    setPages([0]);
+  }
+  useEffect(() => {
+    actionRef.current = action => {
+      if (action.kind === "field") updateConditions({ ...conditions, fieldFilter: action.fieldFilter });
+      else updateConditions(changeTopic(conditions, action.message.topic, action.kind === "only"));
+    };
+    return () => { actionRef.current = null; };
+  }, [actionRef, conditions]);
   const [rows, setRows] = useState<ArchiveMessage[]>([]);
   const [openIds, setOpenIds] = useState<Set<number>>(() => new Set());
   const [closingIds, setClosingIds] = useState<Set<number>>(() => new Set());
@@ -134,6 +151,7 @@ export function MessageArchive({
     [],
   );
   const hasFilters = !!(
+    conditions.only || conditions.hidden?.length || conditions.fieldFilter ||
     exactTopic ||
     excluded ||
     topic ||
@@ -158,8 +176,9 @@ export function MessageArchive({
     ...baseQuery,
     topic,
     exclude,
-    exactTopic,
-    excludedTopics: excluded.split("\n").filter(Boolean),
+    exactTopic: conditions.only ?? exactTopic,
+    fieldFilter: conditions.fieldFilter,
+    excludedTopics: [...excluded.split("\n"), ...(conditions.hidden ?? [])].filter(item => item && item !== conditions.only),
     matchCase,
     regex,
     from: start,
@@ -211,6 +230,7 @@ export function MessageArchive({
     profileId,
     topic,
     exclude,
+    conditions,
     exactTopic,
     excluded,
     matchCase,
@@ -272,6 +292,7 @@ export function MessageArchive({
   }
 
   function resetFilters() {
+    setConditions({});
     setTopic("");
     setExclude("");
     setExcludeOpen(false);
@@ -458,6 +479,7 @@ export function MessageArchive({
         )}
       </header>
       <div className="message-filters">
+        <MessageFilterChips filters={conditions} update={updateConditions} />
         {[
           {
             label: "内容排除",
@@ -484,6 +506,7 @@ export function MessageArchive({
             invalid,
             multiline,
           }) => {
+            if (conditions.only && label === "精确主题") return null;
             const change = (next: string) => {
               update(next);
               setPages([0]);
@@ -618,7 +641,9 @@ export function MessageArchive({
                       : undefined
                 }
               >
-                <summary
+                <ArchiveSummary
+                  message={msg}
+                  fill={fill}
                   className="gridrow entry"
                   onDoubleClick={sideMode ? maximize : undefined}
                   aria-pressed={sideMode ? selected : undefined}
@@ -666,12 +691,13 @@ export function MessageArchive({
                   <span>{m.qos}</span>
                   <span>{messageSize(msg)} B</span>
                   <ChevronRight />
-                </summary>
+                </ArchiveSummary>
                 <DetailCollapse
                   open={active}
                   onExited={() => finishClose(m.id)}
                 >
                   <MessageDetail
+                    archive
                     key={initialView}
                     matcher={matcher}
                     initialView={initialView}

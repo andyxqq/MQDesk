@@ -13,6 +13,7 @@ import { tr } from "./i18n";
 import type { Message } from "./desktop";
 import { messageSize, type View } from "./payload";
 import { CopyButton } from "./CopyButton";
+import { FieldSource, useMessageMenu } from "./MessageActions";
 import { PayloadInspector } from "./PayloadInspector";
 import { EmptyState } from "./EmptyState";
 import type { MessageSearch } from "./useMessageSearch";
@@ -97,6 +98,7 @@ export function SideDetail({
   favorite?: (message: Message) => void;
   tell: (text: string) => void;
 }) {
+  const menu = useMessageMenu();
   const { selected: m, width, resize, overlay, toggle } = panel;
   const drag = useRef(0);
   const close = useRef<HTMLButtonElement>(null);
@@ -156,6 +158,11 @@ export function SideDetail({
         />
       )}
       <section
+        tabIndex={m ? 0 : undefined}
+        {...(m && menu(m, (message) => {
+          panel.setExpanded(false);
+          fill(message);
+        }, !!archive))}
         className={`panel side-detail${overlay ? " overlay" : ""}${panel.expanded ? " enlarged" : ""}`}
         aria-label={tr("消息详情")}
       >
@@ -218,14 +225,16 @@ export function SideDetail({
                 </span>
               </div>
             </div>
-            <PayloadInspector
-              key={m.id + ":" + view}
-              m={m}
-              initialView={view}
-              matcher={matcher}
-              tolerant={tolerant}
-              tell={tell}
-            />
+            <FieldSource.Provider value={{ message: m, archive: !!archive, tolerant }}>
+              <PayloadInspector
+                key={m.id + ":" + view}
+                m={m}
+                initialView={view}
+                matcher={matcher}
+                tolerant={tolerant}
+                tell={tell}
+              />
+            </FieldSource.Provider>
             <footer>
               {favorite && (
                 <button onClick={() => favorite(m)}>

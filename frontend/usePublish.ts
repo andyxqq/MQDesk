@@ -423,7 +423,7 @@ export function usePublish({
   }
   async function sendQuick(item: QuickCommand) {
     try {
-      await publish(item, false, `quick:${item.id}`);
+      await publish(item, item.literalTopic, `quick:${item.id}`);
     } catch (error) {
       publishFailed(item.topic, error);
       throw error;

@@ -1,6 +1,44 @@
 // English translations generated from the Chinese UI source strings.
 // Keys match textKey(source) from i18n.ts.
 export const enMessages: Record<string, string> = {
+  // 移除筛选
+  "z_o3f_tpg_od7_sg9": "Remove filter",
+  // 仅看
+  "z_fk5_nij": "Only",
+  // 排除
+  "z_jo2_tpg": "Exclude",
+  // 移除字段筛选
+  "z_o3f_tpg_i1j_l9x_od7_sg9": "Remove field filter",
+  // 编辑字段筛选
+  "z_p3q_scx_i1j_l9x_od7_sg9": "Edit field filter",
+  // JSON 路径无效
+  "z_22_2b_27_26_w_s1b_iv8_k4g_k08": "Invalid JSON path",
+  // 请输入有效的 JSON 值，字符串需加双引号
+  "z_rnb_scz_g2t_kcp_k08_nes_w_22_2b_27_26_w_fuk_1edo_i1j_obq_fg2_tts_gbk_gjw_is5_gl3": "Enter valid JSON. Use double quotes for strings.",
+  // JSON 路径
+  "z_22_2b_27_26_w_s1b_iv8": "JSON path",
+  // JSON 值
+  "z_22_2b_27_26_w_fuk": "JSON value",
+  // 应用
+  "z_iok_n54": "Apply",
+  // 未找到同一 Topic、同方向的上一条消息
+  "z_kdm_jge_g8g_glo_feo_w_2c_33_34_2x_2r_9hd_glo_k3d_glt_nes_fey_feo_kf5_lmw_j1r": "No previous message with this topic and direction",
+  // 当前消息
+  "z_itv_g99_lmw_j1r": "Current message",
+  // 上一条消息
+  "z_fey_feo_kf5_lmw_j1r": "Previous message",
+  // 复制消息
+  "z_hl9_g8m_lmw_j1r": "Copy message",
+  // 仅看此 Topic
+  "z_fk5_nij_l7o_w_2c_33_34_2x_2r": "Show only this topic",
+  // 排除此 Topic
+  "z_jo2_tpg_l7o_w_2c_33_34_2x_2r": "Exclude this topic",
+  // 与上一条对比
+  "z_ff2_fey_feo_kf5_i61_las": "Compare with previous",
+  // 创建快捷指令
+  "z_g7v_ire_iy3_jnb_jk7_fl0": "Create quick command",
+  // 按此字段筛选
+  "z_jk9_l7o_i1j_l9x_od7_sg9": "Filter by this field",
   // 已收藏
   "z_ik2_jzq_qfj": "Saved to favorites",
   // 收到或发送的消息将在这里显示

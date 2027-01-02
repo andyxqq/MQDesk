@@ -1,3 +1,4 @@
+import { FieldSource, useMessageMenu } from "./MessageActions";
 import { EmptyState } from "./EmptyState";
 import { useTranslation } from "react-i18next";
 import {
@@ -86,6 +87,7 @@ export function MessageList({
   const list = useRef<HTMLDivElement>(null);
   const scrollTop = useRef(0);
   const virtual = messages.length > 32;
+  const menu = useMessageMenu();
   const rowHeight = density === "compact" ? 32 : density === "relaxed" ? 64 : 50;
   const previousHeight = useRef(rowHeight);
   const virtualizer = useVirtualizer({
@@ -242,6 +244,7 @@ export function MessageList({
               <button
                 aria-expanded={sideMode ? undefined : active}
                 aria-pressed={sideMode ? selected : undefined}
+                {...menu(m, fill)}
                 className="gridrow entry"
                 onDoubleClick={sideMode ? maximize : undefined}
                 onClick={() => {
@@ -487,6 +490,7 @@ function InlineJson({ body, fragments, matcher, tell }: {
 }
 
 export function MessageDetail({
+  archive = false,
   matcher,
   initialView,
   m,
@@ -495,6 +499,7 @@ export function MessageDetail({
   favorite,
   tell,
 }: {
+  archive?: boolean;
   initialView: View;
   matcher?: MessageSearch;
   m: Message;
@@ -504,6 +509,7 @@ export function MessageDetail({
   tell: (text: string) => void;
 }) {
   const { t } = useTranslation();
+  const menu = useMessageMenu();
   const [view, setView] = useState<View>(initialView);
   const { text, binary } = useMemo(() => detailPayload(m, view), [m, view]);
   const formatted = useMemo(
@@ -511,7 +517,7 @@ export function MessageDetail({
     [view, text, tolerant, binary],
   );
   return (
-    <div className="detail">
+    <div className="detail" tabIndex={-1} {...menu(m, fill, archive)}>
       <div className="detail-actions" role="group" aria-label={tr("消息操作")}>
         <select
           aria-label={tr("显示格式")}
@@ -544,7 +550,9 @@ export function MessageDetail({
         <small>{formatted.warning}</small>
       )}
       {formatted?.valid && (!m.binary || view === "Text") ? (
-        <InlineJson body={formatted.body} fragments={formatted.fragments} matcher={matcher} tell={tell} />
+        <FieldSource.Provider value={view === "Text" ? { message: m, archive, tolerant } : null}>
+          <InlineJson body={formatted.body} fragments={formatted.fragments} matcher={matcher} tell={tell} />
+        </FieldSource.Provider>
       ) : (
         <pre>
           <Marked

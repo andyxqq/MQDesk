@@ -42,7 +42,7 @@ function CommandButton({
   const id = useId();
   const tip = useRef<HTMLDivElement>(null);
   const [status, setStatus] = useState<"idle" | "sending" | "sent">("idle");
-  const { topic, error } = previewTopic(item.topic, variables);
+  const { topic, error } = previewTopic(item.topic, variables, item.literalTopic);
   const blocked = !online || !!error || status === "sending";
   useEffect(() => {
     if (status !== "sent") return;

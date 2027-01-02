@@ -115,9 +115,9 @@ export function resolveSubscriptionsSafe(
   return { active, skipped, byTemplate };
 }
 
-export function previewTopic(template: string, variables: Variables) {
+export function previewTopic(template: string, variables: Variables, literalTopic = false) {
   try {
-    return { topic: resolveTopic(template, variables) };
+    return { topic: literalTopic ? validateTopic(template) : resolveTopic(template, variables) };
   } catch (error) {
     return { error: (error as Error).message };
   }

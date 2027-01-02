@@ -21,19 +21,21 @@ type MessagePolicy struct {
 
 type MessageQuery struct {
 	export         bool
-	Startup        bool     `json:"startup"`
-	Live           bool     `json:"live"`
-	Topic          string   `json:"topic"`
-	ExactTopic     string   `json:"exactTopic"`
-	ExcludedTopics []string `json:"excludedTopics"`
-	Exclude        string   `json:"exclude"`
-	MatchCase      bool     `json:"matchCase"`
-	Regex          bool     `json:"regex"`
-	From           int64    `json:"from"`
-	To             int64    `json:"to"`
-	Direction      string   `json:"direction"`
-	Before         int64    `json:"before"`
-	Limit          int      `json:"limit"`
+	Startup        bool         `json:"startup"`
+	Live           bool         `json:"live"`
+	Topic          string       `json:"topic"`
+	ExactTopic     string       `json:"exactTopic"`
+	ExcludedTopics []string     `json:"excludedTopics"`
+	FieldFilter    *FieldFilter `json:"fieldFilter,omitempty"`
+	PreviousTo     int64        `json:"previousTo,omitempty"`
+	Exclude        string       `json:"exclude"`
+	MatchCase      bool         `json:"matchCase"`
+	Regex          bool         `json:"regex"`
+	From           int64        `json:"from"`
+	To             int64        `json:"to"`
+	Direction      string       `json:"direction"`
+	Before         int64        `json:"before"`
+	Limit          int          `json:"limit"`
 }
 
 type Message struct {
@@ -360,10 +362,24 @@ func (s *Store) MessagesContext(ctx context.Context, profileID string, q Message
 	if err := ctx.Err(); err != nil {
 		return nil, err
 	}
+	if q.PreviousTo < 0 || q.PreviousTo > 1<<53-1 {
+		return nil, errors.New("归档消息 ID 无效")
+	}
+	if q.PreviousTo > 0 {
+		// Compare across search pages, independent of the visible filters.
+		if q.export && q.Before != 0 {
+			return []Message{}, nil
+		}
+		q = MessageQuery{PreviousTo: q.PreviousTo, Limit: 1}
+	}
 	if q.Limit < 1 || q.Limit > 501 || q.Before < 0 {
 		return nil, errors.New("消息分页参数无效")
 	}
-	goFilter := q.Regex || q.Exclude != "" || (q.Topic != "" && !q.MatchCase)
+	matchField, err := q.FieldFilter.compile()
+	if err != nil {
+		return nil, err
+	}
+	goFilter := matchField != nil || q.Regex || q.Exclude != "" || (q.Topic != "" && !q.MatchCase)
 	var matchTopic, matchExclude func(topic, body string) bool
 	if goFilter {
 		if q.Regex {
@@ -430,6 +446,10 @@ func (s *Store) MessagesContext(ctx context.Context, profileID string, q Message
 		}
 		query += ` AND id>COALESCE((SELECT last_id FROM live_message_clear WHERE profile_id=?),0)`
 		args = append(args, profileID)
+	}
+	if q.PreviousTo > 0 {
+		query += ` AND id<? AND (topic,sent)=(SELECT topic,sent FROM messages WHERE profile_id=? AND id=?)`
+		args = append(args, q.PreviousTo, profileID, q.PreviousTo)
 	}
 	if q.ExactTopic != "" {
 		query += " AND topic=?"
@@ -515,7 +535,7 @@ func (s *Store) MessagesContext(ctx context.Context, profileID string, q Message
 			if m.Binary != nil {
 				body = string(m.Binary)
 			}
-			if matchExclude(m.Topic, body) || !matchTopic(m.Topic, body) {
+			if matchExclude(m.Topic, body) || !matchTopic(m.Topic, body) || (matchField != nil && !matchField(body)) {
 				continue
 			}
 		}

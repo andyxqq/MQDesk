@@ -330,6 +330,23 @@ try {
   await find.getByRole('menuitem',{name:'复制字段值'}).click();
   assert.equal(await find.evaluate(() => window.inlineCopy), '101.3');
   await inline.locator('.cm-content:focus').waitFor();
+  await find.keyboard.press('Shift+F10');
+  await find.getByRole('menuitem', {name:'按此字段筛选'}).click();
+  const presetButton = name => find.getByRole('button', { name, exact:true });
+  await presetButton('筛选方案').click();
+  await find.getByLabel('方案名称').fill('字段');
+  await presetButton('保存当前筛选').click();
+  await presetButton('应用方案').waitFor();
+  await find.keyboard.press('Escape');
+  await presetButton('移除字段筛选').click();
+  await presetButton('筛选方案').click();
+  await presetButton('应用方案').click();
+  await find.getByRole('button', {name:'#1 $.pressure = 101.3'}).click();
+  await find.locator('.field-editor textarea').fill('"101.3"');
+  await find.locator('.field-editor button').click();
+  await find.locator('.messages[data-message-count="0"]').waitFor();
+  await find.getByRole('button', {name:'移除字段筛选'}).click();
+  await pressure.waitFor();
   await find.getByRole('button', {name:'正则表达式', exact:true}).click();
   await keyword.fill('^factory/line[0-9]+');
   await find.locator('.payload strong mark').first().waitFor();
@@ -446,6 +463,10 @@ try {
   await panel.getByText('已识别 1 个 JSON 片段 · 前缀 6 B · 后缀 2 B').waitFor();
   await panel.getByLabel('显示格式').selectOption('GBK');
   await panel.getByText('已识别 1 个 JSON 片段',{exact:true}).waitFor();
+  await frameContent.getByText('"x"', {exact:true}).click({button:'right'});
+  await side.getByRole('menuitem',{name:'复制 JSON 路径'}).waitFor();
+  assert.equal(await side.getByRole('menuitem',{name:'按此字段筛选'}).count(), 0);
+  await side.keyboard.press('Escape');
   await panel.getByLabel('显示格式').selectOption('Text');
   await side.getByLabel('发布主题').fill('test/long-body');
   await side.getByLabel('消息格式').selectOption('Text');
@@ -619,6 +640,23 @@ try {
   await presets.locator('dialog').getByRole('button', {name:'删除', exact:true}).click();
   await presets.getByText('暂无筛选方案').waitFor();
   assert.equal(await presets.evaluate(() => localStorage.getItem('mqdesk.messageFilters.demo-0')), null);
+  await presets.keyboard.press('Escape');
+  for (const name of ['排除此 Topic', '仅看此 Topic']) {
+    await presets.locator('.messages .entry').first().press('Shift+F10');
+    await presets.getByRole('menuitem', {name}).click();
+  }
+  await openPresets();
+  await nameField.fill('主题组合');
+  await action('保存当前筛选').click();
+  await action('应用方案').waitFor();
+  await presets.reload();
+  await openPresets();
+  await action('应用方案').click();
+  const onlyChip = presets.getByRole('button',{name:/移除筛选 仅看/});
+  await onlyChip.waitFor();
+  await presets.locator('.subscription button.grow').first().click();
+  await onlyChip.waitFor({state:'detached'});
+  await presets.getByRole('button',{name:/移除筛选 排除/}).waitFor();
   await presets.close();
 
   const follow = await browser.newPage();
@@ -683,6 +721,14 @@ try {
         await button('历史消息').click();
         const firstRow = view.locator('.archive-results summary').first();
         await firstRow.waitFor();
+        const archiveTopic = await firstRow.locator('.payload strong').textContent();
+        await firstRow.press('Shift+F10');
+        await view.getByRole('menuitem',{name:'仅看此 Topic'}).click();
+        const only = view.getByRole('button',{name:'移除筛选 仅看 · ' + archiveTopic});
+        await only.waitFor();
+        await view.waitForFunction(topic => [...document.querySelectorAll('.archive-results summary .payload strong')].every(el => el.textContent === topic), archiveTopic);
+        await only.click();
+        await view.locator('.archive-results summary').nth(23).waitFor();
         const panel = view.locator('.message-panel');
         for (const width of [980, 720, 390]) {
           await panel.evaluate((el, w) => { el.style.width = w + 'px'; }, width);

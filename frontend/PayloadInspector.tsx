@@ -1,4 +1,5 @@
-import { useLayoutEffect, useMemo, useRef, useState } from "react";
+import { FieldSource } from "./MessageActions";
+import { useContext, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { Compartment, EditorState } from "@codemirror/state";
 import { Decoration, EditorView, lineNumbers } from "@codemirror/view";
 import { foldGutter, unfoldAll } from "@codemirror/language";
@@ -152,6 +153,7 @@ export function PayloadInspector({
   matcher?: MessageSearch;
   tell: (text: string) => void;
 }) {
+  const source = useContext(FieldSource);
   const [view, setView] = useState(initialView);
   const [preview, setPreview] = useState(
     () => localStorage.getItem("mqdesk.timestampPreview") !== "off",
@@ -338,16 +340,18 @@ export function PayloadInspector({
           {suffix > 0 && " · " + tr("后缀 {{size}} B", { size: suffix })}
         </small>
       )}
-      <PayloadCode
-        fragments={fragments}
-        body={body}
-        structured={!!formatted}
-        fields={fields}
-        preview={preview}
-        tell={tell}
-        hits={hits}
-        current={current}
-      />
+      <FieldSource.Provider value={view === "Text" ? source : null}>
+        <PayloadCode
+          fragments={fragments}
+          body={body}
+          structured={!!formatted}
+          fields={fields}
+          preview={preview}
+          tell={tell}
+          hits={hits}
+          current={current}
+        />
+      </FieldSource.Provider>
     </>
   );
 }

@@ -10,6 +10,8 @@ import {
 } from "./payload";
 import { readMessages, formatStamp } from "./archive";
 
+import { fieldMatcher, type MessageFilters } from "./messageFilter";
+import type { MessageAction } from "./MessageActions";
 import { useMessageSearch } from "./useMessageSearch";
 
 import { type Message } from "./desktop";
@@ -36,6 +38,8 @@ export function useMessageStream({
   const [receiveView, setReceiveView] = useState<View>(
     () => views.find((v) => v === localStorage.getItem(receiveViewKey)) ?? "Text",
   );
+  const archiveAction = useRef<((action: MessageAction) => void) | null>(null);
+  const [conditions, setConditions] = useState<MessageFilters>({});
   const [filter, filterBy] = useState("");
   const [query, search] = useState("");
   const [exclude, setExclude] = useState("");
@@ -151,6 +155,7 @@ export function useMessageStream({
     });
   }
   function clearMessageFilters() {
+    setConditions({});
     filterBy("");
     search("");
     show("全部");
@@ -167,13 +172,16 @@ export function useMessageStream({
     searching,
     timedOut,
   } = useMessageSearch({ query, exclude, matchCase, regex }, receiveView, c.id, listLogs);
+  const { only, hidden, fieldFilter } = conditions;
+  const checkField = useMemo(() => fieldFilter && fieldMatcher(fieldFilter), [fieldFilter]);
   const scope = useMemo(
     () => (m: Message) =>
-      (!filter || (!!actualFilter && matches(actualFilter, m.topic))) &&
-      (direction === "全部" || m.sent === (direction === "发送")),
-    [filter, actualFilter, direction],
+      (only ? only === m.topic : !hidden?.includes(m.topic) && (!filter || (!!actualFilter && matches(actualFilter, m.topic)))) &&
+      (direction === "全部" || m.sent === (direction === "发送")) &&
+      (!checkField || checkField(m)),
+    [filter, actualFilter, direction, only, hidden, checkField],
   );
-  const messageFilter = !!filter || direction !== "全部" || !!query || !!exclude;
+  const messageFilter = !!only || !!hidden?.length || !!checkField || !!filter || direction !== "全部" || !!query || !!exclude;
   const visible = useMemo(
     () =>
       messageFilter || matcher.asyncSearch
@@ -247,6 +255,7 @@ export function useMessageStream({
   }
 
   return {
+    archiveAction, conditions, setConditions,
     clearMessageFilters,
     cancelRestore,
     restore,

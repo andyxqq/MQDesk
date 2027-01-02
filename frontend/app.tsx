@@ -31,6 +31,9 @@ import { usePublish } from "./usePublish";
 import { useResolvedSubscriptions, useSubscriptions } from "./useSubscriptions";
 import { useDrafts } from "./useDrafts";
 import { ConnectionSidebar } from "./ConnectionSidebar";
+import { MessageActions, type MessageAction } from "./MessageActions";
+import { changeTopic } from "./messageFilter";
+import { PreviousMessage } from "./PreviousMessage";
 import { MessagePanel } from "./MessagePanel";
 import { PublishPanel } from "./PublishPanel";
 import { useConnectionGroups } from "./useConnectionGroups";
@@ -352,6 +355,15 @@ function App() {
       format: c.format,
     });
   }
+  const [comparison, compare] = useState<{ current: Message; archive: boolean }>();
+  function messageAction(action: MessageAction, archive: boolean) {
+    if (action.kind === "compare") return compare({ current: action.message, archive });
+    if (archive) return stream.archiveAction.current?.(action);
+    stream.setConditions(filters => action.kind === "field"
+      ? { ...filters, fieldFilter: action.fieldFilter }
+      : changeTopic(filters, action.message.topic, action.kind === "only"));
+  }
+
   function fillFromMessage(message: Message) {
     const draft = messageDraft(message);
     if (!draft) return tell(tr("原始消息内容缺失或损坏，已保留草稿"));
@@ -449,6 +461,7 @@ function App() {
     if (publishFolded) layout.change("normal");
     patch({
       target: favorite.topic,
+      literalTopic: "literalTopic" in favorite && favorite.literalTopic === true,
       body: favorite.payload,
       payloadTemplate: favorite.payloadTemplate === true,
       qos: favorite.qos,
@@ -471,6 +484,7 @@ function App() {
     setConnections((prev) => prev.map((item) =>
       item.id === id ? { ...item, unread: 0, lastViewed } : item,
     ));
+    compare(undefined);
     setSubscriptionMenu(null);
     setSettingsOpen(false);
     setScheduledOpen(false);
@@ -1058,7 +1072,7 @@ function App() {
               )}
             </section>
           ) : (
-            <>
+            <MessageActions profile={c} saveCommands={saveCommands} tell={tell} onAction={messageAction}>
               <header className="connection">
                 <button
                   className="mobile"
@@ -1187,6 +1201,8 @@ function App() {
                         : tr("连接")}
                 </button>
               </header>
+              {comparison && <PreviousMessage {...comparison} profileId={c.id} real={c.real}
+                logs={comparison.archive ? c.logs : stream.listLogs} close={() => compare(undefined)} />}
               <MessagePanel
                 messagePage={messagePage}
                 side={side}
@@ -1249,7 +1265,7 @@ function App() {
                   tell={tell}
                 />
               )}
-            </>
+            </MessageActions>
           )}
         </main>
         {isDesktop && (

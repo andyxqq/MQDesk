@@ -19,6 +19,7 @@ import { FailureSummary } from "./FailureSummary";
 import { redact } from "./connectionFailure";
 import { views, viewLabel, type View } from "./payload";
 
+import { MessageFilterChips } from "./MessageFilterChips";
 import { MessageArchive } from "./MessageArchive";
 import { FilterPresets } from "./FilterPresets";
 
@@ -182,6 +183,7 @@ export function MessagePanel({
       )}
       {messagePage === "archive" ? (
         <MessageArchive
+          actionRef={stream.archiveAction}
           key={c.id}
           profileId={c.id}
           name={c.name}
@@ -314,9 +316,10 @@ export function MessagePanel({
               key={c.id}
               id={c.id}
               subscriptions={actualSubMap}
-              current={{ filter, direction, query, exclude, matchCase, regex }}
+              current={{ filter, direction, query, exclude, matchCase, regex, conditions: stream.conditions }}
               invalid={badQuery || badExclude || timedOut || (!!filter && !actualFilter)}
               apply={(preset) => {
+                stream.setConditions(preset.conditions ?? {});
                 filterBy(preset.filter);
                 show(preset.direction);
                 search(preset.query);
@@ -364,7 +367,8 @@ export function MessagePanel({
             </div>
           </header>
           <div className="message-filters">
-            {filter && (
+            <MessageFilterChips filters={stream.conditions} update={stream.setConditions} />
+            {filter && !stream.conditions.only && (
               <button className="chip" onClick={() => filterBy("")}>
                 <span>{actualFilter ?? filter}</span>
                 <X />

@@ -13,6 +13,7 @@ type QuickCommand struct {
 	ID              string `json:"id"`
 	Name            string `json:"name"`
 	Topic           string `json:"topic"`
+	LiteralTopic    bool   `json:"literalTopic,omitempty"`
 	Payload         string `json:"payload"`
 	PayloadTemplate bool   `json:"payloadTemplate,omitempty"`
 	Format          string `json:"format"`

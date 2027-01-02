@@ -111,7 +111,8 @@ export function QuickEditor({
   const [formatError, setFormatError] = useState("");
   const [previewOpen, setPreviewOpen] = useState(false);
   const textareaRef = useRef<HTMLTextAreaElement>(null);
-  const preview = previewTopic(value.topic.trim(), variables);
+  const topic = value.literalTopic ? value.topic : value.topic.trim();
+  const preview = previewTopic(topic, variables, value.literalTopic);
   const templateActive =
     !!value.payloadTemplate && supportsPayloadTemplate(value.format);
   function update(change: Partial<QuickCommand>) {
@@ -151,7 +152,7 @@ export function QuickEditor({
     const command = {
       ...value,
       name: value.name.trim(),
-      topic: value.topic.trim(),
+      topic,
     };
     validateCommand(command);
     return save(command);

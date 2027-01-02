@@ -235,6 +235,7 @@ export function PublishPanel({
           favorites={availableFavorites}
           draft={{
             topic: c.target,
+            literalTopic: c.literalTopic,
             payload: c.body,
             payloadTemplate: c.payloadTemplate,
             format: c.format,

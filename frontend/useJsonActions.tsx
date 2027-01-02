@@ -4,7 +4,8 @@ import { EditorState } from "@codemirror/state";
 import { json } from "@codemirror/lang-json";
 import type { JsonFragment } from "./jsonFragments";
 import { ensureSyntaxTree } from "@codemirror/language";
-import { Braces, Clock, Copy } from "lucide-react";
+import { Braces, Clock, Copy, Filter } from "lucide-react";
+import { useFieldAction } from "./MessageActions";
 import { tr } from "./i18n";
 import { CopyButton, copyText } from "./CopyButton";
 import { ContextMenu, type MenuTarget } from "./SubscriptionMenu";
@@ -51,6 +52,7 @@ export function useJsonActions(
   inline: boolean,
   fragments?: JsonFragment[],
 ) {
+  const filter = useFieldAction();
   const [menu, setMenu] = useState<FieldMenu>();
   const [time, setTime] = useState<{
     value: string;
@@ -256,6 +258,16 @@ export function useJsonActions(
         [<Clock />, tr("复制本地时间"), () => copy(converted.local)],
         [<Clock />, tr("复制 UTC 时间"), () => copy(converted.utc)],
       );
+    if (filter && field)
+      items.push([<Filter />, tr("按此字段筛选"), () => {
+        if (ambiguousPath(menu.doc.toString(), field.properties))
+          return tell(tr("路径包含重复键，无法唯一定位字段"));
+        filter({
+          fragmentIndex: fragment && fragments ? fragments.indexOf(fragment) : 0,
+          path: field.path,
+          value: menu.doc.sliceString(field.from, field.to),
+        });
+      }]);
   }
   return {
     extension,
