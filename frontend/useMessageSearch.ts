@@ -1,5 +1,5 @@
 /// <reference types="vite/client" />
-import { useLayoutEffect, useMemo, useState } from "react";
+import { useLayoutEffect, useMemo, useRef, useState } from "react";
 import SearchWorker from "./messageSearch.worker?worker&inline";
 import type { Message } from "./desktop";
 import { displayPayload, type View } from "./payload";
@@ -20,6 +20,8 @@ type Options = {
   matchCase: boolean;
   regex: boolean;
 };
+const emptySearch = { query: "", exclude: "", regex: false, matchCase: false };
+
 type Job = { send: () => void; done: (result: unknown) => void };
 
 // One worker per active expression. Start the deadline only when a job reaches the front.
@@ -67,6 +69,8 @@ function createSearch(options: Options, view: View) {
   }
   return {
     query,
+    options,
+    createCounter: () => createSearch(options, view),
     asyncSearch,
     start(failed: () => void, updated: () => void) {
       refresh = updated;
@@ -132,22 +136,22 @@ export function useMessageSearch(
   view: View,
   connection: string,
   logs: Message[],
+  previousOptions?: Options,
 ) {
   const { regex, query, exclude, matchCase } = options;
   const badQuery = regex && invalid(query);
   const badExclude = regex && invalid(exclude);
-  const [valid, setValid] = useState(options);
+  const candidate = useMemo(
+    () => ({ regex, query, exclude, matchCase }),
+    [regex, query, exclude, matchCase],
+  );
+  const lastValid = useRef({ connection, options: previousOptions ?? emptySearch });
+  const valid = badQuery || badExclude
+    ? (lastValid.current.connection === connection ? lastValid.current.options : previousOptions ?? emptySearch)
+    : candidate;
   useLayoutEffect(() => {
-    if (!badQuery && !badExclude)
-      setValid((old) =>
-        old.regex === regex &&
-        old.query === query &&
-        old.exclude === exclude &&
-        old.matchCase === matchCase
-          ? old
-          : { regex, query, exclude, matchCase },
-      );
-  }, [regex, query, exclude, matchCase, badQuery, badExclude]);
+    lastValid.current = { connection, options: valid };
+  }, [connection, valid]);
   const search = useMemo(
     () => createSearch(valid, view),
     [valid, view, connection],

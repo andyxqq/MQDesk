@@ -35,7 +35,7 @@ import { EmptyState } from "./EmptyState";
 import { shortcutHint } from "./shortcuts";
 
 import { tr } from "./i18n";
-import { receiveViewKey, matches, Connection } from "./workspace";
+import { matches, Connection } from "./workspace";
 
 import type { useMessageStream } from "./useMessageStream";
 import type { useConnections } from "./useConnections";
@@ -136,10 +136,7 @@ export function MessagePanel({
           <button
             key={page}
             aria-pressed={messagePage === page}
-            onClick={() => {
-              if (page !== messagePage) side.select(undefined);
-              setMessagePage(page);
-            }}
+            onClick={() => setMessagePage(page)}
           >
             {page === "live"
               ? t("ui.messageHistory")
@@ -257,11 +254,7 @@ export function MessagePanel({
               aria-label={t("receiveEncoding")}
               title={t("receiveEncoding")}
               value={receiveView}
-              onChange={(e) => {
-                const view = e.target.value as View;
-                setReceiveView(view);
-                localStorage.setItem(receiveViewKey, view);
-              }}
+              onChange={(e) => setReceiveView(e.target.value as View)}
             >
               {views.map((v) => (
                 <option key={v} value={v}>
@@ -412,6 +405,9 @@ export function MessagePanel({
             <span />
           </div>
           <MessageList
+            profileId={c.id}
+            getScrollAnchor={stream.getScrollAnchor}
+            setScrollAnchor={stream.setScrollAnchor}
             density={density}
             readingPosition={readingPosition}
             maximize={() => side.setExpanded(true)}

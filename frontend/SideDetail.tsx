@@ -19,8 +19,18 @@ import { PayloadInspector } from "./PayloadInspector";
 import { EmptyState } from "./EmptyState";
 import type { MessageSearch } from "./useMessageSearch";
 
-const widthKey = "mqdesk.detailWidth";
-const modeKey = "mqdesk.sideDetail";
+import {
+  deleteProfilePrefs,
+  resolveDetailTab,
+  resolveDetailWidth,
+  resolveSideDetail,
+  updateProfilePrefs,
+  workspaceViewKey,
+  type DetailRegularTab,
+  type WorkspacePage,
+  type WorkspaceView,
+} from "./workspaceState";
+
 const regularTabs = ["payload", "properties"] as const;
 type DetailTab = typeof regularTabs[number] | "analysis";
 
@@ -28,23 +38,61 @@ function messageView(message: Message, receiveView: View): View {
   return message.sent ? (message.binary ? "Hex" : "Text") : receiveView;
 }
 
-export function useSideDetail(connection: string) {
+export function useSideDetail(
+  connection: string,
+  page: WorkspacePage = "live",
+  view: WorkspaceView = "list",
+  persist = true,
+) {
   const main = useRef<HTMLElement>(null);
+  const slotKey = `${connection}:${workspaceViewKey(page, view)}`;
+  const selectedBySlot = useRef(new Map<string, Message | undefined>());
   const [available, setAvailable] = useState(0);
-  const [enabled, setEnabled] = useState(
-    () => localStorage.getItem(modeKey) !== "0",
-  );
-  const [preferred, setPreferred] = useState(
-    () => Number(localStorage.getItem(widthKey)) || 380,
-  );
-  const [selected, select] = useState<Message>();
+  const [enabled, setEnabled] = useState(() => resolveSideDetail(connection));
+  const [preferred, setPreferred] = useState(() => resolveDetailWidth(connection));
+  const [detailTab, setDetailTabState] = useState<DetailRegularTab>(() => resolveDetailTab(connection));
+  const [selected, setSelected] = useState<Message>();
   const [expanded, setExpanded] = useState(false);
+  const loadedConnection = useRef(connection);
+  const loadedSlot = useRef(slotKey);
+
+  useLayoutEffect(() => {
+    if (loadedConnection.current === connection) return;
+    loadedConnection.current = connection;
+    setEnabled(resolveSideDetail(connection));
+    setPreferred(resolveDetailWidth(connection));
+    setDetailTabState(resolveDetailTab(connection));
+  }, [connection]);
+
+  useLayoutEffect(() => {
+    if (loadedSlot.current === slotKey) return;
+    loadedSlot.current = slotKey;
+    setSelected(selectedBySlot.current.get(slotKey));
+    setExpanded(false);
+  }, [slotKey]);
+
+  function select(message: Message | undefined) {
+    if (message) selectedBySlot.current.set(slotKey, message);
+    else selectedBySlot.current.delete(slotKey);
+    setSelected(message);
+  }
+
+  function clearConnection(profileId: string) {
+    const prefix = `${profileId}:`;
+    for (const key of selectedBySlot.current.keys()) {
+      if (key.startsWith(prefix)) selectedBySlot.current.delete(key);
+    }
+    if (profileId === connection) {
+      setSelected(undefined);
+      setExpanded(false);
+    }
+    deleteProfilePrefs(profileId);
+  }
+
   useLayoutEffect(() => {
     if (!selected) setExpanded(false);
   }, [selected]);
-  useLayoutEffect(() => {
-    select(undefined);
-  }, [connection]);
+
   useLayoutEffect(() => {
     const observer = new ResizeObserver(([entry]) =>
       setAvailable(entry.contentRect.width),
@@ -59,12 +107,17 @@ export function useSideDetail(connection: string) {
   function resize(width: number) {
     const next = clamp(Math.round(width));
     setPreferred(next);
-    localStorage.setItem(widthKey, String(next));
+    updateProfilePrefs(connection, { detailWidth: next }, persist);
   }
   function toggle() {
-    localStorage.setItem(modeKey, enabled ? "0" : "1");
-    setEnabled(!enabled);
+    const next = !enabled;
+    updateProfilePrefs(connection, { sideDetail: next }, persist);
+    setEnabled(next);
     select(undefined);
+  }
+  function setDetailTab(tab: DetailRegularTab) {
+    setDetailTabState(tab);
+    updateProfilePrefs(connection, { detailTab: tab }, persist);
   }
   return {
     main,
@@ -74,6 +127,9 @@ export function useSideDetail(connection: string) {
     enabled,
     selected,
     select,
+    clearConnection,
+    detailTab,
+    setDetailTab,
     toggle,
     overlay,
     width: clamp(preferred),
@@ -105,7 +161,14 @@ export function SideDetail({
   fill: (message: Message) => void;
   favorite?: (message: Message) => void;
   tell: (text: string) => void;
-  analysis?: { request: ComparisonSource; title: string; content: ReactNode; close: () => void };
+  analysis?: {
+    request: ComparisonSource;
+    title: string;
+    content: ReactNode;
+    close: () => void;
+    background?: boolean;
+    onBackgroundChange?: (background: boolean) => void;
+  };
 }) {
   const menu = useMessageMenu();
   const { selected, width, resize, overlay, toggle } = panel;
@@ -114,16 +177,25 @@ export function SideDetail({
   const tabId = useId();
   const tabs = useRef<HTMLDivElement>(null);
   const returnFocus = useRef<HTMLElement | null>(null);
-  const [regular, setRegular] = useState<"payload" | "properties">("payload");
-  const [background, setBackground] = useState<ComparisonSource>();
+  const regular = panel.detailTab;
+  const setRegular = panel.setDetailTab;
+  const [localBackground, setLocalBackground] = useState<ComparisonSource>();
   const request = analysis?.request;
+  const isBackground = analysis?.onBackgroundChange
+    ? !!analysis.background
+    : request === localBackground;
+  const setBackground = (bg: boolean) => {
+    if (analysis?.onBackgroundChange) analysis.onBackgroundChange(bg);
+    else setLocalBackground(bg ? request : undefined);
+  };
   const m = request?.message ?? selected;
   const archived = request?.archive ?? !!archive;
-  const active = request && request !== background ? "analysis" : regular;
+  const active = request && !isBackground ? "analysis" : regular;
   const hasContent = !!m;
+  const lastRequest = useRef<ComparisonSource | undefined>(undefined);
 
   function choose(tab: DetailTab) {
-    setBackground(tab === "analysis" ? undefined : request);
+    setBackground(tab !== "analysis");
     if (tab !== "analysis") setRegular(tab);
   }
   function closeAnalysis() {
@@ -139,11 +211,15 @@ export function SideDetail({
     else panel.setExpanded(false);
   }
   useLayoutEffect(() => {
-    if (request) {
-      returnFocus.current = document.activeElement as HTMLElement | null;
-      tabs.current?.querySelector<HTMLElement>("[data-tab=analysis]")?.focus();
-    } else {
-      setBackground(undefined);
+    const previous = lastRequest.current;
+    lastRequest.current = request;
+    if (request && request !== previous) {
+      if (!isBackground) {
+        returnFocus.current = document.activeElement as HTMLElement | null;
+        tabs.current?.querySelector<HTMLElement>("[data-tab=analysis]")?.focus();
+      }
+    } else if (!request && !analysis?.onBackgroundChange) {
+      setLocalBackground(undefined);
     }
   }, [request]);
   useEffect(() => {

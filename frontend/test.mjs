@@ -681,6 +681,7 @@ try {
   await presets.getByText('暂无筛选方案').waitFor();
   await presets.keyboard.press('Escape');
   await presets.locator('.nav').filter({hasText:'工厂网关'}).click();
+  assert.equal(await termField.inputValue(), 'updated');
   await presets.evaluate(() => {
     const key = 'mqdesk.messageFilters.demo-0';
     const items = JSON.parse(localStorage.getItem(key));
@@ -694,6 +695,7 @@ try {
   await presets.getByText('暂无筛选方案').waitFor();
   assert.equal(await presets.evaluate(() => localStorage.getItem('mqdesk.messageFilters.demo-0')), null);
   await presets.keyboard.press('Escape');
+  await presets.locator('.log header .clear-filters').click();
   for (const name of ['排除此 Topic', '仅看此 Topic']) {
     await presets.locator('.messages .entry').first().press('Shift+F10');
     await presets.getByRole('menuitem', {name}).click();
@@ -2162,6 +2164,8 @@ try {
   await btn('复制单条日志').click();
   assert.equal(await page.evaluate(() => window.logCopy), copied);
   await btn('第二连接').click();
+  await page.locator('.messages').waitFor();
+  await btn('连接日志').click();
   await events.getByText('暂无连接日志').waitFor();
   await btn('延迟测试').click();
   await btn('复制全部日志').click();
@@ -2174,7 +2178,7 @@ try {
   await btn('连接').click();
   await page.locator('.name i.connecting').waitFor();
   await btn('暂停滚动').click();
-  await btn('右侧详情').click();
+  if (await btn('右侧详情').count()) await btn('右侧详情').click();
   assert((await page.locator('.messages').boundingBox()).height >= 76);
   await page.locator('.messages article .entry').click();
   const evictedBody = await page.locator('.side-detail .payload-code .cm-content').textContent();
@@ -2373,6 +2377,7 @@ try {
   await liveCount(2);
   assert.match(await page.locator('.stats').textContent(), /接收\s*1\s*2 B\s*发送\s*1\s*2 B/);
   await testNav.click();
+  await btn('消息记录').click();
   await liveCount(500);
   await btn('第二连接').click();
   await liveCount(2);
@@ -2391,6 +2396,212 @@ try {
   await liveCount(3);
   assert.deepEqual(await page.evaluate(() => [window.oldSession.closes, window.mqttChannel.closes]), [1, 0]);
   assert.match(await page.locator('.stats').textContent(), /接收\s*2\s*4 B\s*发送\s*1\s*2 B/);
+
+  // Pending counts survive switching, including regex matches received offscreen.
+  const pendingSearch = page.getByPlaceholder('搜索主题或消息');
+  const emitPending = (id, topic) => page.evaluate(({ id, topic }) => {
+    window.emitMQTT({ message: { id, topic, text: 'ok', stamp: '12:05', sent: false, qos: 0 } });
+  }, { id, topic });
+  for (const regex of [false, true]) {
+    if (regex) await btn('正则表达式').click();
+    await pendingSearch.fill(regex ? '^pending/\\d+$' : 'pending/');
+    await btn('暂停滚动').click();
+    await emitPending(`active-${regex}`, 'pending/1');
+    await btn('1 条新消息').waitFor();
+    await testNav.click();
+    await emitPending(`match-${regex}`, 'pending/2');
+    await emitPending(`miss-${regex}`, regex ? 'pending/no' : 'other');
+    await page.locator('.nav').filter({ hasText: '第二连接' })
+      .locator('.unread-nav-badge').filter({ hasText: /^2$/ }).waitFor();
+    await btn('第二连接').click();
+    await btn('2 条新消息').waitFor();
+    await pendingSearch.fill('other');
+    await btn('2 条新消息').waitFor({ state: 'detached' });
+    await btn('恢复跟随').click();
+    await pendingSearch.fill('');
+    if (regex) await btn('正则表达式').click();
+  }
+
+  // B4: Background eviction of anchored message jumps to nearest available row with notice.
+  await testNav.click();
+  await liveCount(500);
+  const testList = page.locator('.messages');
+  await page.waitForFunction(() => {
+    const el = document.querySelector('.messages');
+    return el.scrollTop > 0 && el.scrollHeight - el.clientHeight - el.scrollTop < 2;
+  });
+  // Let the virtualizer and the initial ResizeObserver callback finish following.
+  await testList.evaluate(async el => {
+    await new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+    el.scrollTop = 0;
+  });
+  await btn('恢复跟随').waitFor();
+  await btn('第二连接').click();
+  await page.evaluate(() => {
+    const batch = [];
+    for (let i = 0; i < 600; i++) {
+      batch.push({
+        id: `evict-${i}`,
+        stamp: '12:05',
+        topic: 'evict/topic',
+        text: `payload-${i}`,
+        sent: false,
+        qos: 0,
+        timestamp: 2_000_000 + i,
+      });
+    }
+    for (const message of batch) window.firstChannel({ message });
+  });
+  await page.waitForTimeout(150);
+  await testNav.click();
+  await page.getByText('原定位消息已淘汰，已定位到最近可用消息').waitFor();
+  assert.equal(await btn('恢复跟随').isVisible(), true);
+
+  // B4: Per-connection workspace state round-trip, restart persistence, resize clamp, corrupt fallback & delete cleanup.
+  const b4 = await browser.newPage({ viewport: { width: 1520, height: 870 } });
+  b4.setDefaultTimeout(6000);
+  const b4Errors = [];
+  b4.on('pageerror', err => b4Errors.push(err.message));
+  b4.on('console', msg => { if (msg.type() === 'error') b4Errors.push(msg.text()); });
+  await b4.goto(new URL('./dist/index.html', import.meta.url).href);
+  const b4Btn = name => b4.getByRole('button', { name, exact: true });
+  const b4List = b4.locator('.messages');
+  const b4Search = b4.getByPlaceholder('搜索主题或消息');
+  const b4Encoding = b4.getByRole('combobox', { name: '接收消息默认编码' });
+  const b4Detail = b4.locator('.side-detail');
+
+  // Connection A (demo-0): pause, switch format, open compare then put it in background via Properties, resize detail & publish, scroll to middle row.
+  await b4Btn('暂停滚动').click();
+  await b4Encoding.selectOption('Hex');
+  await b4.locator('.messages article .entry').last().press('Shift+F10');
+  await b4.getByRole('menuitem', { name: '与上一条对比' }).click();
+  await b4Detail.getByRole('tab', { name: '对比', exact: true }).waitFor();
+  await b4Detail.getByRole('tab', { name: '属性', exact: true }).click();
+  // Resize detail divider wider by 80px.
+  const divider = b4.locator('.detail-divider');
+  const divBox = await divider.boundingBox();
+  await b4.mouse.move(divBox.x + divBox.width / 2, divBox.y + divBox.height / 2);
+  await b4.mouse.down();
+  await b4.mouse.move(divBox.x + divBox.width / 2 - 80, divBox.y + divBox.height / 2, { steps: 5 });
+  await b4.mouse.up();
+  const detailWidthA = Math.round((await b4Detail.boundingBox()).width);
+  assert(detailWidthA >= 440, `expected detailWidthA >= 440, got ${detailWidthA}`);
+  // Resize publish panel taller.
+  const pubSplitter = b4.locator('.panel-splitter');
+  const pubBox = await pubSplitter.boundingBox();
+  const initialPubHeight = Math.round((await b4.locator('.publish').boundingBox()).height);
+  await b4.mouse.move(pubBox.x + pubBox.width / 2, pubBox.y + pubBox.height / 2);
+  await b4.mouse.down();
+  await b4.mouse.move(pubBox.x + pubBox.width / 2, pubBox.y + pubBox.height / 2 - 48, { steps: 5 });
+  await b4.mouse.up();
+  const pubHeightA = Math.round((await b4.locator('.publish').boundingBox()).height);
+  assert(Math.abs(pubHeightA - initialPubHeight - 48) < 4);
+  const midTargetScroll = await b4List.evaluate(el => {
+    el.scrollTop = Math.round((el.scrollHeight - el.clientHeight) / 2);
+    return el.scrollTop;
+  });
+  await b4List.dispatchEvent('scroll');
+
+  // Switch to Connection B (demo-1): stays following, independent format/search/layout, no leaked selection or compare tab.
+  await b4.locator('.nav').filter({ hasText: '本地调试' }).click();
+  await b4Btn('暂停滚动').waitFor();
+  assert.equal(await b4Encoding.inputValue(), 'Text');
+  assert.equal(await b4Search.inputValue(), '');
+  assert.equal(await b4Detail.getByRole('tab', { name: '对比', exact: true }).count(), 0);
+  await b4Detail.getByText('选择一条消息查看详情').waitFor();
+  await b4Encoding.selectOption('GBK');
+  await b4Btn('折叠发送区').click();
+  await b4.locator('main[data-publish="folded"]').waitFor();
+  const detailWidthB = Math.round((await b4Detail.boundingBox()).width);
+  assert(detailWidthB < detailWidthA - 40, `expected B width (${detailWidthB}) < A width (${detailWidthA})`);
+
+  // Switch back to Connection A: pause, scroll position, format, compare tab (kept in background), Properties, width & publish height all restored.
+  await b4.locator('.nav').filter({ hasText: '工厂网关' }).click();
+  await b4Btn('恢复跟随').waitFor();
+  assert.equal(await b4Encoding.inputValue(), 'Hex');
+  assert.equal(await b4.locator('main[data-publish="normal"]').count(), 1);
+  assert(Math.abs((await b4Detail.boundingBox()).width - detailWidthA) < 3);
+  assert(Math.abs((await b4.locator('.publish').boundingBox()).height - pubHeightA) < 3);
+  await b4Detail.getByRole('tab', { name: '对比', exact: true }).waitFor();
+  assert.equal(await b4Detail.getByRole('tab', { name: '属性', exact: true }).getAttribute('aria-selected'), 'true');
+  const restoredScrollA = await b4List.evaluate(el => el.scrollTop);
+  assert(Math.abs(restoredScrollA - midTargetScroll) < 8, `expected scroll ~${midTargetScroll}, got ${restoredScrollA}`);
+
+  // Search text round-trip stays isolated per connection and resets on restart.
+  await b4Search.fill('telemetry');
+  await b4.locator('.nav').filter({ hasText: '本地调试' }).click();
+  assert.equal(await b4Search.inputValue(), '');
+  await b4.locator('.nav').filter({ hasText: '工厂网关' }).click();
+  assert.equal(await b4Search.inputValue(), 'telemetry');
+
+  // Narrow viewport clamps detail width without losing preferred width after expanding back.
+  await b4.setViewportSize({ width: 820, height: 560 });
+  await b4.waitForTimeout(100);
+  assert(await b4Detail.evaluate(el => el.classList.contains('overlay')));
+  await b4.setViewportSize({ width: 1520, height: 870 });
+  await b4.waitForTimeout(100);
+  assert(Math.abs((await b4Detail.boundingBox()).width - detailWidthA) < 3);
+
+  // Restart (reload): persisted prefs (format, width, tab, publish height/fold) survive; runtime state (search, pause, selection, compare) resets.
+  await b4.reload();
+  await b4Btn('暂停滚动').waitFor();
+  assert.equal(await b4Encoding.inputValue(), 'Hex');
+  assert.equal(await b4Search.inputValue(), '');
+  assert.equal(await b4Detail.getByRole('tab', { name: '对比', exact: true }).count(), 0);
+  assert(Math.abs((await b4Detail.boundingBox()).width - detailWidthA) < 3);
+  assert(Math.abs((await b4.locator('.publish').boundingBox()).height - pubHeightA) < 3);
+  await b4.locator('.messages article .entry').first().click();
+  assert.equal(await b4Detail.getByRole('tab', { name: '属性', exact: true }).getAttribute('aria-selected'), 'true');
+  // B keeps GBK and folded publish panel across restart.
+  await b4.locator('.nav').filter({ hasText: '本地调试' }).click();
+  assert.equal(await b4Encoding.inputValue(), 'GBK');
+  await b4.locator('main[data-publish="folded"]').waitFor();
+
+  // Corrupt localStorage entries fall back per-item without blocking startup.
+  await b4.evaluate(() => {
+    localStorage.setItem('mqdesk.workspaceState.demo-0', '{broken-json');
+    localStorage.setItem('mqdesk.workspaceState.demo-1', JSON.stringify({
+      version: 1,
+      detailWidth: 99,
+      publishFolded: 'invalid',
+      views: { 'live:list': { format: 'BAD' } },
+    }));
+  });
+  await b4.reload();
+  await b4Btn('暂停滚动').waitFor();
+  assert.equal(await b4Encoding.inputValue(), 'Text');
+  assert.equal(Math.round((await b4Detail.boundingBox()).width), 380);
+  await b4.locator('.nav').filter({ hasText: '本地调试' }).click();
+  assert.equal(await b4Encoding.inputValue(), 'Text');
+  assert.equal(Math.round((await b4Detail.boundingBox()).width), 380);
+
+  // Deleting a connection cleans up its persisted workspaceState entry.
+  await b4Btn('新建').click();
+  await b4Btn('新建连接').click();
+  await b4.getByLabel('连接名称').fill('临时连接');
+  await b4.getByLabel('主机地址').fill('127.0.0.1');
+  await b4Btn('模拟连接').click();
+  await b4Encoding.selectOption('Base64');
+  const createdStateKey = await b4.evaluate(() =>
+    Object.keys(localStorage).find(k => k.startsWith('mqdesk.workspaceState.') && !k.endsWith('demo-0') && !k.endsWith('demo-1'))
+  );
+  assert.ok(createdStateKey, 'expected persisted workspaceState key for new connection');
+  await b4Btn('连接设置').click();
+  await b4Btn('删除连接').click();
+  await b4Btn('确认删除').click();
+  assert.equal(await b4.evaluate(key => localStorage.getItem(key), createdStateKey), null);
+
+  // Narrow viewport dark English smoke check.
+  await b4.evaluate(() => {
+    localStorage.setItem('mqdesk.language', 'en-US');
+    localStorage.setItem('mqdesk.preferences', 'dark');
+  });
+  await b4.setViewportSize({ width: 390, height: 540 });
+  await b4.reload();
+  await b4.getByRole('button', { name: 'Pause scrolling' }).waitFor();
+  assert.deepEqual(b4Errors, []);
+  await b4.close();
+
   assert.deepEqual(errors, []);
   console.log("Prototype smoke tests passed");
 } finally {

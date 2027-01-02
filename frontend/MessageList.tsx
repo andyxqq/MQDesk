@@ -34,9 +34,13 @@ import {
 } from "./payload";
 import type { MessageSearch } from "./useMessageSearch";
 import type { Range } from "./searchRanges";
+import { findAnchorIndex, type ScrollAnchor } from "./workspaceState";
 import { tr } from "./i18n";
 
 export function MessageList({
+  profileId,
+  getScrollAnchor,
+  setScrollAnchor,
   sideMode,
   selectedId,
   select,
@@ -60,6 +64,9 @@ export function MessageList({
   favorite,
   tell,
 }: {
+  profileId?: string;
+  getScrollAnchor?: (profileId?: string) => ScrollAnchor | null;
+  setScrollAnchor?: (profileId: string, anchor: ScrollAnchor | null) => void;
   sideMode: boolean;
   selectedId?: string;
   select: (message: Message) => void;
@@ -85,11 +92,14 @@ export function MessageList({
 }) {
   const { t } = useTranslation();
   const list = useRef<HTMLDivElement>(null);
+  const contentRef = useRef<HTMLDivElement>(null);
   const scrollTop = useRef(0);
   const virtual = messages.length > 32;
   const menu = useMessageMenu();
   const rowHeight = density === "compact" ? 32 : density === "relaxed" ? 64 : 50;
   const previousHeight = useRef(rowHeight);
+  const restoredProfile = useRef<string | undefined>(undefined);
+  const wasPaused = useRef<false | "manual" | "auto">(paused);
   const virtualizer = useVirtualizer({
     count: messages.length,
     enabled: virtual,
@@ -103,6 +113,81 @@ export function MessageList({
     scrollEndThreshold: -1,
   });
   const totalSize = virtualizer.getTotalSize();
+
+  const captureAnchor = useCallback(
+    (el: HTMLDivElement) => {
+      if (!profileId || !setScrollAnchor || !messages.length) return;
+      const top = el.getBoundingClientRect().top;
+      const rows = el.querySelectorAll<HTMLElement>("article[data-message-id]");
+      for (const row of rows) {
+        const rect = row.getBoundingClientRect();
+        if (rect.bottom > top) {
+          const id = row.dataset.messageId!;
+          const index = Number(row.dataset.index);
+          const msg = Number.isInteger(index) ? messages[index] : undefined;
+          setScrollAnchor(profileId, {
+            id,
+            offset: Math.max(0, Math.round(top - rect.top)),
+            index: Number.isInteger(index) ? index : undefined,
+            timestamp: msg?.timestamp,
+          });
+          return;
+        }
+      }
+    },
+    [profileId, setScrollAnchor, messages],
+  );
+
+  // Restore saved scroll anchor when switching back to a paused connection or remounting the list.
+  const restoringUntil = useRef(0);
+  useLayoutEffect(() => {
+    const el = list.current;
+    if (!el || !profileId || !getScrollAnchor) return;
+    const entering = restoredProfile.current !== profileId;
+    const justPaused = !wasPaused.current && !!paused;
+    wasPaused.current = paused;
+    if (!entering) {
+      if (justPaused) captureAnchor(el);
+      return;
+    }
+    if (paused && !messages.length) return;
+    restoredProfile.current = profileId;
+    if (!paused) return;
+    const anchor = getScrollAnchor(profileId);
+    if (!anchor) return;
+    const { index, evicted } = findAnchorIndex(messages, anchor);
+    if (index < 0) return;
+    const offset = evicted ? 0 : anchor.offset;
+    restoringUntil.current = performance.now() + 150;
+    const apply = () => {
+      if (list.current !== el || restoredProfile.current !== profileId) return;
+      if (virtual) {
+        const top = virtualizer.getOffsetForIndex(index, "start")?.[0];
+        if (top !== undefined) virtualizer.scrollToOffset(top + offset);
+        else virtualizer.scrollToIndex(index, { align: "start" });
+      } else {
+        const row = el.querySelector<HTMLElement>(`article[data-index="${index}"]`);
+        if (row) {
+          el.scrollTop += row.getBoundingClientRect().top - el.getBoundingClientRect().top + offset;
+        }
+      }
+      scrollTop.current = el.scrollTop;
+    };
+    apply();
+    const frame = requestAnimationFrame(apply);
+    if (evicted) {
+      const target = messages[index];
+      setScrollAnchor?.(profileId, {
+        id: target.id,
+        offset: 0,
+        index,
+        timestamp: target.timestamp,
+      });
+      tell(tr("原定位消息已淘汰，已定位到最近可用消息"));
+    }
+    return () => cancelAnimationFrame(frame);
+  }, [profileId, paused, messages, virtual, virtualizer, getScrollAnchor, setScrollAnchor, captureAnchor, tell]);
+
   useLayoutEffect(() => {
     const el = list.current;
     if (!el) return;
@@ -147,7 +232,9 @@ export function MessageList({
     scrollTop.current = el.scrollTop;
   }, [messages, paused, virtual, virtualizer, rowHeight, readingPosition]);
 
-  // Resizing or folding the publisher changes the viewport without adding rows.
+  // Resizing, folding the publisher, or inline detail expansion changes the
+  // viewport or content height without adding rows.
+  const hasMessages = messages.length > 0;
   useLayoutEffect(() => {
     const el = list.current;
     if (!el || paused) return;
@@ -158,8 +245,9 @@ export function MessageList({
       scrollTop.current = el.scrollTop;
     });
     observer.observe(el);
+    if (contentRef.current) observer.observe(contentRef.current);
     return () => observer.disconnect();
-  }, [paused, virtual, virtualizer]);
+  }, [paused, virtual, virtualizer, hasMessages]);
 
   const lastSide = useRef({ sideMode, selectedId });
   useLayoutEffect(() => {
@@ -183,9 +271,16 @@ export function MessageList({
   function trackScroll(el: HTMLDivElement) {
     const delta = el.scrollTop - scrollTop.current;
     scrollTop.current = el.scrollTop;
+    if (performance.now() < restoringUntil.current) return;
     const gap = el.scrollHeight - el.clientHeight - el.scrollTop;
-    if (!paused && delta < 0 && gap > rowHeight) pause("auto");
-    else if (paused === "auto" && delta > 0 && gap <= 2) pause(false);
+    if (!paused && delta < 0 && gap > rowHeight) {
+      captureAnchor(el);
+      pause("auto");
+    } else if (paused === "auto" && delta > 0 && gap <= 2) {
+      pause(false);
+    } else if (paused) {
+      captureAnchor(el);
+    }
   }
   const today = formatStamp().slice(0, 5);
   const rows = virtual
@@ -207,6 +302,7 @@ export function MessageList({
           </EmptyState> : emptyState
       )}
       <div
+        ref={contentRef}
         style={
           virtual ? { height: totalSize, position: "relative" } : undefined
         }

@@ -36,6 +36,8 @@ import { changeTopic } from "./messageFilter";
 import { PreviousMessage } from "./PreviousMessage";
 import { cachedMessageId, previousCachedMessage, type ComparisonSource } from "./messageComparison";
 import { MessagePanel } from "./MessagePanel";
+import { deleteArchiveState } from "./MessageArchive";
+import { type WorkspacePage } from "./workspaceState";
 import { PublishPanel } from "./PublishPanel";
 import { useConnectionGroups } from "./useConnectionGroups";
 import { useState, useRef, useEffect, type ReactNode } from "react";
@@ -143,7 +145,7 @@ function App() {
   const [groupTarget, setGroupTarget] = useState("");
   const [createdGroups, setCreatedGroups] = useState(() => storedNames(groupsKey));
   const [folded, setFolded] = useState<string[]>([]);
-  const [messagePage, setMessagePage] = useState<"live" | "archive" | "events">("live");
+  const [pageByProfile, setPageByProfile] = useState<Record<string, WorkspacePage>>({});
   const [modal, dialog] = useState("");
   const [note, notice] = useState<ReactNode>(null);
   const [profilesReady, setProfilesReady] = useState(!isDesktop);
@@ -181,14 +183,43 @@ function App() {
   const [auto, simulate] = useState(false);
   const c = connections.find((item) => item.id === selectedId) ?? connections[0] ?? blankConnection,
     timer = useRef<number>(0);
-  const side = useSideDetail(c.id);
-  const [comparisonRequest, compare] = useState<(ComparisonSource & { profileId: string; previous?: Message })>();
-  const [baseline, setBaseline] = useState<(ComparisonSource & { profileId: string })>();
+  const messagePage: WorkspacePage = pageByProfile[c.id] ?? "live";
+  const setMessagePage = (page: WorkspacePage) =>
+    setPageByProfile((prev) => (prev[c.id] === page ? prev : { ...prev, [c.id]: page }));
+  const side = useSideDetail(c.id, messagePage, "list");
+  const [comparisons, setComparisons] = useState<
+    Record<string, ComparisonSource & { profileId: string; previous?: Message; background?: boolean }>
+  >({});
+  const [baselines, setBaselines] = useState<
+    Record<string, ComparisonSource & { profileId: string }>
+  >({});
   const [archiveRevision, setArchiveRevision] = useState(0);
-  const comparison = comparisonRequest?.profileId === c.id ? comparisonRequest : undefined;
-  const manual = baseline?.profileId === c.id ? baseline : undefined;
+  const comparison = comparisons[c.id];
+  const manual = baselines[c.id];
+  const compare = (
+    next: (ComparisonSource & { profileId: string; previous?: Message; background?: boolean }) | undefined,
+  ) =>
+    setComparisons((prev) => {
+      if (!next) {
+        if (!(c.id in prev)) return prev;
+        const copy = { ...prev };
+        delete copy[c.id];
+        return copy;
+      }
+      return { ...prev, [next.profileId]: next };
+    });
+  const setBaseline = (next: (ComparisonSource & { profileId: string }) | undefined) =>
+    setBaselines((prev) => {
+      if (!next) {
+        if (!(c.id in prev)) return prev;
+        const copy = { ...prev };
+        delete copy[c.id];
+        return copy;
+      }
+      return { ...prev, [next.profileId]: next };
+    });
   const isMessagePage = messagePage === "live" || messagePage === "archive";
-  const layout = usePublishLayout();
+  const layout = usePublishLayout(c.id);
   const publishFolded = layout.mode === "folded";
   const maximized = layout.mode === "maximized";
   const split =
@@ -223,11 +254,10 @@ function App() {
   const { actualSubs, actualSubMap, skippedSubMap } = useResolvedSubscriptions(c);
   const stream = useMessageStream({ connections, actualSubMap, c, activeIdRef, setConnections });
   const {
-    clearMessageFilters,
     setExpanded,
-    pause,
     statsStore,
     clearStream,
+    deleteStreamState,
     filter,
     actualFilter,
     appendTo,
@@ -502,14 +532,9 @@ function App() {
     setConnections((prev) => prev.map((item) =>
       item.id === id ? { ...item, unread: 0, lastViewed } : item,
     ));
-    compare(undefined);
-    setBaseline(undefined);
     setSubscriptionMenu(null);
     setSettingsOpen(false);
     setScheduledOpen(false);
-    clearMessageFilters();
-    setExpanded(new Set());
-    pause(false);
     open(false);
     simulate(false);
   };
@@ -644,6 +669,28 @@ function App() {
           localStorage.setItem(hiddenDemoKey(c.id), "1");
       }
       stream.cancelRestore(c.id);
+      deleteStreamState(c.id);
+      side.clearConnection(c.id);
+      layout.clearConnection(c.id);
+      deleteArchiveState(c.id);
+      setPageByProfile((prev) => {
+        if (!(c.id in prev)) return prev;
+        const copy = { ...prev };
+        delete copy[c.id];
+        return copy;
+      });
+      setComparisons((prev) => {
+        if (!(c.id in prev)) return prev;
+        const copy = { ...prev };
+        delete copy[c.id];
+        return copy;
+      });
+      setBaselines((prev) => {
+        if (!(c.id in prev)) return prev;
+        const copy = { ...prev };
+        delete copy[c.id];
+        return copy;
+      });
       statsStore.deleteConnection(c.id);
       try {
         localStorage.removeItem(presetKey(c.id));
@@ -1227,7 +1274,10 @@ function App() {
               <MessagePanel
                 messagePage={messagePage}
                 side={side}
-                onArchiveClear={() => setArchiveRevision(value => value + 1)}
+                onArchiveClear={() => {
+                  deleteArchiveState(c.id);
+                  setArchiveRevision(value => value + 1);
+                }}
                 setMessagePage={setMessagePage}
                 isMessagePage={isMessagePage}
                 c={c}
@@ -1280,6 +1330,13 @@ function App() {
                   analysis={comparison && {
                     request: comparison,
                     title: tr("对比"),
+                    background: comparison.background,
+                    onBackgroundChange: (background) =>
+                      setComparisons((prev) =>
+                        prev[c.id]
+                          ? { ...prev, [c.id]: { ...prev[c.id], background } }
+                          : prev,
+                      ),
                     close: () => compare(undefined),
                     content: <PreviousMessage key={comparison.message.id}
                       current={comparison} manual={manual} profileId={c.id} real={c.real}

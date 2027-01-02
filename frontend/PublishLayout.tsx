@@ -1,4 +1,6 @@
 import {
+  useLayoutEffect,
+  useRef,
   useState,
   type PointerEvent,
   type KeyboardEvent,
@@ -6,20 +8,43 @@ import {
 } from "react";
 import { Ellipsis } from "lucide-react";
 import { tr } from "./i18n";
+import {
+  resolvePublishFolded,
+  resolvePublishHeight,
+  updateProfilePrefs,
+} from "./workspaceState";
 
-const heightKey = "mqdesk.publishHeight";
-const foldedKey = "mqdesk.publishFolded";
+type PublishMode = "normal" | "folded" | "maximized";
 
-export function usePublishLayout() {
-  const [mode, setMode] = useState<"normal" | "folded" | "maximized">(() =>
-    localStorage.getItem(foldedKey) === "1" ? "folded" : "normal",
+export function usePublishLayout(connection: string, persist = true) {
+  const modeByProfile = useRef(new Map<string, PublishMode>());
+  const loadedConnection = useRef(connection);
+  const readInitialMode = (profileId: string): PublishMode => {
+    const saved = modeByProfile.current.get(profileId);
+    if (saved) return saved;
+    return resolvePublishFolded(profileId) ? "folded" : "normal";
+  };
+  const [mode, setMode] = useState<PublishMode>(() => readInitialMode(connection));
+  const [height, setHeight] = useState<number | undefined>(() =>
+    resolvePublishHeight(connection),
   );
-  const [height, setHeight] = useState(
-    () => Number(localStorage.getItem(heightKey)) || undefined,
-  );
-  function change(next: typeof mode) {
+  useLayoutEffect(() => {
+    if (loadedConnection.current === connection) return;
+    loadedConnection.current = connection;
+    setMode(readInitialMode(connection));
+    setHeight(resolvePublishHeight(connection));
+  }, [connection]);
+
+  function change(next: PublishMode, save = persist) {
+    modeByProfile.current.set(connection, next);
     setMode(next);
-    localStorage.setItem(foldedKey, next === "folded" ? "1" : "0");
+    // Do not persist transient "maximized" mode across restarts.
+    if (next !== "maximized") {
+      updateProfilePrefs(connection, { publishFolded: next === "folded" }, save);
+    }
+  }
+  function clearConnection(profileId: string) {
+    modeByProfile.current.delete(profileId);
   }
   function resize(bar: HTMLElement, delta: number, save: boolean) {
     const panel = bar.nextElementSibling!;
@@ -27,10 +52,10 @@ export function usePublishLayout() {
     const requested = panel.getBoundingClientRect().height - delta;
     main.style.setProperty("--publish-height", requested + "px");
     if (save) {
-      const actual = panel.getBoundingClientRect().height;
+      const actual = Math.round(panel.getBoundingClientRect().height);
       main.style.setProperty("--publish-height", actual + "px");
       setHeight(actual);
-      localStorage.setItem(heightKey, String(actual));
+      updateProfilePrefs(connection, { publishHeight: actual }, persist);
     }
   }
   const splitter = {
@@ -62,10 +87,10 @@ export function usePublishLayout() {
         "--publish-height",
       );
       setHeight(undefined);
-      localStorage.removeItem(heightKey);
+      updateProfilePrefs(connection, { publishHeight: undefined }, persist);
     },
   };
-  return { mode, change, splitter, height };
+  return { mode, change, clearConnection, splitter, height };
 }
 
 export function PublishActions({

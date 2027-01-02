@@ -41,10 +41,43 @@ import {
   type ArchiveMessage,
   type MessageQuery,
 } from "./archive";
+import {
+  findAnchorIndex,
+  getViewPrefs,
+  loadProfilePrefs,
+  resolveArchivePageSize,
+  updateViewPrefs,
+  type ArchivePageSize,
+  type ScrollAnchor,
+} from "./workspaceState";
 import "./archive.css";
 import { tr } from "./i18n";
 
-const pageSizes = [50, 200, 500] as const;
+const pageSizes: readonly ArchivePageSize[] = [50, 200, 500];
+
+type ArchiveRuntimeState = {
+  topic: string;
+  exclude: string;
+  excludeOpen: boolean;
+  matchCase: boolean;
+  regex: boolean;
+  exactTopic: string;
+  excluded: string;
+  range: ArchiveRange | "custom";
+  bounds: { from: number; to: number };
+  direction: MessageQuery["direction"];
+  pages: number[];
+  conditions: MessageFilters;
+  format: "json" | "csv";
+  openIds: number[];
+  scrollAnchor: ScrollAnchor | null;
+};
+
+const archiveRuntime = new Map<string, ArchiveRuntimeState>();
+
+export function deleteArchiveState(profileId: string) {
+  archiveRuntime.delete(profileId);
+}
 
 const directionTabs: { key: MessageQuery["direction"]; label: string }[] = [
   { key: "all", label: "全部" },
@@ -84,29 +117,48 @@ export function MessageArchive({
   tell: (text: string) => void;
 }) {
   const demo = real ? undefined : logs;
-  const [topic, setTopic] = useState("");
-  const [exclude, setExclude] = useState("");
-  const [excludeOpen, setExcludeOpen] = useState(false);
-  const [matchCase, setMatchCase] = useState(false);
-  const [regex, setRegex] = useState(false);
-  const [exactTopic, setExactTopic] = useState("");
-  const [excluded, setExcluded] = useState("");
-  const [range, setRange] = useState<ArchiveRange | "custom">("all");
+  const saved = archiveRuntime.get(profileId);
+  const [topic, setTopic] = useState(() => saved?.topic ?? "");
+  const [exclude, setExclude] = useState(() => saved?.exclude ?? "");
+  const [excludeOpen, setExcludeOpen] = useState(() => saved?.excludeOpen ?? false);
+  const [matchCase, setMatchCase] = useState(() => saved?.matchCase ?? false);
+  const [regex, setRegex] = useState(() => saved?.regex ?? false);
+  const [exactTopic, setExactTopic] = useState(() => saved?.exactTopic ?? "");
+  const [excluded, setExcluded] = useState(() => saved?.excluded ?? "");
+  const [range, setRange] = useState<ArchiveRange | "custom">(() => saved?.range ?? "all");
   const [{ from: start, to: end }, setBounds] = useState(() =>
-    archiveBounds("all"),
+    saved?.bounds ?? archiveBounds("all"),
   );
   const from = start ? toValue(new Date(start)) : "";
   const to = end ? toValue(new Date(end)) : "";
   const searchController = useRef<AbortController | null>(null);
+  const resultsRef = useRef<HTMLDivElement>(null);
+  const scrollAnchorRef = useRef<ScrollAnchor | null>(saved?.scrollAnchor ?? null);
+  const needsScrollRestore = useRef(!!saved?.scrollAnchor);
   const [exportController, setExportController] =
     useState<AbortController | null>(null);
   const [elapsed, setElapsed] = useState<number | null>(null);
   const [canceled, setCanceled] = useState(false);
-  const [direction, setDirection] = useState<MessageQuery["direction"]>("all");
-  const [view, setView] = useState<View>(defaultView);
-  const [pageSize, setPageSize] = useState<number>(50);
-  const [pages, setPages] = useState([0]);
-  const [conditions, setConditions] = useState<MessageFilters>({});
+  const [direction, setDirection] = useState<MessageQuery["direction"]>(
+    () => saved?.direction ?? "all",
+  );
+  const [view, setViewState] = useState<View>(() => {
+    const savedFormat = getViewPrefs(loadProfilePrefs(profileId), "archive", "list").format;
+    return savedFormat ?? defaultView;
+  });
+  function setView(next: View) {
+    setViewState(next);
+    updateViewPrefs(profileId, "archive", "list", { format: next });
+  }
+  const [pageSize, setPageSizeState] = useState<ArchivePageSize>(() =>
+    resolveArchivePageSize(profileId, "list"),
+  );
+  function setPageSize(next: ArchivePageSize) {
+    setPageSizeState(next);
+    updateViewPrefs(profileId, "archive", "list", { pageSize: next });
+  }
+  const [pages, setPages] = useState(() => saved?.pages ?? [0]);
+  const [conditions, setConditions] = useState<MessageFilters>(() => saved?.conditions ?? {});
   function updateConditions(next: MessageFilters) {
     setConditions(next);
     setPages([0]);
@@ -119,18 +171,84 @@ export function MessageArchive({
     return () => { actionRef.current = null; };
   }, [actionRef, conditions]);
   const [rows, setRows] = useState<ArchiveMessage[]>([]);
-  const [openIds, setOpenIds] = useState<Set<number>>(() => new Set());
+  const [openIds, setOpenIds] = useState<Set<number>>(() => new Set(saved?.openIds ?? []));
   const [closingIds, setClosingIds] = useState<Set<number>>(() => new Set());
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
-  const [format, setFormat] = useState<"json" | "csv">("json");
+  const [format, setFormat] = useState<"json" | "csv">(() => saved?.format ?? "json");
   const [notice, setNotice] = useState("");
   const [confirming, setConfirming] = useState(false);
   const [busy, setBusy] = useState(false);
+
+  // Persist archive runtime session state in memory across connection/page switches.
+  useEffect(() => {
+    archiveRuntime.set(profileId, {
+      topic,
+      exclude,
+      excludeOpen,
+      matchCase,
+      regex,
+      exactTopic,
+      excluded,
+      range,
+      bounds: { from: start, to: end },
+      direction,
+      pages,
+      conditions,
+      format,
+      openIds: [...openIds],
+      scrollAnchor: scrollAnchorRef.current,
+    });
+  }, [
+    profileId,
+    topic,
+    exclude,
+    excludeOpen,
+    matchCase,
+    regex,
+    exactTopic,
+    excluded,
+    range,
+    start,
+    end,
+    direction,
+    pages,
+    conditions,
+    format,
+    openIds,
+  ]);
+
+  // Restore saved archive scroll anchor after rows finish loading.
+  useEffect(() => {
+    if (!needsScrollRestore.current || loading) return;
+    const el = resultsRef.current;
+    const anchor = scrollAnchorRef.current;
+    if (!el || !anchor) {
+      needsScrollRestore.current = false;
+      return;
+    }
+    const displayed = rows.slice(0, pageSize).map((m) => ({
+      id: String(m.id),
+      timestamp: m.timestamp,
+    }));
+    needsScrollRestore.current = false;
+    if (!displayed.length) return;
+    const { index, evicted } = findAnchorIndex(displayed, anchor);
+    if (index < 0) return;
+    const row = el.querySelector<HTMLElement>(`details[data-archive-id="${CSS.escape(displayed[index].id)}"]`);
+    if (row) {
+      const offset = evicted ? 0 : anchor.offset;
+      el.scrollTop += row.getBoundingClientRect().top - el.getBoundingClientRect().top + offset;
+    }
+    if (evicted) {
+      tell(tr("原定位消息已淘汰，已定位到最近可用消息"));
+    }
+  }, [loading, rows, pageSize, tell]);
   function chooseRange(next: ArchiveRange) {
     setRange(next);
     setBounds(archiveBounds(next));
     setPages([0]);
+    scrollAnchorRef.current = null;
   }
 
   function customRange(field: "from" | "to", value: string) {
@@ -575,9 +693,33 @@ export function MessageArchive({
         <span />
       </div>
       <div
+        ref={resultsRef}
         className="messages archive-results"
         aria-label={tr("历史消息")}
         key={before}
+        onScroll={(e) => {
+          const el = e.currentTarget;
+          const top = el.getBoundingClientRect().top;
+          const details = el.querySelectorAll<HTMLElement>("details[data-archive-id]");
+          for (const row of details) {
+            const rect = row.getBoundingClientRect();
+            if (rect.bottom > top) {
+              const id = row.dataset.archiveId!;
+              const index = Number(row.dataset.index);
+              const ts = Number(row.dataset.timestamp);
+              const anchor: ScrollAnchor = {
+                id,
+                offset: Math.max(0, Math.round(top - rect.top)),
+                index: Number.isInteger(index) ? index : undefined,
+                timestamp: Number.isFinite(ts) ? ts : undefined,
+              };
+              scrollAnchorRef.current = anchor;
+              const current = archiveRuntime.get(profileId);
+              if (current) current.scrollAnchor = anchor;
+              return;
+            }
+          }
+        }}
       >
         {invalid ? (
           <div className="empty" role="alert">
@@ -611,7 +753,7 @@ export function MessageArchive({
             <EmptyState title={tr("暂无匹配消息")} />
           </div>
         ) : (
-          rows.slice(0, pageSize).map((m) => {
+          rows.slice(0, pageSize).map((m, index) => {
             const msg = toArchiveDetail(m);
             const { stamp } = msg;
             const initialView = m.sent ? (m.binary ? "Hex" : "Text") : view;
@@ -623,6 +765,9 @@ export function MessageArchive({
             return (
               <details
                 key={m.id}
+                data-archive-id={m.id}
+                data-index={index}
+                data-timestamp={m.timestamp}
                 open={active || closing}
                 className={
                   selected
@@ -718,7 +863,7 @@ export function MessageArchive({
             title={tr("每页条数")}
             value={pageSize}
             onChange={(e) => {
-              setPageSize(Number(e.target.value));
+              setPageSize(Number(e.target.value) as ArchivePageSize);
               setPages([0]);
             }}
           >

@@ -771,6 +771,8 @@ export const enMessages: Record<string, string> = {
   "z_ik2_qzv_od7_sg9_tqo_qfj_1edo_k72_ny2_iy3_mef": "Hidden by filters. Showing a snapshot.",
   // 已从实时缓存淘汰，显示快照
   "z_ik2_fke_i3i_k52_p3n_i1k_lp4_lf4_1edo_k72_ny2_iy3_mef": "No longer in the live cache. Showing a snapshot.",
+  // 原定位消息已淘汰，已定位到最近可用消息
+  "z_gin_i3e_fnx_lmw_j1r_ik2_lp4_lf4_1edo_ik2_i3e_fnx_g8g_kcg_sep_gkv_n54_lmw_j1r": "The anchored message was evicted. Jumped to the nearest available message.",
   // 调整详情宽度
   "z_rnn_k1g_rmu_j45_i4d_ip2": "Resize message details",
   // 关闭详情
