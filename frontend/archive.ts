@@ -4,6 +4,7 @@ import {
   saveFile,
   type Message,
 } from "./desktop";
+import { fieldMatcher, type FieldFilter } from "./messageFilter";
 import { displayPayload, messageSize } from "./payload";
 
 export type ArchiveHealth = {
@@ -29,10 +30,17 @@ export const acknowledgeArchiveError = (failed: number) =>
 export type ArchiveMessage = Omit<Message, "id" | "stamp"> & {
   id: number;
   timestamp: number;
+  sourceId?: string;
 };
+export function toArchiveDetail(row: ArchiveMessage): Message {
+  return { ...row, id: `archive-${row.sourceId ?? row.id}`, stamp: formatStamp(new Date(row.timestamp)) };
+}
 export type MessageQuery = {
   topic: string;
   exactTopic?: string;
+  fieldFilter?: FieldFilter;
+  previousTo?: number;
+  exactId?: number;
   excludedTopics?: string[];
   exclude?: string;
   matchCase?: boolean;
@@ -120,6 +128,7 @@ export async function readMessages(
   const term = normalize(query.topic);
   const omitted = normalize(query.exclude ?? "");
   const now = new Date();
+  const checkField = query.fieldFilter && fieldMatcher(query.fieldFilter);
   const rows: ArchiveMessage[] = [];
   for (
     let id = Math.min(
@@ -134,6 +143,7 @@ export async function readMessages(
       continue;
     if (query.exactTopic && m.topic !== query.exactTopic) continue;
     if (query.excludedTopics?.includes(m.topic)) continue;
+    if (checkField && !checkField(m)) continue;
     const full =
       /^(\d{2})-(\d{2})\s+(\d{2}):(\d{2}):(\d{2})(?:\.(\d{1,3}))?$/.exec(
         m.stamp,
@@ -166,7 +176,7 @@ export async function readMessages(
       if (term && !normalize(m.topic).includes(term) && !body.includes(term))
         continue;
     }
-    rows.push({ ...m, id, timestamp, size: messageSize(m) });
+    rows.push({ ...m, id, sourceId: m.id, timestamp, size: messageSize(m) });
   }
   return rows;
 }

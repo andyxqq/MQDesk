@@ -1,0 +1,17 @@
+.message-actions .subscription-menu {
+  max-width: calc(100vw - 16px);
+  max-height: calc(100vh - 16px);
+  overflow: auto;
+}
+.message-actions .subscription-menu button:nth-child(3),
+.message-actions .subscription-menu button:nth-child(6) {
+  margin-top: 7px;
+  position: relative;
+}
+.message-actions .subscription-menu button:nth-child(3)::before,
+.message-actions .subscription-menu button:nth-child(6)::before {
+  content: "";
+  position: absolute;
+  inset: -4px 5px auto;
+  border-top: 1px solid var(--line);
+}

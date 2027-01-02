@@ -10,6 +10,7 @@ old="$work/previous.app"
 mount="$work/image"
 mounted=false
 launched=false
+export MQDESK_UPDATE_ERROR="Check System Settings → Privacy & Security or install manually from GitHub Releases."
 
 idle() {
   ! lsof -t "$db" >/dev/null 2>&1 && ! lsof -t "$app/Contents/MacOS/MQDesk" >/dev/null 2>&1
@@ -38,7 +39,7 @@ finish() {
       mv "$old" "$app"
     fi
     if idle; then "$app/Contents/MacOS/MQDesk" & fi
-    osascript -e 'display alert "MQDesk update failed" message "Check System Settings → Privacy & Security or install manually from GitHub Releases."' || true
+    osascript -e 'display alert "MQDesk update failed" message (system attribute "MQDESK_UPDATE_ERROR")' || true
   else
     rm -f "$dmg"
   fi
@@ -66,7 +67,10 @@ mounted=false
 codesign --verify --strict "$work/new.app"
 [[ $(/usr/libexec/PlistBuddy -c 'Print :CFBundleIdentifier' "$work/new.app/Contents/Info.plist") == com.github.andyxqq.mqdesk ]] || exit 1
 [[ -x $work/new.app/Contents/MacOS/MQDesk ]] || exit 1
-idle || exit 1
+if ! idle; then
+  MQDESK_UPDATE_ERROR="MQDesk or its database is in use. Quit other MQDesk instances, including previews, and retry."
+  exit 1
+fi
 mv "$app" "$old"
 mv "$work/new.app" "$app"
 launched=true

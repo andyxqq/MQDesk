@@ -137,7 +137,9 @@ export function usePublish({
       retain: boolean;
     },
   ) {
+    const timestamp = Date.now();
     const m: Message = {
+      timestamp,
       id: crypto.randomUUID(),
       topic: input.topic,
       qos: input.qos,
@@ -145,7 +147,7 @@ export function usePublish({
       ...simulatedPayload(input.format, input.payload),
       format: input.format,
       sent: true,
-      stamp: time(),
+      stamp: time(new Date(timestamp)),
     };
     const echo = resolveSubscriptionsSafe(profile.subscriptions, profile.variables).active.find(
       (s) => s.enabled && matches(s.topic, input.topic),
@@ -423,7 +425,7 @@ export function usePublish({
   }
   async function sendQuick(item: QuickCommand) {
     try {
-      await publish(item, false, `quick:${item.id}`);
+      await publish(item, item.literalTopic, `quick:${item.id}`);
     } catch (error) {
       publishFailed(item.topic, error);
       throw error;

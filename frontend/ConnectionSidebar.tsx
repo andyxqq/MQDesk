@@ -542,7 +542,9 @@ export function ConnectionSidebar({
                       }
                       onClick={() => {
                         setMessagePage("live");
-                        filterBy(filter === s.topic ? "" : s.topic);
+                        if (stream.conditions.only)
+                          stream.setConditions({ ...stream.conditions, only: undefined });
+                        filterBy(!stream.conditions.only && filter === s.topic ? "" : s.topic);
                         open(false);
                       }}
                     >

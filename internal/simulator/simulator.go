@@ -9,13 +9,14 @@ import (
 )
 
 type Message struct {
-	ID     string `json:"id"`
-	Sent   bool   `json:"sent"`
-	Topic  string `json:"topic"`
-	QoS    int    `json:"qos"`
-	Retain bool   `json:"retain"`
-	Stamp  string `json:"stamp"`
-	Text   string `json:"text"`
+	ID        string `json:"id"`
+	Sent      bool   `json:"sent"`
+	Topic     string `json:"topic"`
+	QoS       int    `json:"qos"`
+	Retain    bool   `json:"retain"`
+	Stamp     string `json:"stamp"`
+	Timestamp int64  `json:"timestamp"`
+	Text      string `json:"text"`
 }
 
 var sequence atomic.Uint64
@@ -38,7 +39,7 @@ func Stream(ctx context.Context, topic string, rate int, send func([]Message) er
 			batch := make([]Message, count)
 			for i := range batch {
 				batch[i] = Message{
-					ID: fmt.Sprintf("go-%d", sequence.Add(1)), Topic: topic, Stamp: stamp,
+					ID: fmt.Sprintf("go-%d", sequence.Add(1)), Topic: topic, Stamp: stamp, Timestamp: now.UnixMilli(),
 					Text: fmt.Sprintf(`{"temperature":%.1f,"humidity":58,"pressure":101.3}`, 22+rand.Float64()*5),
 				}
 			}

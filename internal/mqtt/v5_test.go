@@ -121,13 +121,22 @@ func TestV5Wire(t *testing.T) {
 		t.Fatal(err)
 	}
 	const data = "\x00\xffA"
-	if _, err := (&packets.Publish{Topic: "sensor/a", Payload: []byte(data), Retain: true, Properties: &packets.Properties{}}).WriteTo(conn); err != nil {
+	format := byte(0)
+	props := &packets.Properties{
+		PayloadFormat: &format, ContentType: "application/octet-stream", CorrelationData: []byte{0xff},
+		User: []packets.User{{Key: "device", Value: "a"}, {Key: "device", Value: "b"}},
+	}
+	if _, err := (&packets.Publish{Topic: "sensor/a", Payload: []byte(data), Retain: true, Properties: props}).WriteTo(conn); err != nil {
 		t.Fatal(err)
 	}
 	select {
 	case m := <-incoming:
 		if m.Topic != "sensor/a" || !m.Retain || m.Sent || string(m.Binary) != data || m.Size != len(data) {
 			t.Fatal(m)
+		}
+		p := m.Properties
+		if p == nil || p.PayloadFormat == nil || *p.PayloadFormat != 0 || p.ContentType != props.ContentType || p.CorrelationData == nil || string(*p.CorrelationData) != "\xff" || len(p.User) != 2 || p.User[1] != [2]string{"device", "b"} {
+			t.Fatalf("received properties: %+v", p)
 		}
 	case <-time.After(2 * time.Second):
 		t.Fatal("missing PUBLISH")

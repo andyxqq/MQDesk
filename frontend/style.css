@@ -201,13 +201,13 @@ h2 {
   display: none;
 }
 @media (width > 940px) {
-  .mac-shell:not(.hiddenSide) .titlebar {
+  .mac-shell:not(.hiddenSide):not(.focus-mode) .titlebar {
     width: var(--sidebar-width);
   }
-  .mac-shell:not(.hiddenSide) main {
+  .mac-shell:not(.hiddenSide):not(.focus-mode) main {
     margin-top: 0;
   }
-  .mac-shell:not(.hiddenSide) .connection {
+  .mac-shell:not(.hiddenSide):not(.focus-mode) .connection {
     --app-region: drag;
   }
   .mac-shell .connection button,
@@ -651,6 +651,12 @@ em {
 .preset-row p { margin: 4px 0; font-size: 12px; }
 .preset-row [role="alert"] { color: var(--red, #c34040); }
 .message-filters:empty { display: none; }
+.field-condition { display: flex; align-items: center; min-width: 0; max-width: 100%; }
+.field-condition .chip { min-width: 0; }
+.field-editor, .field-editor label { display: grid; gap: 10px; }
+.field-editor { gap: 18px; }
+.field-editor textarea { resize: vertical; }
+.field-editor .btn { justify-self: end; }
 .match-count { color: var(--mute); font: 12px var(--mono); white-space: nowrap; }
 @container messages (max-width: 1000px) {
   .message-panel .log > header { gap: 5px; padding-inline: 10px; }

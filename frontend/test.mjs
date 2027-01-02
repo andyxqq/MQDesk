@@ -1,8 +1,52 @@
 import { readFile } from 'node:fs/promises';
 import { chromium } from "playwright-core";
 import assert from "node:assert/strict";
+
+async function testUpdate() {
+  const update = await browser.newPage({viewport: {width:390, height:540}});
+  update.setDefaultTimeout(6000);
+  await update.addInitScript(() => {
+    window.mygo = {
+      platform: 'darwin',
+      channel: receive => ({receive, close() {}}),
+      async call(method, version, channel) {
+        if (method === 'Desktop.GetPreferences') return {theme:'dark', language:'en-US'};
+        if (method === 'Desktop.CheckUpdate') return {version:'9.0.0', size:8388608, installable:true};
+        if (method === 'Desktop.DownloadUpdate') {
+          channel.receive({bytes:4194304, speed:1048576, retry:0});
+          return new Promise(resolve => window.finishDownload = resolve);
+        }
+        if (method === 'Desktop.UpdateBusy') return !window.released;
+        if (method === 'Desktop.InstallUpdate') window.installed = true;
+        return [];
+      },
+    };
+  });
+  await update.goto(new URL('./dist/index.html?theme=dark&lang=en-US', import.meta.url).href);
+  const primary = update.locator('.update-dialog button.primary');
+  await primary.click();
+  await update.getByText('50%', {exact:true}).waitFor();
+  const bar = update.getByRole('progressbar');
+  assert.equal(await bar.evaluate(el => el.position), 0.5);
+  assert.equal(await bar.evaluate(el => el.offsetHeight), 6);
+  for (const theme of ['light', 'dark']) {
+    await update.evaluate(theme => document.documentElement.dataset.theme = theme, theme);
+    assert(await update.locator('.update-progress').evaluate(el => el.scrollWidth <= el.clientWidth));
+  }
+  await update.evaluate(() => window.finishDownload());
+  await primary.click();
+  await update.getByText(/database is in use/).waitFor();
+  assert.equal(await update.evaluate(() => window.installed), undefined);
+  await update.evaluate(() => window.released = true);
+  await primary.click();
+  await update.waitForFunction(() => window.installed);
+  await update.close();
+}
+
 const browser = await chromium.launch({ channel: process.platform === 'darwin' ? 'chrome' : 'msedge' });
 try {
+  await testUpdate();
+
   // Hold configuration and history independently. Only configuration gates the splash.
   const boot = await browser.newPage({viewport: {width:390, height:540}, reducedMotion:'reduce'});
   boot.setDefaultTimeout(3000);
@@ -230,12 +274,12 @@ try {
   await replay.getByTitle('暂停滚动').click();
   await replay.locator('.messages').evaluate(el => { el.scrollTop = el.scrollHeight / 2; });
   await anchor.locator('button.entry').click();
-  await anchor.locator('pre').waitFor();
+  await anchor.locator('.inline-json .cm-content').waitFor();
   const reading = await firstVisible(replay);
   for (const density of ['compact', 'relaxed', 'standard']) {
     await changeDensity(replay, density);
     assert.equal(await firstVisible(replay), reading, `Reading position changed in ${density}`);
-    await anchor.locator('pre').waitFor();
+    await anchor.locator('.inline-json .cm-content').waitFor();
   }
   const beforeTrim = await anchorTop();
   await replay.getByRole('button', { name: '模拟推送' }).click();
@@ -270,7 +314,39 @@ try {
   await summary.locator('mark').waitFor();
   assert((await summary.innerText()).startsWith('…'));
   await summary.click();
-  await find.locator('.detail pre mark').first().waitFor();
+  const inline = find.locator('.detail .inline-json').first();
+  const pressure = inline.locator('.payload-hit').first();
+  await find.evaluate(() => { navigator.clipboard.writeText = async s => { window.inlineCopy = s; }; });
+  assert.equal(await inline.locator('.cm-line').first().evaluate(line => {
+    const rect = line.getBoundingClientRect();
+    return line.dispatchEvent(new MouseEvent('contextmenu',{bubbles:true,cancelable:true,
+      clientX:rect.right-3,clientY:rect.top+2,button:2}));
+  }), false, 'JSON line padding must suppress the native menu');
+  await pressure.click({button:'right'});
+  await find.getByRole('menuitem',{name:'复制 JSON 路径'}).click();
+  assert.equal(await find.evaluate(() => window.inlineCopy), '$.pressure');
+  await pressure.click();
+  await find.keyboard.press('Shift+F10');
+  await find.getByRole('menuitem',{name:'复制字段值'}).click();
+  assert.equal(await find.evaluate(() => window.inlineCopy), '101.3');
+  await inline.locator('.cm-content:focus').waitFor();
+  await find.keyboard.press('Shift+F10');
+  await find.getByRole('menuitem', {name:'按此字段筛选'}).click();
+  const presetButton = name => find.getByRole('button', { name, exact:true });
+  await presetButton('筛选方案').click();
+  await find.getByLabel('方案名称').fill('字段');
+  await presetButton('保存当前筛选').click();
+  await presetButton('应用方案').waitFor();
+  await find.keyboard.press('Escape');
+  await presetButton('移除字段筛选').click();
+  await presetButton('筛选方案').click();
+  await presetButton('应用方案').click();
+  await find.getByRole('button', {name:'#1 $.pressure = 101.3'}).click();
+  await find.locator('.field-editor textarea').fill('"101.3"');
+  await find.locator('.field-editor button').click();
+  await find.locator('.messages[data-message-count="0"]').waitFor();
+  await find.getByRole('button', {name:'移除字段筛选'}).click();
+  await pressure.waitFor();
   await find.getByRole('button', {name:'正则表达式', exact:true}).click();
   await keyword.fill('^factory/line[0-9]+');
   await find.locator('.payload strong mark').first().waitFor();
@@ -352,23 +428,183 @@ try {
   await side.locator('.side-detail.overlay').waitFor();
   await side.keyboard.press('Escape');
   await side.locator('.entry:focus').waitFor();
+  const inlineEntry = entries.nth(4);
+  const inlineTopic = await inlineEntry.locator('strong').getAttribute('title');
+  await inlineEntry.press('Shift+F10');
+  await side.getByRole('menuitem', {name:'与上一条对比'}).click();
+  await panel.getByRole('tab', {name:'正文', exact:true}).click();
+  assert.equal(await panel.locator('.inspect-topic > strong').textContent(), inlineTopic);
+  await side.keyboard.press('Escape');
+  await panel.waitFor({state:'detached'});
   await side.setViewportSize({width:1540,height:900});
   await sideAction('右侧详情').click();
   if (await side.getByTitle('暂停滚动').count()) await side.getByTitle('暂停滚动').click();
+  const framed = '{"timestamp":1798780632464,"items":[{"a.b":9007199254740991}],"temperature":24.6,"humidity":58,"pressure":101.3}';
+  await side.getByLabel('发布主题').fill('test/frame');
+  await side.getByLabel('消息格式').selectOption('Hex');
+  const frameEditor = side.locator('.publish .cm-content');
+  await frameEditor.press('ControlOrMeta+a');
+  await side.keyboard.insertText('000b' + Buffer.from(framed).toString('hex') + 'ff');
+  await frameEditor.press('Control+Enter');
+  await side.locator('.messages').evaluate(el => { el.scrollTop = el.scrollHeight; });
+  await side.locator('.messages article').filter({hasText:'test/frame'}).last().locator('.entry').click();
+  await panel.getByLabel('显示格式').selectOption('Text');
+  await panel.getByText('已识别 1 个 JSON 片段 · 前缀 2 B · 后缀 1 B').waitFor();
+  await side.evaluate(() => { navigator.clipboard.writeText = async s => { window.fieldCopy = s; }; });
+  const frameContent = panel.locator('.payload-code .cm-content');
+  await frameContent.getByText('1798780632464',{exact:true}).hover();
+  await panel.locator('.timestamp-preview').waitFor();
+  await frameContent.getByText('"a.b"',{exact:true}).click({button:'right'});
+  await side.getByRole('menuitem',{name:'复制 JSON 路径'}).click();
+  assert.equal(await side.evaluate(() => window.fieldCopy), '$.items[0]["a.b"]');
+  await panel.getByTitle('格式化',{exact:true}).click();
+  await frameContent.getByText('24.6',{exact:true}).click({button:'right'});
+  await side.getByRole('menuitem',{name:'复制 JSON 片段'}).click();
+  assert.equal(await side.evaluate(() => window.fieldCopy), framed);
+  await side.getByLabel('消息格式').selectOption('Text');
+  await side.getByLabel('发布主题').fill('test/gbk-frame');
+  await frameEditor.press('ControlOrMeta+a');
+  await side.keyboard.insertText('设备{"x":1}FF');
+  await frameEditor.press('Control+Enter');
+  await side.locator('.messages').evaluate(el => { el.scrollTop = el.scrollHeight; });
+  await side.locator('.messages article').filter({hasText:'test/gbk-frame'}).last().locator('.entry').click();
+  await panel.getByText('已识别 1 个 JSON 片段 · 前缀 6 B · 后缀 2 B').waitFor();
+  await panel.getByLabel('显示格式').selectOption('GBK');
+  await panel.getByText('已识别 1 个 JSON 片段',{exact:true}).waitFor();
+  await frameContent.getByText('"x"', {exact:true}).click({button:'right'});
+  await side.getByRole('menuitem',{name:'复制 JSON 路径'}).waitFor();
+  assert.equal(await side.getByRole('menuitem',{name:'按此字段筛选'}).count(), 0);
+  await side.keyboard.press('Escape');
+  await panel.getByLabel('显示格式').selectOption('Text');
   await side.getByLabel('发布主题').fill('test/long-body');
   await side.getByLabel('消息格式').selectOption('Text');
   const sideEditor = side.locator('.publish .cm-content');
   await sideEditor.press('ControlOrMeta+a');
-  await side.keyboard.insertText(JSON.stringify({text:'abcdef'.repeat(3000)}));
+  await side.keyboard.insertText('{"items":[{"a.b":9007199254740993123}],"device":"1704067200","dup":343,"dup":344,"nul":"a\\u0000b","text":"' + 'abcdef'.repeat(3000) + '"}');
   await side.locator('.publish .primary').click();
   await side.locator('.publish .primary span').filter({hasText:'已发送'}).waitFor();
   await side.locator('.messages').evaluate(el => { el.scrollTop = el.scrollHeight; });
   await side.locator('.messages .payload p').filter({hasText:'abcdef'}).last().click();
   await panel.locator('.payload-code .cm-content').filter({hasText:'abcdef'}).waitFor();
+  await side.evaluate(() => { navigator.clipboard.writeText = async s => { window.fieldCopy = s; }; });
+  const content = panel.locator('.payload-code .cm-content');
+  const key = content.getByText('"a.b"', {exact:true});
+  await key.click({button:'right'});
+  await side.getByRole('menuitem',{name:'复制 JSON 路径'}).click();
+  assert.equal(await side.evaluate(() => window.fieldCopy), '$.items[0]["a.b"]');
+  await key.click();
+  await side.keyboard.press('Shift+F10');
+  await side.getByRole('menuitem',{name:'复制 JSON 路径'}).waitFor();
+  await side.keyboard.press('ArrowDown');
+  await side.keyboard.press('Enter');
+  assert.equal(await side.evaluate(() => window.fieldCopy), '9007199254740993123');
+  await panel.locator('.cm-content:focus').waitFor();
+  const longNumber = content.getByText('9007199254740993123',{exact:true});
+  await longNumber.dblclick();
+  await longNumber.click({button:'right'});
+  await side.getByRole('menuitem',{name:'复制所选文本'}).click();
+  assert.equal(await side.evaluate(() => window.fieldCopy),'9007199254740993123');
+  assert.equal(await panel.locator('.cm-gutters').evaluate(el =>
+    el.dispatchEvent(new MouseEvent('contextmenu',{bubbles:true,cancelable:true,button:2}))),false);
+  await side.getByRole('menuitem',{name:'复制所选文本'}).press('Escape');
+  const ordinary = content.getByText('343',{exact:true});
+  await ordinary.click({button:'right'});
+  await side.getByRole('menuitem',{name:'复制 JSON 路径'}).click();
+  await side.getByText('路径包含重复键，无法唯一定位字段').waitFor();
+  assert.equal(await side.evaluate(() => window.fieldCopy), '9007199254740993123');
+  await ordinary.click({button:'right'});
+  await side.getByRole('menuitem',{name:'复制字段值'}).click();
+  assert.equal(await side.evaluate(() => window.fieldCopy),'343');
+  await content.getByText('"nul"',{exact:true}).click({button:'right'});
+  await side.getByRole('menuitem',{name:'复制字段值'}).click();
+  await side.getByText('内容含 NUL 字符，无法无损复制，剪贴板未更改').waitFor();
+  assert.equal(await side.evaluate(() => window.fieldCopy),'343');
+  const stamp = content.getByText('"1704067200"',{exact:true});
+  await stamp.hover();
+  await panel.getByText('可能是时间戳').waitFor();
+  await ordinary.hover();
+  await panel.locator('.timestamp-preview').waitFor({state:'hidden',timeout:3000});
+  await stamp.hover();
+  await panel.getByText('可能是时间戳').waitFor();
+  // Travel takes longer than the idle timeout, with a pause between fields.
+  await ordinary.hover();
+  await side.waitForTimeout(700);
+  await content.getByText('344',{exact:true}).hover();
+  await side.waitForTimeout(700);
+  await panel.getByTitle('复制 UTC 时间').hover();
+  await side.waitForTimeout(1350);
+  await panel.getByTitle('复制 UTC 时间').click();
+  assert.equal(await side.evaluate(() => window.fieldCopy), '2024-01-01T00:00:00.000Z');
+  await stamp.click();
+  await side.keyboard.press('ArrowLeft');
+  await panel.getByText('可能是时间戳').waitFor();
+  await side.keyboard.press('Shift+F10');
+  await side.getByRole('menuitem',{name:'复制字段值'}).click();
+  assert.equal(await side.evaluate(() => window.fieldCopy), '1704067200');
+  await panel.getByTitle('时间戳预览').click();
+  await stamp.hover();
+  assert.equal(await panel.locator('.timestamp-preview').count(),0);
+  await panel.getByTitle('时间戳预览').click();
+  await panel.getByTitle('搜索消息内容').click();
+  await panel.getByRole('searchbox').fill('9007199');
+  await content.locator('.current-hit').click({button:'right'});
+  await side.getByRole('menuitem',{name:'复制 JSON 路径'}).click();
+  assert.equal(await side.evaluate(() => window.fieldCopy), '$.items[0]["a.b"]');
+  await panel.getByTitle('关闭搜索').click();
+  await panel.locator('.cm-foldGutter span:visible').nth(1).click();
+  await panel.locator('.cm-foldPlaceholder').waitFor();
+  await stamp.click({button:'right'});
+  await side.getByRole('menuitem',{name:'复制 JSON 路径'}).click();
+  assert.equal(await side.evaluate(() => window.fieldCopy), '$.device');
+  await panel.getByTitle('格式化',{exact:true}).click();
+  await key.click({button:'right'});
+  await side.getByRole('menuitem',{name:'复制字段值'}).click();
+  assert.equal(await side.evaluate(() => window.fieldCopy), '9007199254740993123');
+  await panel.getByTitle('格式化',{exact:true}).click();
+  await side.evaluate(() => { delete navigator.clipboard.writeText; });
   const beforeScroll = await side.locator('.messages').evaluate(el => el.scrollTop);
   assert(await panel.locator('.payload-code .cm-scroller').evaluate(el => { el.scrollTop = 300; return el.scrollTop > 0; }));
   assert.equal(await side.locator('.messages').evaluate(el => el.scrollTop), beforeScroll);
   await side.locator('.messages').evaluate(el => { el.scrollTop = 0; });
+  await side.locator('.messages article[data-index="3"] .entry').press('Shift+F10');
+  await side.getByRole('menuitem', {name:'设为对比基准'}).click();
+  const compareEntry = side.locator('.messages article[data-index="4"] .entry');
+  const compareTopic = await compareEntry.locator('strong').getAttribute('title');
+  await compareEntry.press('Shift+F10');
+  await side.getByRole('menuitem', {name:'与基准对比'}).click();
+  const compareTab = panel.getByRole('tab', {name:'对比', exact:true});
+  assert.equal(await compareTab.getAttribute('aria-selected'), 'true');
+  await panel.getByText('手动基准', {exact:true}).waitFor();
+  const temperature = panel.locator('.compare-table tbody tr').filter({hasText:'$.temperature'});
+  await temperature.waitFor();
+  await panel.getByRole('textbox', {name:'忽略 JSON 路径'}).fill('$.temperature');
+  await panel.getByRole('button', {name:'忽略路径', exact:true}).click();
+  await temperature.waitFor({state:'detached'});
+  await panel.locator('.compare-ignored button').filter({hasText:'$.temperature'}).click();
+  await temperature.waitFor();
+  const payloadTab = panel.getByRole('tab', {name:'正文', exact:true});
+  const propertiesTab = panel.getByRole('tab', {name:'属性', exact:true});
+  await payloadTab.click();
+  assert.equal(await panel.locator('.inspect-topic > strong').textContent(), compareTopic);
+  await panel.getByRole('tabpanel', {name:'正文'}).locator('.cm-content').getByText('"temperature"', {exact:true}).waitFor();
+  await propertiesTab.click();
+  await panel.getByRole('tabpanel', {name:'属性'}).getByText(compareTopic, {exact:true}).waitFor();
+  await payloadTab.click();
+  await panel.getByRole('button', {name:'关闭对比'}).click();
+  await compareTab.waitFor({state:'detached'});
+  assert.equal(await panel.locator('.inspect-topic > strong').textContent(), 'test/long-body');
+  assert.equal(await panel.locator('.payload-code .cm-scroller').evaluate(el => el.scrollTop), 300);
+  await panel.getByRole('tab', {name:'属性', exact:true}).click();
+  await panel.getByRole('tabpanel', {name:'属性'}).getByText('QoS', {exact:true}).waitFor();
+  await compareEntry.press('Shift+F10');
+  await side.getByRole('menuitem', {name:'与基准对比'}).click();
+  await compareTab.waitFor();
+  await panel.getByRole('button', {name:'关闭对比'}).click();
+  await compareTab.waitFor({state:'detached'});
+  assert.equal(await panel.getByRole('tab', {name:'属性', exact:true}).getAttribute('aria-selected'), 'true');
+  assert.equal(await panel.locator('.inspect-topic > strong').textContent(), 'test/long-body');
+  await panel.getByRole('tab', {name:'正文', exact:true}).click();
+  assert.equal(await panel.locator('.payload-code .cm-scroller').evaluate(el => el.scrollTop), 300);
   await side.locator('.messages article[data-index="3"] .entry').click();
   assert.equal(await panel.locator('.payload-code .cm-scroller').evaluate(el => el.scrollTop), 0);
   await panel.getByText('填入发布区').click();
@@ -376,10 +612,29 @@ try {
   await side.locator('.nav').filter({hasText:'本地调试'}).click();
   await panel.getByText('选择一条消息查看详情').waitFor();
   await entries.last().click();
+  await entries.last().press('Shift+F10');
+  await side.getByRole('menuitem', {name:'与上一条对比'}).waitFor();
+  await side.keyboard.press('Escape');
   await sideAction('更多消息操作').click();
   await sideAction('清空记录').click();
   await sideAction('确认清空').click();
   await panel.getByText('选择一条消息查看详情').waitFor();
+  await side.evaluate(() => {
+    localStorage.setItem('mqdesk.language','en-US');
+    localStorage.setItem('mqdesk.preferences','dark');
+    localStorage.setItem('mqdesk.detailWidth','300');
+  });
+  await side.setViewportSize({width:390,height:540});
+  await side.reload();
+  await entries.last().click();
+  await panel.getByTitle('Timestamp preview').waitFor();
+  assert(await panel.locator('.inspect-tools').evaluate(el => el.scrollWidth <= el.clientWidth));
+  await content.getByText('"temperature"',{exact:true}).click({button:'right'});
+  await side.getByRole('menuitem',{name:'Copy JSON path'}).press('Escape');
+  await panel.locator('.cm-content:focus').waitFor();
+  await panel.getByRole('tab', {name:'Properties', exact:true}).click();
+  await panel.getByRole('tabpanel', {name:'Properties'}).getByText('QoS', {exact:true}).waitFor();
+  await panel.getByRole('tab', {name:'Payload', exact:true}).click();
   await side.close();
   }
 
@@ -426,6 +681,7 @@ try {
   await presets.getByText('暂无筛选方案').waitFor();
   await presets.keyboard.press('Escape');
   await presets.locator('.nav').filter({hasText:'工厂网关'}).click();
+  assert.equal(await termField.inputValue(), 'updated');
   await presets.evaluate(() => {
     const key = 'mqdesk.messageFilters.demo-0';
     const items = JSON.parse(localStorage.getItem(key));
@@ -438,6 +694,24 @@ try {
   await presets.locator('dialog').getByRole('button', {name:'删除', exact:true}).click();
   await presets.getByText('暂无筛选方案').waitFor();
   assert.equal(await presets.evaluate(() => localStorage.getItem('mqdesk.messageFilters.demo-0')), null);
+  await presets.keyboard.press('Escape');
+  await presets.locator('.log header .clear-filters').click();
+  for (const name of ['排除此 Topic', '仅看此 Topic']) {
+    await presets.locator('.messages .entry').first().press('Shift+F10');
+    await presets.getByRole('menuitem', {name}).click();
+  }
+  await openPresets();
+  await nameField.fill('主题组合');
+  await action('保存当前筛选').click();
+  await action('应用方案').waitFor();
+  await presets.reload();
+  await openPresets();
+  await action('应用方案').click();
+  const onlyChip = presets.getByRole('button',{name:/移除筛选 仅看/});
+  await onlyChip.waitFor();
+  await presets.locator('.subscription button.grow').first().click();
+  await onlyChip.waitFor({state:'detached'});
+  await presets.getByRole('button',{name:/移除筛选 排除/}).waitFor();
   await presets.close();
 
   const follow = await browser.newPage();
@@ -502,6 +776,14 @@ try {
         await button('历史消息').click();
         const firstRow = view.locator('.archive-results summary').first();
         await firstRow.waitFor();
+        const archiveTopic = await firstRow.locator('.payload strong').textContent();
+        await firstRow.press('Shift+F10');
+        await view.getByRole('menuitem',{name:'仅看此 Topic'}).click();
+        const only = view.getByRole('button',{name:'移除筛选 仅看 · ' + archiveTopic});
+        await only.waitFor();
+        await view.waitForFunction(topic => [...document.querySelectorAll('.archive-results summary .payload strong')].every(el => el.textContent === topic), archiveTopic);
+        await only.click();
+        await view.locator('.archive-results summary').nth(23).waitFor();
         const panel = view.locator('.message-panel');
         for (const width of [980, 720, 390]) {
           await panel.evaluate((el, w) => { el.style.width = w + 'px'; }, width);
@@ -524,13 +806,17 @@ try {
         }
         await panel.evaluate(el => el.style.removeProperty('width'));
         await firstRow.click();
+        const json = view.locator('.archive-results details[open] .inline-json .cm-content');
+        await json.locator('.cm-line').first().click({button:'right',position:{x:4,y:8}});
+        await view.getByRole('menuitem',{name:'复制 JSON 路径'}).press('Escape');
+        await view.locator('.archive-results .cm-content:focus').waitFor();
       }
       const source = view.locator(archive ? '.archive-results details[open] code' : 'article.expanded .payload strong').first();
       const topic = await source.textContent();
       await button('填入发布区').click();
       assert.equal(await target.inputValue(), topic);
       assert.equal(await view.getByLabel('Retain').isChecked(), false);
-      assert(await view.locator('.cm-content').evaluate(el => document.activeElement === el));
+      assert(await view.locator('.publish .cm-content').evaluate(el => document.activeElement === el));
       assert.equal(await view.locator('.messages').getAttribute('data-message-count'), originalCount);
       await button('撤销').click();
       assert.equal(await target.inputValue(), 'original/topic');
@@ -1139,7 +1425,7 @@ try {
   await page.locator(".history button").first().click();
   await btn("工厂网关").click();
   await btn("格式化").click();
-  const editor = page.locator(".cm-content");
+  const editor = page.locator(".publish .cm-content");
   const longTopic = 'devices/' + 'segment/'.repeat(60) + 'telemetry';
   await page.getByLabel('发布主题').fill(longTopic);
   const beforeSend = await editor.innerText();
@@ -1188,11 +1474,19 @@ try {
   await page.keyboard.insertText(raw);
   await editor.press('Control+Enter');
   const row = page.locator('article').last();
-  if (!(await row.locator('pre').count())) await row.locator('.entry').click();
-  assert.equal(await row.locator('pre').textContent(), pretty);
+  if (!(await row.locator('.detail').count())) await row.locator('.entry').click();
+  const mixedBody = row.locator('.inline-json .cm-content');
+  await mixedBody.waitFor();
+  assert.deepEqual(await mixedBody.locator('.cm-line').allTextContents(), pretty.split('\n'));
   await page.evaluate(() => {
     navigator.clipboard.writeText = async text => { window.copied = text; };
   });
+  await mixedBody.getByText('"id"', {exact:true}).click({button:'right'});
+  await page.getByRole('menuitem',{name:'复制 JSON 路径'}).click();
+  assert.equal(await page.evaluate(() => window.copied), '$.data[1].id');
+  await mixedBody.getByText('2', {exact:true}).click({button:'right'});
+  await page.getByRole('menuitem',{name:'复制 JSON 片段'}).click();
+  assert.equal(await page.evaluate(() => window.copied), '[2]');
   const copyContent = row.getByRole('button', { name: '复制内容' });
   const copyWidth = (await copyContent.boundingBox()).width;
   await copyContent.click();
@@ -1730,6 +2024,27 @@ try {
   await page.evaluate(() => window.reads[4].resolve([window.row]));
   await btn('第二连接').click();
   await page.locator('.messages[data-message-count="2"]').waitFor();
+  await btn('暂停滚动').click();
+  const pausedRow = page.locator('article[data-message-id="live"] .entry');
+  async function comparePausedRow() {
+    await pausedRow.press('Shift+F10');
+    await page.getByRole('menuitem', {name:'与上一条对比'}).click();
+    await page.locator('.compare-pair pre').first().waitFor();
+    assert.equal(await page.locator('.compare-pair pre').first().textContent(), 'same');
+  }
+  await comparePausedRow();
+  await page.evaluate(() => {
+    for (let i = 0; i < 500; i++) {
+      window.emitMQTT({message:{...window.row, id:`new-${i}`, timestamp:window.row.timestamp + i + 1}});
+    }
+  });
+  await page.locator('.new-messages').filter({hasText:'500'}).waitFor();
+  assert.equal(await page.locator('.compare-pair pre').first().textContent(), 'same');
+  await page.getByRole('tab', {name:'正文', exact:true}).click();
+  await page.getByText('已从实时缓存淘汰，显示快照').waitFor();
+  await btn('关闭对比').click();
+  await comparePausedRow();
+  await btn('关闭对比').click();
   await btn('延迟测试').click();
   assert.equal(await page.locator('.messages').getAttribute('data-message-count'), '0');
   assert.deepEqual(await readIds(), ['second','test','second','second','test']);
@@ -1849,6 +2164,8 @@ try {
   await btn('复制单条日志').click();
   assert.equal(await page.evaluate(() => window.logCopy), copied);
   await btn('第二连接').click();
+  await page.locator('.messages').waitFor();
+  await btn('连接日志').click();
   await events.getByText('暂无连接日志').waitFor();
   await btn('延迟测试').click();
   await btn('复制全部日志').click();
@@ -1861,7 +2178,7 @@ try {
   await btn('连接').click();
   await page.locator('.name i.connecting').waitFor();
   await btn('暂停滚动').click();
-  await btn('右侧详情').click();
+  if (await btn('右侧详情').count()) await btn('右侧详情').click();
   assert((await page.locator('.messages').boundingBox()).height >= 76);
   await page.locator('.messages article .entry').click();
   const evictedBody = await page.locator('.side-detail .payload-code .cm-content').textContent();
@@ -1990,7 +2307,23 @@ try {
   await page.evaluate(() => { window.healthOverride.backlogged = false; });
   await health.getByText('归档正常').waitFor();
   assert.equal(await health.locator('dd').nth(2).textContent(), '8');
+  // B5: Focus mode hides the status bar while keeping archive failures visible beside connection status.
+  await page.evaluate(() => {
+    Object.assign(window.healthOverride, { enabled: true, writeFailed: true, backlogged: false });
+  });
+  await health.getByRole('status').filter({ hasText: '归档写入失败' }).waitFor();
+  await page.keyboard.press('Escape');
+  await page.locator('dialog[open]').waitFor({ state: 'detached' });
+  await page.keyboard.press(`${process.platform === 'darwin' ? 'Meta' : 'Control'}+Shift+M`);
+  await page.locator('.shell.focus-mode').waitFor();
+  assert.equal(await page.locator('.workspace-status').count(), 0);
+  await page.locator('.connection .archive-status [data-state="failed"]').waitFor();
+  await page.keyboard.press('Escape');
+  await page.locator('.shell.focus-mode').waitFor({ state: 'detached' });
   await page.evaluate(() => { window.healthOverride.enabled = false; });
+  await page.locator('.connection .archive-status [data-state="off"]').waitFor({ state: 'attached' });
+  await page.locator('.connection .archive-status button').evaluate(el => el.click());
+  await health.waitFor();
   await health.getByText('归档已关闭').waitFor();
   assert.ok(await page.evaluate(() => window.healthReads.every((at, i, reads) => !i || at - reads[i-1] >= 999)));
   await health.getByRole('button', {name:'清空归档'}).click();
@@ -2060,6 +2393,7 @@ try {
   await liveCount(2);
   assert.match(await page.locator('.stats').textContent(), /接收\s*1\s*2 B\s*发送\s*1\s*2 B/);
   await testNav.click();
+  await btn('消息记录').click();
   await liveCount(500);
   await btn('第二连接').click();
   await liveCount(2);
@@ -2078,6 +2412,425 @@ try {
   await liveCount(3);
   assert.deepEqual(await page.evaluate(() => [window.oldSession.closes, window.mqttChannel.closes]), [1, 0]);
   assert.match(await page.locator('.stats').textContent(), /接收\s*2\s*4 B\s*发送\s*1\s*2 B/);
+
+  // Pending counts survive switching, including regex matches received offscreen.
+  const pendingSearch = page.getByPlaceholder('搜索主题或消息');
+  const emitPending = (id, topic) => page.evaluate(({ id, topic }) => {
+    window.emitMQTT({ message: { id, topic, text: 'ok', stamp: '12:05', sent: false, qos: 0 } });
+  }, { id, topic });
+  for (const regex of [false, true]) {
+    if (regex) await btn('正则表达式').click();
+    await pendingSearch.fill(regex ? '^pending/\\d+$' : 'pending/');
+    await btn('暂停滚动').click();
+    await emitPending(`active-${regex}`, 'pending/1');
+    await btn('1 条新消息').waitFor();
+    await testNav.click();
+    await emitPending(`match-${regex}`, 'pending/2');
+    await emitPending(`miss-${regex}`, regex ? 'pending/no' : 'other');
+    await page.locator('.nav').filter({ hasText: '第二连接' })
+      .locator('.unread-nav-badge').filter({ hasText: /^2$/ }).waitFor();
+    await btn('第二连接').click();
+    await btn('2 条新消息').waitFor();
+    await pendingSearch.fill('other');
+    await btn('2 条新消息').waitFor({ state: 'detached' });
+    await btn('恢复跟随').click();
+    await pendingSearch.fill('');
+    if (regex) await btn('正则表达式').click();
+  }
+
+  // B4: Background eviction of anchored message jumps to nearest available row with notice.
+  await testNav.click();
+  await liveCount(500);
+  const testList = page.locator('.messages');
+  await page.waitForFunction(() => {
+    const el = document.querySelector('.messages');
+    return el.scrollTop > 0 && el.scrollHeight - el.clientHeight - el.scrollTop < 2;
+  });
+  // Let the virtualizer and the initial ResizeObserver callback finish following.
+  await testList.evaluate(async el => {
+    await new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+    el.scrollTop = 0;
+  });
+  await btn('恢复跟随').waitFor();
+  await btn('第二连接').click();
+  await page.evaluate(() => {
+    const batch = [];
+    for (let i = 0; i < 600; i++) {
+      batch.push({
+        id: `evict-${i}`,
+        stamp: '12:05',
+        topic: 'evict/topic',
+        text: `payload-${i}`,
+        sent: false,
+        qos: 0,
+        timestamp: 2_000_000 + i,
+      });
+    }
+    for (const message of batch) window.firstChannel({ message });
+  });
+  await page.waitForTimeout(150);
+  await testNav.click();
+  await page.getByText('原定位消息已淘汰，已定位到最近可用消息').waitFor();
+  assert.equal(await btn('恢复跟随').isVisible(), true);
+
+  // B4: Per-connection workspace state round-trip, restart persistence, resize clamp, corrupt fallback & delete cleanup.
+  const b4 = await browser.newPage({ viewport: { width: 1520, height: 870 } });
+  b4.setDefaultTimeout(6000);
+  const b4Errors = [];
+  b4.on('pageerror', err => b4Errors.push(err.message));
+  b4.on('console', msg => { if (msg.type() === 'error') b4Errors.push(msg.text()); });
+  await b4.goto(new URL('./dist/index.html', import.meta.url).href);
+  const b4Btn = name => b4.getByRole('button', { name, exact: true });
+  const b4List = b4.locator('.messages');
+  const b4Search = b4.getByPlaceholder('搜索主题或消息');
+  const b4Encoding = b4.getByRole('combobox', { name: '接收消息默认编码' });
+  const b4Detail = b4.locator('.side-detail');
+
+  // Connection A (demo-0): pause, switch format, open compare then put it in background via Properties, resize detail & publish, scroll to middle row.
+  await b4Btn('暂停滚动').click();
+  await b4Encoding.selectOption('Hex');
+  await b4.locator('.messages article .entry').last().press('Shift+F10');
+  await b4.getByRole('menuitem', { name: '与上一条对比' }).click();
+  await b4Detail.getByRole('tab', { name: '对比', exact: true }).waitFor();
+  await b4Detail.getByRole('tab', { name: '属性', exact: true }).click();
+  // Resize detail divider wider by 80px.
+  const divider = b4.locator('.detail-divider');
+  const divBox = await divider.boundingBox();
+  await b4.mouse.move(divBox.x + divBox.width / 2, divBox.y + divBox.height / 2);
+  await b4.mouse.down();
+  await b4.mouse.move(divBox.x + divBox.width / 2 - 80, divBox.y + divBox.height / 2, { steps: 5 });
+  await b4.mouse.up();
+  const detailWidthA = Math.round((await b4Detail.boundingBox()).width);
+  assert(detailWidthA >= 440, `expected detailWidthA >= 440, got ${detailWidthA}`);
+  // Resize publish panel taller.
+  const pubSplitter = b4.locator('.panel-splitter');
+  const pubBox = await pubSplitter.boundingBox();
+  const initialPubHeight = Math.round((await b4.locator('.publish').boundingBox()).height);
+  await b4.mouse.move(pubBox.x + pubBox.width / 2, pubBox.y + pubBox.height / 2);
+  await b4.mouse.down();
+  await b4.mouse.move(pubBox.x + pubBox.width / 2, pubBox.y + pubBox.height / 2 - 48, { steps: 5 });
+  await b4.mouse.up();
+  const pubHeightA = Math.round((await b4.locator('.publish').boundingBox()).height);
+  assert(Math.abs(pubHeightA - initialPubHeight - 48) < 4);
+  const midTargetScroll = await b4List.evaluate(el => {
+    el.scrollTop = Math.round((el.scrollHeight - el.clientHeight) / 2);
+    return el.scrollTop;
+  });
+  await b4List.dispatchEvent('scroll');
+
+  // Switch to Connection B (demo-1): stays following, independent format/search/layout, no leaked selection or compare tab.
+  await b4.locator('.nav').filter({ hasText: '本地调试' }).click();
+  await b4Btn('暂停滚动').waitFor();
+  assert.equal(await b4Encoding.inputValue(), 'Text');
+  assert.equal(await b4Search.inputValue(), '');
+  assert.equal(await b4Detail.getByRole('tab', { name: '对比', exact: true }).count(), 0);
+  await b4Detail.getByText('选择一条消息查看详情').waitFor();
+  await b4Encoding.selectOption('GBK');
+  await b4Btn('折叠发送区').click();
+  await b4.locator('main[data-publish="folded"]').waitFor();
+  const detailWidthB = Math.round((await b4Detail.boundingBox()).width);
+  assert(detailWidthB < detailWidthA - 40, `expected B width (${detailWidthB}) < A width (${detailWidthA})`);
+
+  // Switch back to Connection A: pause, scroll position, format, compare tab (kept in background), Properties, width & publish height all restored.
+  await b4.locator('.nav').filter({ hasText: '工厂网关' }).click();
+  await b4Btn('恢复跟随').waitFor();
+  assert.equal(await b4Encoding.inputValue(), 'Hex');
+  assert.equal(await b4.locator('main[data-publish="normal"]').count(), 1);
+  assert(Math.abs((await b4Detail.boundingBox()).width - detailWidthA) < 3);
+  assert(Math.abs((await b4.locator('.publish').boundingBox()).height - pubHeightA) < 3);
+  await b4Detail.getByRole('tab', { name: '对比', exact: true }).waitFor();
+  assert.equal(await b4Detail.getByRole('tab', { name: '属性', exact: true }).getAttribute('aria-selected'), 'true');
+  const restoredScrollA = await b4List.evaluate(el => el.scrollTop);
+  assert(Math.abs(restoredScrollA - midTargetScroll) < 8, `expected scroll ~${midTargetScroll}, got ${restoredScrollA}`);
+
+  // Search text round-trip stays isolated per connection and resets on restart.
+  await b4Search.fill('telemetry');
+  await b4.locator('.nav').filter({ hasText: '本地调试' }).click();
+  assert.equal(await b4Search.inputValue(), '');
+  await b4.locator('.nav').filter({ hasText: '工厂网关' }).click();
+  assert.equal(await b4Search.inputValue(), 'telemetry');
+
+  // Narrow viewport clamps detail width without losing preferred width after expanding back.
+  await b4.setViewportSize({ width: 820, height: 560 });
+  await b4.waitForTimeout(100);
+  assert(await b4Detail.evaluate(el => el.classList.contains('overlay')));
+  await b4.setViewportSize({ width: 1520, height: 870 });
+  await b4.waitForTimeout(100);
+  assert(Math.abs((await b4Detail.boundingBox()).width - detailWidthA) < 3);
+
+  // Restart (reload): persisted prefs (format, width, tab, publish height/fold) survive; runtime state (search, pause, selection, compare) resets.
+  await b4.reload();
+  await b4Btn('暂停滚动').waitFor();
+  assert.equal(await b4Encoding.inputValue(), 'Hex');
+  assert.equal(await b4Search.inputValue(), '');
+  assert.equal(await b4Detail.getByRole('tab', { name: '对比', exact: true }).count(), 0);
+  assert(Math.abs((await b4Detail.boundingBox()).width - detailWidthA) < 3);
+  assert(Math.abs((await b4.locator('.publish').boundingBox()).height - pubHeightA) < 3);
+  await b4.locator('.messages article .entry').first().click();
+  assert.equal(await b4Detail.getByRole('tab', { name: '属性', exact: true }).getAttribute('aria-selected'), 'true');
+  // B keeps GBK and folded publish panel across restart.
+  await b4.locator('.nav').filter({ hasText: '本地调试' }).click();
+  assert.equal(await b4Encoding.inputValue(), 'GBK');
+  await b4.locator('main[data-publish="folded"]').waitFor();
+
+  // Corrupt localStorage entries fall back per-item without blocking startup.
+  await b4.evaluate(() => {
+    localStorage.setItem('mqdesk.workspaceState.demo-0', '{broken-json');
+    localStorage.setItem('mqdesk.workspaceState.demo-1', JSON.stringify({
+      version: 1,
+      detailWidth: 99,
+      publishFolded: 'invalid',
+      views: { 'live:list': { format: 'BAD' } },
+    }));
+  });
+  await b4.reload();
+  await b4Btn('暂停滚动').waitFor();
+  assert.equal(await b4Encoding.inputValue(), 'Text');
+  assert.equal(Math.round((await b4Detail.boundingBox()).width), 380);
+  await b4.locator('.nav').filter({ hasText: '本地调试' }).click();
+  assert.equal(await b4Encoding.inputValue(), 'Text');
+  assert.equal(Math.round((await b4Detail.boundingBox()).width), 380);
+
+  // Deleting a connection cleans up its persisted workspaceState entry.
+  await b4Btn('新建').click();
+  await b4Btn('新建连接').click();
+  await b4.getByLabel('连接名称').fill('临时连接');
+  await b4.getByLabel('主机地址').fill('127.0.0.1');
+  await b4Btn('模拟连接').click();
+  await b4Encoding.selectOption('Base64');
+  const createdStateKey = await b4.evaluate(() =>
+    Object.keys(localStorage).find(k => k.startsWith('mqdesk.workspaceState.') && !k.endsWith('demo-0') && !k.endsWith('demo-1'))
+  );
+  assert.ok(createdStateKey, 'expected persisted workspaceState key for new connection');
+  await b4Btn('连接设置').click();
+  await b4Btn('删除连接').click();
+  await b4Btn('确认删除').click();
+  assert.equal(await b4.evaluate(key => localStorage.getItem(key), createdStateKey), null);
+
+  // Narrow viewport dark English smoke check.
+  await b4.evaluate(() => {
+    localStorage.setItem('mqdesk.language', 'en-US');
+    localStorage.setItem('mqdesk.preferences', 'dark');
+  });
+  await b4.setViewportSize({ width: 390, height: 540 });
+  await b4.reload();
+  await b4.getByRole('button', { name: 'Pause scrolling' }).waitFor();
+  assert.deepEqual(b4Errors, []);
+  await b4.close();
+
+  // B5: Focus mode entry (menu, palette > command, shortcut), Esc layering, layout/anchor/focus restore,
+  // publish shortcut guard, Ctrl/Cmd+Shift+F JSON formatting, IME guard, cross-connection isolation, narrow dark English.
+  const b5 = await browser.newPage({ viewport: { width: 1520, height: 870 } });
+  b5.setDefaultTimeout(6000);
+  const b5Errors = [];
+  b5.on('pageerror', err => b5Errors.push(err.message));
+  b5.on('console', msg => { if (msg.type() === 'error') b5Errors.push(msg.text()); });
+  await b5.goto(new URL('./dist/index.html', import.meta.url).href);
+  const b5Btn = name => b5.getByRole('button', { name, exact: true });
+  const b5Mod = process.platform === 'darwin' ? 'Meta' : 'Control';
+  const b5List = b5.locator('.messages');
+  const b5Detail = b5.locator('.side-detail');
+  const b5More = b5.locator('.message-panel .log > header button[popovertarget="message-actions"]');
+
+  // Prepare custom layout on Connection A (demo-0): open compare (active), resize detail & publish, pause at middle row.
+  await b5Btn('暂停滚动').click();
+  await b5.locator('.messages article .entry').last().press('Shift+F10');
+  await b5.getByRole('menuitem', { name: '与上一条对比' }).click();
+  await b5Detail.getByRole('tab', { name: '对比', exact: true }).waitFor();
+  const b5Div = await b5.locator('.detail-divider').boundingBox();
+  await b5.mouse.move(b5Div.x + b5Div.width / 2, b5Div.y + b5Div.height / 2);
+  await b5.mouse.down();
+  await b5.mouse.move(b5Div.x + b5Div.width / 2 - 70, b5Div.y + b5Div.height / 2, { steps: 4 });
+  await b5.mouse.up();
+  const b5DetailWidthA = Math.round((await b5Detail.boundingBox()).width);
+  const b5PubSplit = await b5.locator('.panel-splitter').boundingBox();
+  const b5InitPubH = Math.round((await b5.locator('.publish').boundingBox()).height);
+  await b5.mouse.move(b5PubSplit.x + b5PubSplit.width / 2, b5PubSplit.y + b5PubSplit.height / 2);
+  await b5.mouse.down();
+  await b5.mouse.move(b5PubSplit.x + b5PubSplit.width / 2, b5PubSplit.y + b5PubSplit.height / 2 - 42, { steps: 4 });
+  await b5.mouse.up();
+  const b5PubHeightA = Math.round((await b5.locator('.publish').boundingBox()).height);
+  assert(Math.abs(b5PubHeightA - b5InitPubH - 42) < 4);
+  const b5MidScroll = await b5List.evaluate(el => {
+    el.scrollTop = Math.round((el.scrollHeight - el.clientHeight) / 2);
+    return el.scrollTop;
+  });
+  await b5List.dispatchEvent('scroll');
+  const b5PrefsBefore = await b5.evaluate(() => ({
+    demo0: localStorage.getItem('mqdesk.workspaceState.demo-0'),
+    demo1: localStorage.getItem('mqdesk.workspaceState.demo-1'),
+    statusBar: localStorage.getItem('mqdesk.statusBar'),
+  }));
+
+  // 1) Enter focus mode from live "更多" menu; verify hidden chrome & kept elements, zero preference writes.
+  await b5More.focus();
+  await b5More.click();
+  await b5.locator('#message-actions button', { hasText: '进入专注模式' }).click();
+  await b5.locator('.shell.focus-mode').waitFor();
+  assert.equal(await b5.locator('aside').isVisible(), false);
+  assert.equal(await b5.locator('.publish').isVisible(), false);
+  assert.equal(await b5.locator('.side-detail').count(), 0);
+  assert.equal(await b5.locator('.workspace-status').count(), 0);
+  assert.equal(await b5.locator('.connection h1').isVisible(), true);
+  assert.equal(await b5.locator('.message-panel .log > header').isVisible(), true);
+  assert.equal(await b5Btn('退出专注').isVisible(), true);
+  assert.deepEqual(await b5.evaluate(() => ({
+    demo0: localStorage.getItem('mqdesk.workspaceState.demo-0'),
+    demo1: localStorage.getItem('mqdesk.workspaceState.demo-1'),
+    statusBar: localStorage.getItem('mqdesk.statusBar'),
+  })), b5PrefsBefore);
+
+  // 2) Hidden publish shortcut (Ctrl/Cmd+Enter) must not send messages in focus mode.
+  const b5CountBefore = Number(await b5List.getAttribute('data-message-count'));
+  await b5.keyboard.press(`${b5Mod}+Enter`);
+  await b5.waitForTimeout(80);
+  assert.equal(Number(await b5List.getAttribute('data-message-count')), b5CountBefore);
+
+  // 3) Esc closes open popover menu first, then second Esc exits focus mode.
+  await b5More.click();
+  await b5.locator('#message-actions:popover-open').waitFor();
+  await b5.keyboard.press('Escape');
+  await b5.locator('#message-actions:popover-open').waitFor({ state: 'detached' });
+  assert.equal(await b5.locator('.shell.focus-mode').count(), 1);
+  await b5.keyboard.press('Escape');
+  await b5.locator('.shell.focus-mode').waitFor({ state: 'detached' });
+
+  // 4) Restores panels, dimensions, compare tab, scroll anchor, and focus back to the "更多" button.
+  assert.equal(await b5.locator('aside').isVisible(), true);
+  assert.equal(await b5.locator('.publish').isVisible(), true);
+  assert.equal(await b5.locator('.workspace-status').isVisible(), true);
+  assert(Math.abs((await b5Detail.boundingBox()).width - b5DetailWidthA) < 3);
+  assert(Math.abs((await b5.locator('.publish').boundingBox()).height - b5PubHeightA) < 3);
+  await b5Detail.getByRole('tab', { name: '对比', exact: true }).waitFor();
+  const b5RestoredScroll = await b5List.evaluate(el => el.scrollTop);
+  assert(Math.abs(b5RestoredScroll - b5MidScroll) < 8, `expected scroll ~${b5MidScroll}, got ${b5RestoredScroll}`);
+  await b5.waitForFunction(() => document.activeElement?.getAttribute('popovertarget') === 'message-actions');
+
+  async function checkFocusMenu(row) {
+    await row.press('Shift+F10');
+    await b5.getByRole('menuitem', { name: '复制消息' }).waitFor();
+    assert.equal(await b5.getByRole('menuitem', { name: /与(上一条|基准)对比/ }).count(), 0);
+    await b5.keyboard.press('Escape');
+    await b5.locator('.shell.focus-mode').waitFor();
+  }
+  await b5Btn('行内展开').waitFor();
+  await b5.keyboard.press(`${b5Mod}+Shift+M`);
+  const liveEntry = b5List.locator('article .entry').nth(10);
+  await checkFocusMenu(liveEntry);
+  await liveEntry.click();
+  assert.equal(await liveEntry.getAttribute('aria-expanded'), 'true');
+  await liveEntry.click();
+  await b5Btn('退出专注').click();
+  await b5Detail.getByRole('tab', { name: '对比', exact: true }).waitFor();
+
+  // 5) IME composition must NOT trigger focus mode shortcut.
+  await b5.evaluate((isMac) => {
+    window.dispatchEvent(new KeyboardEvent('keydown', {
+      key: 'M',
+      shiftKey: true,
+      metaKey: isMac,
+      ctrlKey: !isMac,
+      isComposing: true,
+      bubbles: true,
+    }));
+    window.dispatchEvent(new KeyboardEvent('keydown', {
+      key: 'M',
+      shiftKey: true,
+      metaKey: isMac,
+      ctrlKey: !isMac,
+      keyCode: 229,
+      bubbles: true,
+    }));
+  }, process.platform === 'darwin');
+  assert.equal(await b5.locator('.shell.focus-mode').count(), 0);
+
+  // 6) Ctrl/Cmd+Shift+F still formats JSON in publish editor.
+  const b5Editor = b5.locator('.publish .cm-content');
+  await b5.getByRole('combobox', { name: '消息格式' }).selectOption('JSON');
+  await b5Editor.click();
+  await b5.keyboard.press(`${b5Mod}+a`);
+  await b5.keyboard.type('{"a":1,"b":2}');
+  await b5.keyboard.press(`${b5Mod}+Shift+F`);
+  await b5.waitForFunction(() => document.querySelector('.publish .cm-content')?.textContent?.includes('\n') || document.querySelectorAll('.publish .cm-line').length >= 3);
+
+  // 7) QuickPalette normal search stays connections/quick commands; `>` lists & runs focus mode command.
+  await b5.keyboard.press(`${b5Mod}+k`);
+  const b5PaletteInput = b5.locator('.palette-search-row input');
+  await b5PaletteInput.waitFor();
+  assert.equal(await b5.locator('.palette-group-title', { hasText: '命令' }).count(), 0);
+  await b5PaletteInput.fill('>');
+  await b5.locator('.palette-group-title', { hasText: '命令' }).waitFor();
+  await b5.locator('.palette-item', { hasText: '切换专注模式' }).click();
+  await b5.locator('.shell.focus-mode').waitFor();
+
+  // 8) Switching connection while in focus mode must not overwrite either connection's layout.
+  await b5.keyboard.press(`${b5Mod}+k`);
+  await b5PaletteInput.fill('本地调试');
+  await b5.locator('.palette-item', { hasText: '本地调试' }).first().click();
+  await b5.locator('.connection h1', { hasText: '本地调试' }).waitFor();
+  assert.equal(await b5.locator('.shell.focus-mode').count(), 1);
+  // Exit focus mode on Connection B: B keeps its own layout; A's prefs remain unchanged.
+  await b5Btn('退出专注').click();
+  await b5.locator('.shell.focus-mode').waitFor({ state: 'detached' });
+  assert.equal(await b5.evaluate(() => localStorage.getItem('mqdesk.workspaceState.demo-0')), b5PrefsBefore.demo0);
+  assert.equal(await b5.evaluate(() => localStorage.getItem('mqdesk.workspaceState.demo-1')), b5PrefsBefore.demo1);
+
+  // 9) Archive page "更多" menu enters focus mode; Esc exits focus without leaving Archive page.
+  await b5.locator('.nav').filter({ hasText: '工厂网关' }).click();
+  await b5Btn('历史消息').click();
+  await b5Btn('行内展开').waitFor();
+  const archiveList = b5.locator('.archive-results');
+  const archiveRow = archiveList.locator('details').nth(8);
+  await archiveRow.waitFor();
+  const archiveTop = await archiveList.evaluate(el => {
+    el.scrollTop = 120;
+    el.dispatchEvent(new Event('scroll'));
+    return el.scrollTop;
+  });
+  assert(archiveTop > 0);
+  await b5.locator('.message-archive button[popovertarget="archive-actions"]').click();
+  await b5.locator('#archive-actions button', { hasText: '进入专注模式' }).click();
+  await b5.locator('.shell.focus-mode').waitFor();
+  const b5Summary = archiveRow.locator('summary');
+  await checkFocusMenu(b5Summary);
+  await b5Summary.click();
+  assert(await archiveRow.evaluate(row => row.open));
+  await b5Summary.click();
+  await b5.keyboard.press('Escape');
+  await b5.locator('.shell.focus-mode').waitFor({ state: 'detached' });
+  await b5.waitForFunction(top => Math.abs(document.querySelector('.archive-results').scrollTop - top) < 3, archiveTop);
+  assert.equal(await b5.locator('.message-archive').isVisible(), true);
+  assert(Math.abs((await b5Detail.boundingBox()).width - b5DetailWidthA) < 3);
+
+  // 10) Entering focus mode from maximized publisher still reveals message panel, and restores maximized on exit.
+  await b5Btn('消息记录').click();
+  await b5Btn('最大化发送区').click();
+  await b5.locator('main[data-publish="maximized"]').waitFor();
+  await b5.keyboard.press(`${b5Mod}+Shift+M`);
+  await b5.locator('.shell.focus-mode').waitFor();
+  assert.equal(await b5.locator('.message-panel').isVisible(), true);
+  assert.equal(await b5.locator('.publish').isVisible(), false);
+  await b5.keyboard.press('Escape');
+  await b5.locator('main[data-publish="maximized"]').waitFor();
+  assert.equal(await b5.locator('.publish').isVisible(), true);
+  await b5Btn('还原发送区').click();
+
+  // 11) Narrow 390x540 dark English with long connection name does not overlap exit button.
+  await b5.evaluate(() => {
+    localStorage.setItem('mqdesk.language', 'en-US');
+    localStorage.setItem('mqdesk.preferences', 'dark');
+  });
+  await b5.setViewportSize({ width: 390, height: 540 });
+  await b5.reload();
+  await b5.getByRole('button', { name: 'More message actions' }).click();
+  await b5.locator('#message-actions button', { hasText: 'Enter focus mode' }).click();
+  await b5.locator('.shell.focus-mode').waitFor();
+  const exitBox = await b5.getByRole('button', { name: 'Exit focus', exact: true }).boundingBox();
+  const titleBox = await b5.locator('.connection h1').boundingBox();
+  assert(exitBox && titleBox && exitBox.x >= titleBox.x + titleBox.width - 1, 'exit button overlaps connection name');
+  assert.deepEqual(b5Errors, []);
+  await b5.close();
+
   assert.deepEqual(errors, []);
   console.log("Prototype smoke tests passed");
 } finally {

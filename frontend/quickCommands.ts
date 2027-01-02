@@ -4,7 +4,7 @@ import {
   validateTemplateSyntax,
 } from "./payloadTemplate";
 import type { Favorite } from "./desktop";
-import { resolveTopic } from "./topicVariables";
+import { resolveTopic, validateTopic } from "./topicVariables";
 import { tr } from "./i18n";
 
 export const quickColors = [
@@ -17,6 +17,7 @@ export const quickColors = [
   "gray",
 ] as const;
 export type QuickCommand = Omit<Favorite, "profileId" | "createdAt"> & {
+  literalTopic?: boolean;
   color: (typeof quickColors)[number];
 };
 
@@ -26,6 +27,7 @@ export function newCommand(source?: Partial<QuickCommand>): QuickCommand {
     name: source?.name ?? "",
     color: source?.color ?? "default",
     topic: source?.topic ?? "",
+    literalTopic: source?.literalTopic === true,
     payload: source?.payload ?? "",
     payloadTemplate: source?.payloadTemplate === true,
     format: source?.format ?? "JSON",
@@ -38,9 +40,13 @@ export function validateCommand(item: QuickCommand) {
   if (typeof item.name !== "string" || !item.name.trim())
     throw new Error(tr("请输入按钮名称"));
   if (typeof item.topic !== "string") throw new Error(tr("请输入主题"));
-  // Validate template syntax even before device variables are configured.
-  resolveTopic(item.topic.replace(/\$\{[A-Za-z_][A-Za-z0-9_]*\}/g, "x"), {});
+  if (item.literalTopic === true) validateTopic(item.topic);
+  else {
+    // Validate template syntax even before device variables are configured.
+    resolveTopic(item.topic.replace(/\$\{[A-Za-z_][A-Za-z0-9_]*\}/g, "x"), {});
+  }
   if (
+    (item.literalTopic !== undefined && typeof item.literalTopic !== "boolean") ||
     !quickColors.includes(item.color) ||
     ![0, 1, 2].includes(item.qos) ||
     typeof item.retain !== "boolean" ||

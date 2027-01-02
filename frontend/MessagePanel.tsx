@@ -1,3 +1,4 @@
+import { useRef } from "react";
 import {
   PanelRight,
   Power,
@@ -6,6 +7,8 @@ import {
   Search,
   ListFilter,
   FilterX,
+  Maximize2,
+  Minimize2,
   Pause,
   Play,
   Trash2,
@@ -19,6 +22,7 @@ import { FailureSummary } from "./FailureSummary";
 import { redact } from "./connectionFailure";
 import { views, viewLabel, type View } from "./payload";
 
+import { MessageFilterChips } from "./MessageFilterChips";
 import { MessageArchive } from "./MessageArchive";
 import { FilterPresets } from "./FilterPresets";
 
@@ -34,7 +38,7 @@ import { EmptyState } from "./EmptyState";
 import { shortcutHint } from "./shortcuts";
 
 import { tr } from "./i18n";
-import { receiveViewKey, matches, Connection } from "./workspace";
+import { matches, Connection } from "./workspace";
 
 import type { useMessageStream } from "./useMessageStream";
 import type { useConnections } from "./useConnections";
@@ -42,7 +46,10 @@ import type { useDrafts } from "./useDrafts";
 import type { useSubscriptions } from "./useSubscriptions";
 type Props = {
   messagePage: "live" | "archive" | "events";
+  focusMode: boolean;
+  onToggleFocusMode: (origin?: HTMLElement | null) => void;
   side: ReturnType<typeof useSideDetail>;
+  onArchiveClear: () => void;
   setMessagePage: (page: "live" | "archive" | "events") => void;
   isMessagePage: boolean;
   c: Connection;
@@ -67,7 +74,10 @@ type Props = {
 
 export function MessagePanel({
   messagePage,
+  focusMode,
+  onToggleFocusMode,
   side,
+  onArchiveClear,
   setMessagePage,
   isMessagePage,
   c,
@@ -126,6 +136,8 @@ export function MessagePanel({
   const { stop, sessions, start } = connectionActions;
   const { patch } = drafts;
   const { retrySubscriptions, edit } = subscriptions;
+  const sideMode = side.enabled && !focusMode;
+  const moreButtonRef = useRef<HTMLButtonElement>(null);
   return (
     <section className="panel message-panel">
       <nav className="message-pages">
@@ -133,10 +145,7 @@ export function MessagePanel({
           <button
             key={page}
             aria-pressed={messagePage === page}
-            onClick={() => {
-              if (page !== messagePage) side.select(undefined);
-              setMessagePage(page);
-            }}
+            onClick={() => setMessagePage(page)}
           >
             {page === "live"
               ? t("ui.messageHistory")
@@ -145,7 +154,7 @@ export function MessagePanel({
                 : t("connectionLog")}
           </button>
         ))}
-        {isMessagePage && (
+        {isMessagePage && !focusMode && (
           <button
             className="mode-toggle"
             title={side.enabled ? tr("行内展开") : tr("右侧详情")}
@@ -182,13 +191,18 @@ export function MessagePanel({
       )}
       {messagePage === "archive" ? (
         <MessageArchive
+          actionRef={stream.archiveAction}
+          focusMode={focusMode}
+          onToggleFocusMode={onToggleFocusMode}
+          macPlatform={macPlatform}
           key={c.id}
           profileId={c.id}
           name={c.name}
           maximize={() => side.setExpanded(true)}
-          sideMode={side.enabled}
+          sideMode={sideMode}
           selectedId={side.selected?.id}
           select={side.select}
+          onClear={onArchiveClear}
           fill={fillFromMessage}
           real={c.real}
           logs={c.logs}
@@ -252,11 +266,7 @@ export function MessagePanel({
               aria-label={t("receiveEncoding")}
               title={t("receiveEncoding")}
               value={receiveView}
-              onChange={(e) => {
-                const view = e.target.value as View;
-                setReceiveView(view);
-                localStorage.setItem(receiveViewKey, view);
-              }}
+              onChange={(e) => setReceiveView(e.target.value as View)}
             >
               {views.map((v) => (
                 <option key={v} value={v}>
@@ -314,9 +324,10 @@ export function MessagePanel({
               key={c.id}
               id={c.id}
               subscriptions={actualSubMap}
-              current={{ filter, direction, query, exclude, matchCase, regex }}
+              current={{ filter, direction, query, exclude, matchCase, regex, conditions: stream.conditions }}
               invalid={badQuery || badExclude || timedOut || (!!filter && !actualFilter)}
               apply={(preset) => {
+                stream.setConditions(preset.conditions ?? {});
                 filterBy(preset.filter);
                 show(preset.direction);
                 search(preset.query);
@@ -338,6 +349,7 @@ export function MessagePanel({
                 <span>{paused ? tr("已暂停") : tr("跟随中")}</span>
               </button>
               <button
+                ref={moreButtonRef}
                 className="icon"
                 title={tr("更多消息操作")}
                 aria-label={tr("更多消息操作")}
@@ -355,6 +367,18 @@ export function MessagePanel({
                 <button
                   onClick={(event) => {
                     event.currentTarget.parentElement!.hidePopover();
+                    onToggleFocusMode(moreButtonRef.current);
+                  }}
+                >
+                  {focusMode ? <Minimize2 /> : <Maximize2 />}
+                  <span>{focusMode ? tr("退出专注") : tr("进入专注模式")}</span>
+                  <small className="menu-shortcut">{shortcutHint("focusMode", macPlatform)}</small>
+                </button>
+                <hr className="menu-divider" />
+                <button
+                  className="danger-item"
+                  onClick={(event) => {
+                    event.currentTarget.parentElement!.hidePopover();
                     dialog("清空记录");
                   }}
                 >
@@ -364,7 +388,8 @@ export function MessagePanel({
             </div>
           </header>
           <div className="message-filters">
-            {filter && (
+            <MessageFilterChips filters={stream.conditions} update={stream.setConditions} />
+            {filter && !stream.conditions.only && (
               <button className="chip" onClick={() => filterBy("")}>
                 <span>{actualFilter ?? filter}</span>
                 <X />
@@ -405,10 +430,14 @@ export function MessagePanel({
             <span />
           </div>
           <MessageList
+            profileId={c.id}
+            focusMode={focusMode}
+            getScrollAnchor={stream.getScrollAnchor}
+            setScrollAnchor={stream.setScrollAnchor}
             density={density}
             readingPosition={readingPosition}
             maximize={() => side.setExpanded(true)}
-            sideMode={side.enabled}
+            sideMode={sideMode}
             selectedId={side.selected?.id}
             select={side.select}
             messages={visible}

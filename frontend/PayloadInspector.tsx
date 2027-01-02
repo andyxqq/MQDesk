@@ -1,47 +1,80 @@
-import { useLayoutEffect, useMemo, useRef, useState } from "react";
+import { FieldSource } from "./MessageActions";
+import { useContext, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { Compartment, EditorState } from "@codemirror/state";
 import { Decoration, EditorView, lineNumbers } from "@codemirror/view";
 import { foldGutter, unfoldAll } from "@codemirror/language";
 import { json } from "@codemirror/lang-json";
-import { Braces, ChevronDown, ChevronUp, Search, X } from "lucide-react";
+import { Braces, Clock, ChevronDown, ChevronUp, Search, X } from "lucide-react";
+import { useJsonActions } from "./useJsonActions";
 import { jsonColors } from "./Editor";
 import { tr } from "./i18n";
-import { CopyButton } from "./MessageList";
-import { formatPayload } from "./formatPayload";
-import { displayPayload, views, viewLabel, type View } from "./payload";
+import { CopyButton } from "./CopyButton";
+import type { JsonFragment } from "./jsonFragments";
+import { inspectPayload } from "./formatPayload";
+import {
+  detailPayload,
+  messageSize,
+  views,
+  viewLabel,
+  type View,
+} from "./payload";
 import type { Message } from "./desktop";
 import type { MessageSearch } from "./useMessageSearch";
 import { ranges, type Range } from "./searchRanges";
 
-function PayloadCode({
+export function PayloadCode({
+  inline = false,
   body,
   structured,
+  fields,
+  fragments,
+  preview,
+  tell,
   hits,
   current,
 }: {
+  inline?: boolean;
   body: string;
   structured: boolean;
+  fields: boolean;
+  fragments?: JsonFragment[];
+  preview: boolean;
+  tell: (text: string) => void;
   hits: Range[];
   current: number;
 }) {
+  const actions = useJsonActions(fields, preview, tell, inline, fragments);
+  const interactions = useMemo(() => new Compartment(), []);
   const host = useRef<HTMLDivElement>(null);
   const editor = useRef<EditorView | null>(null);
   const highlights = useMemo(() => new Compartment(), []);
   useLayoutEffect(() => {
+    const muted = Decoration.mark({ class: "payload-extra" });
+    const gaps = [];
+    if (fragments) {
+      let start = 0;
+      for (const { from, to } of fragments) {
+        if (start < from) gaps.push(muted.range(start, from));
+        start = to;
+      }
+      if (start < body.length) gaps.push(muted.range(start, body.length));
+    }
     const view = new EditorView({
       parent: host.current!,
       doc: body,
       extensions: [
         EditorState.readOnly.of(true),
-        EditorView.editable.of(false),
+        EditorView.editable.of(fields),
+        interactions.of([]),
         EditorView.contentAttributes.of({
           tabindex: "0",
           "aria-label": tr("消息内容"),
         }),
         EditorView.lineWrapping,
-        lineNumbers(),
+        inline ? [] : lineNumbers(),
         highlights.of([]),
-        structured ? [json(), jsonColors, foldGutter()] : [],
+        EditorView.decorations.of(Decoration.set(gaps)),
+        structured ? [json(), jsonColors, inline ? [] : foldGutter()] : [],
       ],
     });
     editor.current = view;
@@ -49,7 +82,13 @@ function PayloadCode({
       editor.current = null;
       view.destroy();
     };
-  }, [body, structured, highlights]);
+  }, [body, structured, fields, highlights, interactions, inline, fragments]);
+  useLayoutEffect(() => {
+    editor.current!.dispatch({
+      effects: interactions.reconfigure(actions.extension),
+    });
+    actions.clear();
+  }, [body, structured, actions.extension, interactions]);
   useLayoutEffect(() => {
     const view = editor.current!;
     const marks = hits.map(([from, to], i) =>
@@ -69,8 +108,36 @@ function PayloadCode({
           : []),
       ],
     });
-  }, [body, structured, hits, current, highlights]);
-  return <div className="payload-code" ref={host} />;
+  }, [body, structured, hits, current, highlights, fields, fragments]);
+  return (
+    <div
+      className={inline ? "inline-json" : "payload-code"}
+      onMouseLeave={actions.leave}
+      onKeyDown={(e) => {
+        if (e.key === "Escape" && actions.hint && !actions.popup) {
+          e.preventDefault();
+          actions.clear();
+        }
+      }}
+    >
+      <div
+        className="payload-editor"
+        ref={host}
+        onContextMenuCapture={
+          fields
+            ? (event) => {
+                // Cancel WebKit's text menu even on padding, punctuation and gutters.
+                event.preventDefault();
+                if (editor.current)
+                  actions.contextMenu?.(event.nativeEvent, editor.current);
+              }
+            : undefined
+        }
+      />
+      {actions.hint}
+      {actions.popup}
+    </div>
+  );
 }
 
 export function PayloadInspector({
@@ -86,22 +153,32 @@ export function PayloadInspector({
   matcher?: MessageSearch;
   tell: (text: string) => void;
 }) {
+  const source = useContext(FieldSource);
   const [view, setView] = useState(initialView);
+  const [preview, setPreview] = useState(
+    () => localStorage.getItem("mqdesk.timestampPreview") !== "off",
+  );
   const [pretty, setPretty] = useState(true);
   const [query, setQuery] = useState<string | null>(null);
   const [index, setIndex] = useState(0);
-  const text = useMemo(() => displayPayload(m, view), [m, view]);
+  const { text, binary } = useMemo(() => detailPayload(m, view), [m, view]);
   const formatted = useMemo(
     () =>
       view === "Text" || view === "GBK"
-        ? formatPayload(text, tolerant)
+        ? inspectPayload(text, tolerant, pretty, binary)
         : undefined,
-    [view, text, tolerant],
+    [view, text, tolerant, pretty, binary],
   );
-  const body = useMemo(
-    () => (pretty && formatted ? formatted.body : text).replace(/\r\n?/g, "\n"),
-    [pretty, formatted, text],
-  );
+  const fields = !!formatted?.valid && (!m.binary || view === "Text");
+  const body = formatted?.body ?? text.replace(/\r\n?/g, "\n");
+  const fragments = fields ? formatted?.fragments : undefined;
+  // GBK display characters cannot be mapped back by UTF-8 re-encoding.
+  const prefix = fragments && view === "Text" ? fragments[0].byteFrom : 0;
+  const suffix =
+    fragments && view === "Text"
+      ? (binary?.bytes.length ?? messageSize(m)) -
+        fragments[fragments.length - 1].byteTo
+      : 0;
   const [result, setResult] = useState<{
     body: string;
     matcher: MessageSearch;
@@ -154,8 +231,8 @@ export function PayloadInspector({
           className="icon"
           title={tr("格式化")}
           aria-label={tr("格式化")}
-          disabled={!formatted}
-          aria-pressed={!!formatted && pretty}
+          disabled={!formatted || formatted.limited}
+          aria-pressed={!!formatted && !formatted.limited && pretty}
           onClick={() => {
             setPretty(!pretty);
             setIndex(0);
@@ -172,6 +249,23 @@ export function PayloadInspector({
         >
           <Search />
         </button>
+        {fields && (
+          <button
+            className="icon"
+            title={tr("时间戳预览")}
+            aria-label={tr("时间戳预览")}
+            aria-pressed={preview}
+            onClick={() => {
+              localStorage.setItem(
+                "mqdesk.timestampPreview",
+                preview ? "off" : "on",
+              );
+              setPreview(!preview);
+            }}
+          >
+            <Clock />
+          </button>
+        )}
         <div className="grow" />
         <CopyButton label={tr("复制内容")} text={text} tell={tell} />
         <div className="inspect-copy-all">
@@ -235,15 +329,29 @@ export function PayloadInspector({
           </button>
         </div>
       )}
-      {pretty && formatted?.warning && /[\[{]/.test(text) && (
-        <small className="inspect-warning">{formatted.warning}</small>
+      {formatted?.warning &&
+        (formatted.limited || (pretty && /[\[{]/.test(text))) && (
+          <small className="inspect-warning">{formatted.warning}</small>
+        )}
+      {fragments && (
+        <small className="inspect-fragments">
+          {tr("已识别 {{count}} 个 JSON 片段", { count: fragments.length })}
+          {prefix > 0 && " · " + tr("前缀 {{size}} B", { size: prefix })}
+          {suffix > 0 && " · " + tr("后缀 {{size}} B", { size: suffix })}
+        </small>
       )}
-      <PayloadCode
-        body={body}
-        structured={!!formatted}
-        hits={hits}
-        current={current}
-      />
+      <FieldSource.Provider value={view === "Text" ? source : null}>
+        <PayloadCode
+          fragments={fragments}
+          body={body}
+          structured={!!formatted}
+          fields={fields}
+          preview={preview}
+          tell={tell}
+          hits={hits}
+          current={current}
+        />
+      </FieldSource.Provider>
     </>
   );
 }

@@ -1,9 +1,11 @@
+import { FieldSource, useMessageMenu } from "./MessageActions";
 import { EmptyState } from "./EmptyState";
 import { useTranslation } from "react-i18next";
 import {
   useCallback,
   useEffect,
   useLayoutEffect,
+  useMemo,
   useRef,
   useState,
 } from "react";
@@ -12,16 +14,18 @@ import {
   Search,
   ArrowDownLeft,
   ArrowUpRight,
-  Check,
   ChevronRight,
-  Copy, CopyPlus,
   ClipboardPaste,
   Star,
 } from "lucide-react";
+import { CopyButton } from "./CopyButton";
+import { PayloadCode } from "./PayloadInspector";
 import { formatStamp } from "./archive";
-import { formatPayload } from "./formatPayload";
+import type { JsonFragment } from "./jsonFragments";
+import { inspectPayload } from "./formatPayload";
 import type { Message } from "./desktop";
 import {
+  detailPayload,
   displayPayload,
   messageSize,
   views,
@@ -30,63 +34,14 @@ import {
 } from "./payload";
 import type { MessageSearch } from "./useMessageSearch";
 import type { Range } from "./searchRanges";
+import { findAnchorIndex, type ScrollAnchor } from "./workspaceState";
 import { tr } from "./i18n";
 
-export function CopyButton({
-  label,
-  text,
-  tell,
-}: {
-  label: string;
-  text: string;
-  tell: (text: string) => void;
-}) {
-  const { t } = useTranslation();
-  const [copied, setCopied] = useState(0);
-  useEffect(() => {
-    if (!copied) return;
-    const timer = window.setTimeout(() => setCopied(0), 1200);
-    return () => clearTimeout(timer);
-  }, [copied]);
-  async function copy() {
-    // Strip NUL bytes because Windows CF_UNICODETEXT truncates silently at \0.
-    const value = text.replace(/\0/g, "");
-    try {
-      await navigator.clipboard.writeText(value);
-      setCopied((n) => n + 1);
-      return;
-    } catch {
-      // Fallback for WebView environments where Clipboard API rejects.
-      try {
-        const area = document.createElement("textarea");
-        area.value = value;
-        area.setAttribute("readonly", "");
-        area.style.position = "fixed";
-        area.style.opacity = "0";
-        document.body.appendChild(area);
-        area.select();
-        const ok = document.execCommand("copy");
-        area.remove();
-        if (ok) {
-          setCopied((n) => n + 1);
-          return;
-        }
-      } catch {
-        /* Report manual-copy hint below. */
-      }
-      setCopied(0);
-      tell(tr("请选中文本手动复制"));
-    }
-  }
-  return (
-    <button onClick={copy} title={label} aria-label={label} className="copy-action">
-      {copied ? <Check /> : label === tr("复制全部") ? <CopyPlus /> : <Copy />}
-      <span aria-live="polite">{copied ? tr("已复制") : label}</span>
-    </button>
-  );
-}
-
 export function MessageList({
+  profileId,
+  focusMode,
+  getScrollAnchor,
+  setScrollAnchor,
   sideMode,
   selectedId,
   select,
@@ -110,6 +65,10 @@ export function MessageList({
   favorite,
   tell,
 }: {
+  profileId?: string;
+  focusMode?: boolean;
+  getScrollAnchor?: (profileId?: string) => ScrollAnchor | null;
+  setScrollAnchor?: (profileId: string, anchor: ScrollAnchor | null) => void;
   sideMode: boolean;
   selectedId?: string;
   select: (message: Message) => void;
@@ -135,10 +94,14 @@ export function MessageList({
 }) {
   const { t } = useTranslation();
   const list = useRef<HTMLDivElement>(null);
+  const contentRef = useRef<HTMLDivElement>(null);
   const scrollTop = useRef(0);
   const virtual = messages.length > 32;
+  const menu = useMessageMenu();
   const rowHeight = density === "compact" ? 32 : density === "relaxed" ? 64 : 50;
   const previousHeight = useRef(rowHeight);
+  const restoredProfile = useRef<string | undefined>(undefined);
+  const wasPaused = useRef<false | "manual" | "auto">(paused);
   const virtualizer = useVirtualizer({
     count: messages.length,
     enabled: virtual,
@@ -152,6 +115,84 @@ export function MessageList({
     scrollEndThreshold: -1,
   });
   const totalSize = virtualizer.getTotalSize();
+
+  const captureAnchor = useCallback(
+    (el: HTMLDivElement) => {
+      if (!profileId || !setScrollAnchor || !messages.length) return;
+      const top = el.getBoundingClientRect().top;
+      const rows = el.querySelectorAll<HTMLElement>("article[data-message-id]");
+      for (const row of rows) {
+        const rect = row.getBoundingClientRect();
+        if (rect.bottom > top) {
+          const id = row.dataset.messageId!;
+          const index = Number(row.dataset.index);
+          const msg = Number.isInteger(index) ? messages[index] : undefined;
+          setScrollAnchor(profileId, {
+            id,
+            offset: Math.max(0, Math.round(top - rect.top)),
+            index: Number.isInteger(index) ? index : undefined,
+            timestamp: msg?.timestamp,
+          });
+          return;
+        }
+      }
+    },
+    [profileId, setScrollAnchor, messages],
+  );
+
+  // Restore saved scroll anchor when switching back to a paused connection, remounting, or toggling focus mode.
+  const restoringUntil = useRef(0);
+  const lastFocusMode = useRef(focusMode);
+  useLayoutEffect(() => {
+    const el = list.current;
+    if (!el || !profileId || !getScrollAnchor) return;
+    const entering = restoredProfile.current !== profileId;
+    const focusChanged = lastFocusMode.current !== focusMode;
+    lastFocusMode.current = focusMode;
+    const justPaused = !wasPaused.current && !!paused;
+    wasPaused.current = paused;
+    if (!entering && !focusChanged) {
+      if (justPaused) captureAnchor(el);
+      return;
+    }
+    if (paused && !messages.length) return;
+    restoredProfile.current = profileId;
+    if (!paused) return;
+    const anchor = getScrollAnchor(profileId);
+    if (!anchor) return;
+    const { index, evicted } = findAnchorIndex(messages, anchor);
+    if (index < 0) return;
+    const offset = evicted ? 0 : anchor.offset;
+    restoringUntil.current = performance.now() + 150;
+    const apply = () => {
+      if (list.current !== el || restoredProfile.current !== profileId) return;
+      if (virtual) {
+        const top = virtualizer.getOffsetForIndex(index, "start")?.[0];
+        if (top !== undefined) virtualizer.scrollToOffset(top + offset);
+        else virtualizer.scrollToIndex(index, { align: "start" });
+      } else {
+        const row = el.querySelector<HTMLElement>(`article[data-index="${index}"]`);
+        if (row) {
+          el.scrollTop += row.getBoundingClientRect().top - el.getBoundingClientRect().top + offset;
+        }
+      }
+      scrollTop.current = el.scrollTop;
+    };
+    apply();
+    const frame = requestAnimationFrame(apply);
+    if (evicted) {
+      const target = messages[index];
+      setScrollAnchor?.(profileId, {
+        id: target.id,
+        offset: 0,
+        index,
+        timestamp: target.timestamp,
+      });
+      tell(tr("原定位消息已淘汰，已定位到最近可用消息"));
+    }
+    return () => cancelAnimationFrame(frame);
+  }, [profileId, focusMode, paused, messages, virtual, virtualizer, getScrollAnchor, setScrollAnchor, captureAnchor, tell]);
+
   useLayoutEffect(() => {
     const el = list.current;
     if (!el) return;
@@ -196,7 +237,9 @@ export function MessageList({
     scrollTop.current = el.scrollTop;
   }, [messages, paused, virtual, virtualizer, rowHeight, readingPosition]);
 
-  // Resizing or folding the publisher changes the viewport without adding rows.
+  // Resizing, folding the publisher, or inline detail expansion changes the
+  // viewport or content height without adding rows.
+  const hasMessages = messages.length > 0;
   useLayoutEffect(() => {
     const el = list.current;
     if (!el || paused) return;
@@ -207,14 +250,15 @@ export function MessageList({
       scrollTop.current = el.scrollTop;
     });
     observer.observe(el);
+    if (contentRef.current) observer.observe(contentRef.current);
     return () => observer.disconnect();
-  }, [paused, virtual, virtualizer]);
+  }, [paused, virtual, virtualizer, hasMessages]);
 
   const lastSide = useRef({ sideMode, selectedId });
   useLayoutEffect(() => {
     const previous = lastSide.current;
     lastSide.current = { sideMode, selectedId };
-    if (!previous.sideMode || sideMode) return;
+    if (focusMode || !previous.sideMode || sideMode) return;
     const el = list.current;
     if (!el) return;
     const index = messages.findIndex(m => m.id === previous.selectedId);
@@ -228,13 +272,20 @@ export function MessageList({
       (button ?? el).focus({ preventScroll: true });
       button?.scrollIntoView({ block: 'nearest' });
     });
-  }, [sideMode, selectedId, messages, virtual, virtualizer]);
+  }, [focusMode, sideMode, selectedId, messages, virtual, virtualizer]);
   function trackScroll(el: HTMLDivElement) {
     const delta = el.scrollTop - scrollTop.current;
     scrollTop.current = el.scrollTop;
+    if (performance.now() < restoringUntil.current) return;
     const gap = el.scrollHeight - el.clientHeight - el.scrollTop;
-    if (!paused && delta < 0 && gap > rowHeight) pause("auto");
-    else if (paused === "auto" && delta > 0 && gap <= 2) pause(false);
+    if (!paused && delta < 0 && gap > rowHeight) {
+      captureAnchor(el);
+      pause("auto");
+    } else if (paused === "auto" && delta > 0 && gap <= 2) {
+      pause(false);
+    } else if (paused) {
+      captureAnchor(el);
+    }
   }
   const today = formatStamp().slice(0, 5);
   const rows = virtual
@@ -256,6 +307,7 @@ export function MessageList({
           </EmptyState> : emptyState
       )}
       <div
+        ref={contentRef}
         style={
           virtual ? { height: totalSize, position: "relative" } : undefined
         }
@@ -293,6 +345,7 @@ export function MessageList({
               <button
                 aria-expanded={sideMode ? undefined : active}
                 aria-pressed={sideMode ? selected : undefined}
+                {...menu(m, fill)}
                 className="gridrow entry"
                 onDoubleClick={sideMode ? maximize : undefined}
                 onClick={() => {
@@ -359,17 +412,7 @@ export function MessageList({
   );
 }
 
-export function Marked({
-  text,
-  matcher,
-  preview,
-  json,
-}: {
-  text: string;
-  matcher?: MessageSearch;
-  preview?: boolean;
-  json?: boolean;
-}) {
+function useMarkedRanges(text: string, matcher?: MessageSearch) {
   const [result, setResult] = useState<{
     matcher: MessageSearch;
     text: string;
@@ -385,11 +428,25 @@ export function Marked({
       current = false;
     };
   }, [matcher, text]);
-  const hits = matcher?.asyncSearch
+  return matcher?.asyncSearch
     ? result?.matcher === matcher && result.text === text
       ? result.hits
       : []
     : (matcher?.literalHits(text) ?? []);
+}
+
+export function Marked({
+  text,
+  matcher,
+  preview,
+  json,
+}: {
+  text: string;
+  matcher?: MessageSearch;
+  preview?: boolean;
+  json?: boolean;
+}) {
+  const hits = useMarkedRanges(text, matcher);
   const start = preview && hits.length && hits[0][0] > 24 ? hits[0][0] - 12 : 0;
   let offset = start;
   let index = 0;
@@ -513,7 +570,28 @@ export function DetailCollapse({
   );
 }
 
+function InlineJson({ body, fragments, matcher, tell }: {
+  fragments?: JsonFragment[];
+  body: string;
+  matcher?: MessageSearch;
+  tell: (text: string) => void;
+}) {
+  const hits = useMarkedRanges(body, matcher);
+  const [preview] = useState(() => localStorage.getItem("mqdesk.timestampPreview") !== "off");
+  return (
+    <PayloadCode
+      inline structured fields fragments={fragments}
+      body={body}
+      hits={hits}
+      current={-1}
+      preview={preview}
+      tell={tell}
+    />
+  );
+}
+
 export function MessageDetail({
+  archive = false,
   matcher,
   initialView,
   m,
@@ -522,6 +600,7 @@ export function MessageDetail({
   favorite,
   tell,
 }: {
+  archive?: boolean;
   initialView: View;
   matcher?: MessageSearch;
   m: Message;
@@ -531,14 +610,15 @@ export function MessageDetail({
   tell: (text: string) => void;
 }) {
   const { t } = useTranslation();
+  const menu = useMessageMenu();
   const [view, setView] = useState<View>(initialView);
-  const text = displayPayload(m, view);
-  const formatted =
-    view === "Text" || view === "GBK"
-      ? formatPayload(text, tolerant)
-      : undefined;
+  const { text, binary } = useMemo(() => detailPayload(m, view), [m, view]);
+  const formatted = useMemo(
+    () => view === "Text" || view === "GBK" ? inspectPayload(text, tolerant, true, binary) : undefined,
+    [view, text, tolerant, binary],
+  );
   return (
-    <div className="detail">
+    <div className="detail" tabIndex={-1} {...menu(m, fill, archive)}>
       <div className="detail-actions" role="group" aria-label={tr("消息操作")}>
         <select
           aria-label={tr("显示格式")}
@@ -567,16 +647,22 @@ export function MessageDetail({
           </button>
         )}
       </div>
-      {formatted?.warning && /[\[{]/.test(text) && (
+      {formatted?.warning && (formatted.limited || /[\[{]/.test(text)) && (
         <small>{formatted.warning}</small>
       )}
-      <pre>
-        <Marked
-          text={formatted?.body ?? text}
-          json={!!formatted}
-          matcher={matcher}
-        />
-      </pre>
+      {formatted?.valid && (!m.binary || view === "Text") ? (
+        <FieldSource.Provider value={view === "Text" ? { message: m, archive, tolerant } : null}>
+          <InlineJson body={formatted.body} fragments={formatted.fragments} matcher={matcher} tell={tell} />
+        </FieldSource.Provider>
+      ) : (
+        <pre>
+          <Marked
+            text={formatted?.body ?? text}
+            json={!!formatted && !formatted.limited}
+            matcher={matcher}
+          />
+        </pre>
+      )}
     </div>
   );
 }

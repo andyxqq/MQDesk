@@ -7,6 +7,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"strconv"
+	"strings"
 	"syscall"
 
 	"golang.org/x/sys/unix"
@@ -32,6 +33,29 @@ func updateBundle() (string, error) {
 func updateTarget() (portable, supported bool) {
 	_, err := updateBundle()
 	return false, err == nil
+}
+
+// Check before quitting so the user can close other instances and retry.
+func (d Desktop) UpdateBusy() (bool, error) {
+	db, err := d.store.DatabasePath()
+	if err != nil {
+		return false, err
+	}
+	exe, err := os.Executable()
+	if err != nil {
+		return false, err
+	}
+	return otherUpdateUsers(db, exe)
+}
+
+func otherUpdateUsers(db, exe string) (bool, error) {
+	out, err := exec.Command("/usr/sbin/lsof", "-t", "--", db, exe).Output()
+	for _, pid := range strings.Fields(string(out)) {
+		if pid != strconv.Itoa(os.Getpid()) {
+			return true, nil
+		}
+	}
+	return false, err
 }
 
 //go:embed packaging/macos/update.sh

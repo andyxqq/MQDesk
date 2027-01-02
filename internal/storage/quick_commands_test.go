@@ -19,7 +19,7 @@ func TestQuickCommands(t *testing.T) {
 	}
 	commands := []QuickCommand{
 		{ID: "z", Name: "Clear", Topic: "${sn}/state", Format: "JSON", QoS: 2, Retain: true, Color: "default"},
-		{ID: "a", Name: "Start", Topic: "start", Format: "Text", Payload: " go ", QoS: 1, Color: "blue"},
+		{ID: "a", Name: "Start", Topic: " start/${sn} ", LiteralTopic: true, Format: "Text", Payload: " go ", QoS: 1, Color: "blue"},
 		{ID: "b", Name: "Stop", Topic: "stop", Format: "JSON", Payload: `{"stop":true}`, Color: "red"},
 	}
 	must(s.SaveProfile(Settings{ID: "p"}, ""))

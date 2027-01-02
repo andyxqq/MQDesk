@@ -4,7 +4,11 @@ import { createPortal } from "react-dom";
 import { Modal } from "./Modal";
 import { tr } from "./i18n";
 
+import { parseJsonPath } from "./jsonPath";
+import type { MessageFilters } from "./messageFilter";
+
 type Filters = {
+  conditions?: MessageFilters;
   filter: string;
   direction: string;
   query: string;
@@ -28,6 +32,24 @@ function valid(item: Preset) {
     typeof item.regex !== "boolean"
   )
     return false;
+  const conditions = item.conditions;
+  if (conditions !== undefined) {
+    if (!conditions || typeof conditions !== "object" || Array.isArray(conditions)) return false;
+    const { only, hidden, fieldFilter: field } = conditions;
+    if (only !== undefined && typeof only !== "string") return false;
+    if (hidden !== undefined && (!Array.isArray(hidden) || hidden.some(t => typeof t !== "string"))) return false;
+    if (field !== undefined) {
+      if (!field || typeof field.path !== "string" || !parseJsonPath(field.path) ||
+          typeof field.value !== "string" || typeof field.tolerant !== "boolean" ||
+          !Number.isSafeInteger(field.fragmentIndex) || field.fragmentIndex < 0 ||
+          field.fragmentIndex >= (field.tolerant ? 1024 : 1)) return false;
+      try {
+        JSON.parse(field.value);
+      } catch {
+        return false;
+      }
+    }
+  }
   if (item.regex) {
     try {
       new RegExp(item.query);
@@ -133,7 +155,9 @@ export function FilterPresets({
                     <p>
                       {[
                         tr(item.direction),
-                        item.filter,
+                        item.conditions?.only ? tr("仅看") + " · " + item.conditions.only : item.filter,
+                        item.conditions?.hidden?.map(t => tr("排除") + " · " + t).join(" · "),
+                        item.conditions?.fieldFilter?.path,
                         item.query,
                         item.exclude && `${tr("内容排除")} · ${item.exclude}`,
                         item.matchCase && "Aa",

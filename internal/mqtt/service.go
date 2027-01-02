@@ -13,6 +13,7 @@ import (
 	"sync/atomic"
 	"time"
 	"unicode/utf8"
+	"unsafe"
 
 	paho "github.com/eclipse/paho.mqtt.golang"
 )
@@ -44,17 +45,29 @@ type Config struct {
 	RetrySeconds  int    `json:"retrySeconds"`
 }
 
+type PublishProperties struct {
+	PayloadFormat          *byte       `json:"payloadFormat,omitempty"`
+	MessageExpiry          *uint32     `json:"messageExpiry,omitempty"`
+	ContentType            string      `json:"contentType,omitempty"`
+	ResponseTopic          string      `json:"responseTopic,omitempty"`
+	CorrelationData        *[]byte     `json:"correlationData,omitempty"`
+	TopicAlias             *uint16     `json:"topicAlias,omitempty"`
+	SubscriptionIdentifier *int        `json:"subscriptionIdentifier,omitempty"`
+	User                   [][2]string `json:"user,omitempty"`
+}
+
 type Message struct {
-	ID        string `json:"id"`
-	Sent      bool   `json:"sent"`
-	Topic     string `json:"topic"`
-	QoS       byte   `json:"qos"`
-	Retain    bool   `json:"retain"`
-	Timestamp int64  `json:"timestamp"`
-	Stamp     string `json:"stamp"`
-	Text      string `json:"text"`
-	Binary    []byte `json:"binary,omitempty"`
-	Size      int    `json:"size"`
+	Properties *PublishProperties `json:"properties,omitempty"`
+	ID         string             `json:"id"`
+	Sent       bool               `json:"sent"`
+	Topic      string             `json:"topic"`
+	QoS        byte               `json:"qos"`
+	Retain     bool               `json:"retain"`
+	Timestamp  int64              `json:"timestamp"`
+	Stamp      string             `json:"stamp"`
+	Text       string             `json:"text"`
+	Binary     []byte             `json:"binary,omitempty"`
+	Size       int                `json:"size"`
 }
 
 type SubscriptionFailure struct {
@@ -262,9 +275,25 @@ func (service *Service) RetryNow(id string, attempt int) {
 	}
 }
 
+func heldMessageBytes(msg Message) int {
+	size := msg.Size + len(msg.Topic)
+	if p := msg.Properties; p != nil {
+		size += int(unsafe.Sizeof(*p)) + len(p.ContentType) + len(p.ResponseTopic)
+		if p.CorrelationData != nil {
+			size += cap(*p.CorrelationData)
+		}
+		// Count the backing array even when users send empty key/value pairs.
+		size += cap(p.User) * int(unsafe.Sizeof([2]string{}))
+		for _, pair := range p.User {
+			size += len(pair[0]) + len(pair[1])
+		}
+	}
+	return size
+}
+
 // Call with orderMu held. Never block MQTT delivery waiting for a publish indefinitely.
 func (s *session) hold(msg Message) bool {
-	size := msg.Size + len(msg.Topic)
+	size := heldMessageBytes(msg)
 	if len(s.held) >= 256 || s.heldBytes+size > 16<<20 {
 		return false
 	}
@@ -617,7 +646,7 @@ func (service *Service) Publish(id, topic string, qos byte, retain bool, text st
 		for _, h := range s.held {
 			if s.inFlight[h.Topic] == 0 {
 				ready = append(ready, h)
-				s.heldBytes -= len(h.Topic) + h.Size
+				s.heldBytes -= heldMessageBytes(h)
 			} else {
 				remaining = append(remaining, h)
 			}

@@ -31,7 +31,7 @@ export function QuickWorkspace({
   clientId: string;
   online: boolean;
   favorites: Favorite[];
-  draft: FavoriteDraft;
+  draft: FavoriteDraft & Pick<QuickCommand, "literalTopic">;
   save: (items: QuickCommand[]) => Promise<void>;
   send: (item: QuickCommand) => Promise<void>;
   apply: (item: QuickCommand) => void;

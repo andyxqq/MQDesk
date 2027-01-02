@@ -2,6 +2,24 @@
 
 ## Unreleased · 未发布
 
+## v0.5.0
+
+[v0.5.0 release notes · 发布说明](releases/v0.5.0.md)
+
+- Find JSON fragments in mixed payloads, copy field paths and values, and preview timestamps.
+- Right-click a message to filter by topic or JSON field. Compare raw text or JSON with the previous message or a message you choose, and inspect MQTT 5 properties.
+- Switch connections without losing your filters, selection, pause state or scroll position during the session.
+- Press `Ctrl/⌘ + Shift + M` to focus on live messages or history. Press `Esc` to restore the layout.
+- On macOS, MQDesk checks whether the app is in use before installing an update.
+
+### 中文
+
+- 识别混合消息中的 JSON 片段，支持复制字段路径和值、预览时间戳。
+- 右键按主题或 JSON 字段筛选消息。在详情栏查看 MQTT 5 属性，与上一条或指定消息对比原文和 JSON。
+- 同一次运行中切换连接，保留各自的筛选条件、选中消息、暂停状态和滚动位置。
+- 按 `Ctrl/⌘ + Shift + M` 进入实时或历史消息专注模式，按 `Esc` 恢复原布局。
+- macOS 安装更新前检查应用占用情况。
+
 ## v0.4.0
 
 [v0.4.0 release notes · 发布说明](releases/v0.4.0.md)

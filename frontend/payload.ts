@@ -46,11 +46,36 @@ export function simulatedPayload(format: PayloadFormat, text: string) {
   return { text: "", binary: btoa(raw), size: raw.length };
 }
 
+export type BinaryFrame = { source: string; bytes: Uint8Array };
+
+export function detailPayload(
+  m: Message,
+  view: View,
+): { text: string; binary?: BinaryFrame } {
+  return m.binary && view === "Text"
+    ? binaryText(m.binary)
+    : { text: displayPayload(m, view) };
+}
+
+function binaryText(base64: string) {
+  try {
+    const source = atob(base64);
+    const bytes = Uint8Array.from(source, (c) => c.charCodeAt(0));
+    return {
+      text: new TextDecoder("utf-8", { ignoreBOM: true }).decode(bytes),
+      binary: { source, bytes },
+    };
+  } catch {
+    return { text: tr("Base64 格式无效，请检查字符和补位") };
+  }
+}
+
 export function displayPayload(
   m: Message,
   view: View = m.binary ? "Hex" : "Text",
 ) {
-  if (view === "Text" && !m.binary) return m.text ?? "";
+  if (view === "Text")
+    return m.binary ? binaryText(m.binary).text : (m.text ?? "");
   if (view === "Base64" && m.binary) return m.binary;
   let data: Uint8Array;
   try {
@@ -61,8 +86,6 @@ export function displayPayload(
     return tr("Base64 格式无效，请检查字符和补位");
   }
   if (view === "GBK") return new TextDecoder("gbk").decode(data);
-  if (view === "Text")
-    return new TextDecoder("utf-8", { ignoreBOM: true }).decode(data);
   if (view === "Hex") return Array.from(data, (b) => hex[b]).join(" ");
   if (view === "ASCII")
     return Array.from(data, (b) =>
@@ -86,6 +109,7 @@ function liveBytes(message: Message) {
   let bytes = cachedBytes.get(message);
   if (bytes === undefined) {
     bytes = encoder.encode(message.topic).length + messageSize(message);
+    if (message.properties) bytes += encoder.encode(JSON.stringify(message.properties)).length;
     cachedBytes.set(message, bytes);
   }
   return bytes;

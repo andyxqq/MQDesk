@@ -31,7 +31,13 @@ import { usePublish } from "./usePublish";
 import { useResolvedSubscriptions, useSubscriptions } from "./useSubscriptions";
 import { useDrafts } from "./useDrafts";
 import { ConnectionSidebar } from "./ConnectionSidebar";
+import { MessageActions, type MessageAction } from "./MessageActions";
+import { changeTopic } from "./messageFilter";
+import { PreviousMessage } from "./PreviousMessage";
+import { cachedMessageId, previousCachedMessage, type ComparisonSource } from "./messageComparison";
 import { MessagePanel } from "./MessagePanel";
+import { deleteArchiveState } from "./MessageArchive";
+import { type WorkspacePage } from "./workspaceState";
 import { PublishPanel } from "./PublishPanel";
 import { useConnectionGroups } from "./useConnectionGroups";
 import { useState, useRef, useEffect, type ReactNode } from "react";
@@ -55,6 +61,7 @@ import {
   History,
   Menu,
   ArrowLeft,
+  Minimize2,
 } from "lucide-react";
 import { initReactI18next, useTranslation } from "react-i18next";
 
@@ -119,7 +126,7 @@ import { ScheduledDialog } from "./Scheduled";
 import { ConnectionRates, formatTotalBytes, StatsDialog } from "./StatsPanel";
 
 import { QuickPalette } from "./QuickPalette";
-import { detectMacPlatform, matchShortcutAction } from "./shortcuts";
+import { detectMacPlatform, matchShortcutAction, shortcutHint } from "./shortcuts";
 import { Settings } from "./Settings";
 import { useUpdates } from "./useUpdates";
 import { version } from "./package.json";
@@ -135,11 +142,12 @@ function App() {
   );
   const [selectedId, select] = useState("");
   const [hidden, toggle] = useState(false);
+  const [focusMode, setFocusMode] = useState(false);
   const [drawer, open] = useState(false);
   const [groupTarget, setGroupTarget] = useState("");
   const [createdGroups, setCreatedGroups] = useState(() => storedNames(groupsKey));
   const [folded, setFolded] = useState<string[]>([]);
-  const [messagePage, setMessagePage] = useState<"live" | "archive" | "events">("live");
+  const [pageByProfile, setPageByProfile] = useState<Record<string, WorkspacePage>>({});
   const [modal, dialog] = useState("");
   const [note, notice] = useState<ReactNode>(null);
   const [profilesReady, setProfilesReady] = useState(!isDesktop);
@@ -177,13 +185,48 @@ function App() {
   const [auto, simulate] = useState(false);
   const c = connections.find((item) => item.id === selectedId) ?? connections[0] ?? blankConnection,
     timer = useRef<number>(0);
-  const side = useSideDetail(c.id);
+  const messagePage: WorkspacePage = pageByProfile[c.id] ?? "live";
+  const setMessagePage = (page: WorkspacePage) =>
+    setPageByProfile((prev) => (prev[c.id] === page ? prev : { ...prev, [c.id]: page }));
+  const side = useSideDetail(c.id, messagePage, "list");
+  const [comparisons, setComparisons] = useState<
+    Record<string, ComparisonSource & { profileId: string; previous?: Message; background?: boolean }>
+  >({});
+  const [baselines, setBaselines] = useState<
+    Record<string, ComparisonSource & { profileId: string }>
+  >({});
+  const [archiveRevision, setArchiveRevision] = useState(0);
+  const comparison = comparisons[c.id];
+  const manual = baselines[c.id];
+  const compare = (
+    next: (ComparisonSource & { profileId: string; previous?: Message; background?: boolean }) | undefined,
+  ) =>
+    setComparisons((prev) => {
+      if (!next) {
+        if (!(c.id in prev)) return prev;
+        const copy = { ...prev };
+        delete copy[c.id];
+        return copy;
+      }
+      return { ...prev, [next.profileId]: next };
+    });
+  const setBaseline = (next: (ComparisonSource & { profileId: string }) | undefined) =>
+    setBaselines((prev) => {
+      if (!next) {
+        if (!(c.id in prev)) return prev;
+        const copy = { ...prev };
+        delete copy[c.id];
+        return copy;
+      }
+      return { ...prev, [next.profileId]: next };
+    });
   const isMessagePage = messagePage === "live" || messagePage === "archive";
-  const layout = usePublishLayout();
+  const focusing = focusMode && connections.length > 0 && !settingsOpen;
+  const layout = usePublishLayout(c.id);
   const publishFolded = layout.mode === "folded";
   const maximized = layout.mode === "maximized";
   const split =
-    !maximized && side.enabled && !side.overlay && isMessagePage && connections.length > 0;
+    !maximized && !focusing && (side.enabled || !!comparison) && !side.overlay && isMessagePage && connections.length > 0;
   const subscriptionWrites = useRef(new Set<string>());
   const profileWrite = useRef(false);
   const favoriteWrite = useRef(false);
@@ -194,6 +237,12 @@ function App() {
   }
   const liveSearchRef = useRef<HTMLInputElement>(null);
   const paletteReturnFocusRef = useRef<HTMLElement | null>(null);
+  const exitFocusRef = useRef<HTMLButtonElement | null>(null);
+  const focusOriginRef = useRef<{
+    profileId: string;
+    returnFocus: HTMLElement | null;
+    returnPage: WorkspacePage;
+  } | null>(null);
   const macPlatform = isMac || detectMacPlatform();
   const activeIdRef = useRef(c.id);
   const connectionsRef = useRef(connections);
@@ -214,11 +263,10 @@ function App() {
   const { actualSubs, actualSubMap, skippedSubMap } = useResolvedSubscriptions(c);
   const stream = useMessageStream({ connections, actualSubMap, c, activeIdRef, setConnections });
   const {
-    clearMessageFilters,
     setExpanded,
-    pause,
     statsStore,
     clearStream,
+    deleteStreamState,
     filter,
     actualFilter,
     appendTo,
@@ -352,13 +400,34 @@ function App() {
       format: c.format,
     });
   }
+  function messageAction(action: MessageAction, archive: boolean) {
+    const source = { message: action.message, archive, profileId: c.id };
+    if (action.kind === "compare") {
+      const previous = archive && c.real ? undefined
+        : previousCachedMessage(archive ? c.logs : stream.listLogs, source);
+      return compare({ ...source, previous });
+    }
+    if (action.kind === "baseline") {
+      setBaseline(source);
+      return tell(tr("已设为对比基准"));
+    }
+    if (action.kind === "clearBaseline") return setBaseline(undefined);
+    if (archive) return stream.archiveAction.current?.(action);
+    stream.setConditions(filters => action.kind === "field"
+      ? { ...filters, fieldFilter: action.fieldFilter }
+      : changeTopic(filters, action.message.topic, action.kind === "only"));
+  }
+
   function fillFromMessage(message: Message) {
     const draft = messageDraft(message);
     if (!draft) return tell(tr("原始消息内容缺失或损坏，已保留草稿"));
     notice(null);
     if (publishFolded) layout.change("normal");
     patch(draft);
-    if (side.overlay) side.select(undefined);
+    if (side.overlay) {
+      side.select(undefined);
+      compare(undefined);
+    }
     setUndoFill(snapshotDraft(c));
     setMessagePage("live");
     setEditorVersion((version) => version + 1);
@@ -449,6 +518,7 @@ function App() {
     if (publishFolded) layout.change("normal");
     patch({
       target: favorite.topic,
+      literalTopic: "literalTopic" in favorite && favorite.literalTopic === true,
       body: favorite.payload,
       payloadTemplate: favorite.payloadTemplate === true,
       qos: favorite.qos,
@@ -474,9 +544,6 @@ function App() {
     setSubscriptionMenu(null);
     setSettingsOpen(false);
     setScheduledOpen(false);
-    clearMessageFilters();
-    setExpanded(new Set());
-    pause(false);
     open(false);
     simulate(false);
   };
@@ -611,6 +678,28 @@ function App() {
           localStorage.setItem(hiddenDemoKey(c.id), "1");
       }
       stream.cancelRestore(c.id);
+      deleteStreamState(c.id);
+      side.clearConnection(c.id);
+      layout.clearConnection(c.id);
+      deleteArchiveState(c.id);
+      setPageByProfile((prev) => {
+        if (!(c.id in prev)) return prev;
+        const copy = { ...prev };
+        delete copy[c.id];
+        return copy;
+      });
+      setComparisons((prev) => {
+        if (!(c.id in prev)) return prev;
+        const copy = { ...prev };
+        delete copy[c.id];
+        return copy;
+      });
+      setBaselines((prev) => {
+        if (!(c.id in prev)) return prev;
+        const copy = { ...prev };
+        delete copy[c.id];
+        return copy;
+      });
       statsStore.deleteConnection(c.id);
       try {
         localStorage.removeItem(presetKey(c.id));
@@ -629,6 +718,7 @@ function App() {
       stop(c);
       const remaining = connections.filter((profile) => profile.id !== c.id);
       setConnections((current) => current.filter((profile) => profile.id !== c.id));
+      if (!remaining.length) setFocusMode(false);
       switchTo(remaining[0]?.id ?? "");
       dialog("");
       tell(tr("已删除连接"));
@@ -699,18 +789,87 @@ function App() {
       setHistoryLoading(false);
     }
   }
+  function captureLiveScrollAnchor() {
+    if (messagePage !== "live" || !paused) return;
+    const el = document.querySelector<HTMLDivElement>(".message-panel .messages");
+    if (!el || !visible.length) return;
+    const top = el.getBoundingClientRect().top;
+    const rows = el.querySelectorAll<HTMLElement>("article[data-message-id]");
+    for (const row of rows) {
+      const rect = row.getBoundingClientRect();
+      if (rect.bottom > top) {
+        const id = row.dataset.messageId!;
+        const index = Number(row.dataset.index);
+        const msg = Number.isInteger(index) ? visible[index] : undefined;
+        stream.setScrollAnchor(c.id, {
+          id,
+          offset: Math.max(0, Math.round(top - rect.top)),
+          index: Number.isInteger(index) ? index : undefined,
+          timestamp: msg?.timestamp,
+        });
+        return;
+      }
+    }
+  }
+  function enterFocusMode(origin?: HTMLElement | null) {
+    if (!connections.length || settingsOpen) return;
+    captureLiveScrollAnchor();
+    const returnFocus =
+      origin ?? (document.activeElement instanceof HTMLElement ? document.activeElement : null);
+    focusOriginRef.current = {
+      profileId: c.id,
+      returnFocus,
+      returnPage: messagePage,
+    };
+    if (messagePage === "events") setMessagePage("live");
+    setFocusMode(true);
+    window.requestAnimationFrame(() => {
+      if (
+        !returnFocus ||
+        !returnFocus.isConnected ||
+        returnFocus.closest("aside, .publish, .side-detail, .workspace-status")
+      ) {
+        exitFocusRef.current?.focus();
+      }
+    });
+  }
+  function exitFocusMode() {
+    captureLiveScrollAnchor();
+    const originState = focusOriginRef.current;
+    focusOriginRef.current = null;
+    setFocusMode(false);
+    if (originState && originState.profileId === activeIdRef.current) {
+      if (originState.returnPage === "events") setMessagePage("events");
+      const restore = () => {
+        const target = originState.returnFocus;
+        if (target && target.isConnected && target.getClientRects().length > 0) {
+          target.focus({ preventScroll: true });
+        }
+      };
+      window.requestAnimationFrame(() => window.requestAnimationFrame(restore));
+    }
+  }
+  function toggleFocusMode(origin?: HTMLElement | null) {
+    if (focusing) exitFocusMode();
+    else enterFocusMode(origin);
+  }
   const shortcutStateRef = useRef({
     c,
+    connectionsCount: connections.length,
     settingsOpen,
+    focusing,
     messagePage,
     profilesReady,
     query,
     visible,
     expanded,
     side,
+    comparison,
     format,
     favoriteFromComposer,
     favoriteFromMessage,
+    toggleFocusMode,
+    exitFocusMode,
     dialog,
     search,
     setExpanded,
@@ -720,16 +879,21 @@ function App() {
   });
   shortcutStateRef.current = {
     c,
+    connectionsCount: connections.length,
     settingsOpen,
+    focusing,
     messagePage,
     profilesReady,
     query,
     visible,
     expanded,
     side,
+    comparison,
     format,
     favoriteFromComposer,
     favoriteFromMessage,
+    toggleFocusMode,
+    exitFocusMode,
     dialog,
     search,
     setExpanded,
@@ -745,7 +909,7 @@ function App() {
       const target = event.target instanceof Element ? event.target : null;
       const hasOpenOverlay = () =>
         !!document.querySelector(
-          "dialog[open], :popover-open, .subscription-menu, .template-menu, .cm-tooltip-autocomplete",
+          "dialog[open], :popover-open, .subscription-menu, .template-menu, .cm-tooltip-autocomplete, .dt-popover",
         );
 
       if (action === "escape") {
@@ -754,6 +918,11 @@ function App() {
           event.preventDefault();
           st.setSettingsOpen(false);
           if (document.activeElement instanceof HTMLElement) document.activeElement.blur();
+          return;
+        }
+        if (st.focusing) {
+          event.preventDefault();
+          st.exitFocusMode();
           return;
         }
         if (st.messagePage !== "live") {
@@ -775,6 +944,13 @@ function App() {
 
       // Block workspace shortcuts when any modal dialog or settings view is active.
       if (document.querySelector("dialog[open]") || st.settingsOpen) return;
+
+      if (action === "focusMode") {
+        if (!st.connectionsCount) return;
+        event.preventDefault();
+        st.toggleFocusMode();
+        return;
+      }
 
       if (action === "quickPalette") {
         event.preventDefault();
@@ -818,6 +994,7 @@ function App() {
       }
 
       if (action === "formatJson") {
+        if (st.focusing) return;
         if (target?.closest(".publish .cm-editor") && st.c.format === "JSON" && st.c.body) {
           event.preventDefault();
           st.format();
@@ -826,17 +1003,19 @@ function App() {
       }
 
       if (action === "favorite") {
-        if (target?.closest(".publish")) {
+        if (!st.focusing && target?.closest(".publish")) {
           event.preventDefault();
           st.favoriteFromComposer();
           return;
         }
-        if (st.messagePage !== "live") return;
-        if (target?.closest(".side-detail") && st.side.selected) {
+        const detail = st.comparison?.message ?? st.side.selected;
+        const archived = st.comparison?.archive ?? st.messagePage === "archive";
+        if (!st.focusing && target?.closest(".side-detail") && detail && !archived) {
           event.preventDefault();
-          st.favoriteFromMessage(st.side.selected);
+          st.favoriteFromMessage(detail);
           return;
         }
+        if (st.messagePage !== "live") return;
         const rowId = target?.closest("article[data-message-id]")?.getAttribute("data-message-id");
         if (rowId) {
           const found = st.visible.find((m) => m.id === rowId);
@@ -856,19 +1035,20 @@ function App() {
         const focusedId = target
           ?.closest("article[data-message-id]")
           ?.getAttribute("data-message-id");
-        const activeId = st.side.enabled ? (st.side.selected?.id ?? focusedId) : focusedId;
+        const useSide = st.side.enabled && !st.focusing;
+        const activeId = useSide ? (st.side.selected?.id ?? focusedId) : focusedId;
         let idx = activeId ? st.visible.findIndex((m) => m.id === activeId) : -1;
         if (idx < 0) idx = delta > 0 ? 0 : st.visible.length - 1;
         else idx = Math.max(0, Math.min(st.visible.length - 1, idx + delta));
         const nextMsg = st.visible[idx];
         if (!nextMsg) return;
         event.preventDefault();
-        if (st.side.enabled) st.side.select(nextMsg);
+        if (useSide) st.side.select(nextMsg);
         const rowEl = document.querySelector<HTMLElement>(
           `article[data-message-id="${CSS.escape(nextMsg.id)}"]`,
         );
         rowEl?.scrollIntoView({ block: "nearest" });
-        if (!st.side.enabled) {
+        if (!useSide) {
           rowEl?.querySelector<HTMLButtonElement>("button.entry")?.focus();
         }
       }
@@ -877,7 +1057,7 @@ function App() {
     return () => window.removeEventListener("keydown", onKeyDown);
   }, [macPlatform]);
   const [archiveTarget, setArchiveTarget] = useState<HTMLDivElement | null>(null);
-  const showBar = statusBar && !maximized;
+  const showBar = statusBar && !maximized && !focusing;
   const connectionStatus = c.online ? tr("已连接")
     : c.retryAt || c.mqttState === "retrying" ? tr("等待重连")
     : c.mqttState === "connecting" ? tr("连接中")
@@ -892,6 +1072,7 @@ function App() {
           (isDesktop ? "desktop-shell " : "") +
           (isMac ? "mac-shell " : "") +
           (hidden ? "hiddenSide " : "") +
+          (focusing ? "focus-mode " : "") +
           (drawer ? "drawer" : "")
         }
       >
@@ -931,6 +1112,7 @@ function App() {
         <main
           ref={side.main}
           data-density={density}
+          data-focus={focusing ? "true" : undefined}
           className={split ? "split-details" : undefined}
           data-publish={layout.mode}
           style={
@@ -1058,19 +1240,21 @@ function App() {
               )}
             </section>
           ) : (
-            <>
+            <MessageActions focusMode={focusing} profile={c} hasBaseline={!!manual} saveCommands={saveCommands} tell={tell} onAction={messageAction}>
               <header className="connection">
-                <button
-                  className="mobile"
-                  onClick={() => {
-                    toggle(false);
-                    open(true);
-                  }}
-                  aria-label={tr("打开导航")}
-                >
-                  <Menu />
-                </button>
-                {hidden && (
+                {!focusing && (
+                  <button
+                    className="mobile"
+                    onClick={() => {
+                      toggle(false);
+                      open(true);
+                    }}
+                    aria-label={tr("打开导航")}
+                  >
+                    <Menu />
+                  </button>
+                )}
+                {!focusing && hidden && (
                   <button
                     className="desktop"
                     onClick={() => toggle(false)}
@@ -1110,6 +1294,20 @@ function App() {
                     )}
                   </div>
                 </div>
+                {focusing ? (
+                  <button
+                    ref={exitFocusRef}
+                    type="button"
+                    className="btn focus-exit"
+                    title={shortcutHint("focusMode", macPlatform)}
+                    aria-label={tr("退出专注")}
+                    onClick={exitFocusMode}
+                  >
+                    <Minimize2 />
+                    <span>{tr("退出专注")}</span>
+                  </button>
+                ) : (
+                  <>
                 <button
                   type="button"
                   className="stats stats-trigger"
@@ -1186,10 +1384,18 @@ function App() {
                         ? tr("取消连接")
                         : tr("连接")}
                 </button>
+                  </>
+                )}
               </header>
               <MessagePanel
                 messagePage={messagePage}
+                focusMode={focusing}
+                onToggleFocusMode={toggleFocusMode}
                 side={side}
+                onArchiveClear={() => {
+                  deleteArchiveState(c.id);
+                  setArchiveRevision(value => value + 1);
+                }}
                 setMessagePage={setMessagePage}
                 isMessagePage={isMessagePage}
                 c={c}
@@ -1219,6 +1425,7 @@ function App() {
                 {...layout.splitter}
               />
               <PublishPanel
+                hidden={focusing}
                 publishFolded={publishFolded}
                 layout={layout}
                 c={c}
@@ -1235,21 +1442,39 @@ function App() {
                 drafts={drafts}
                 publisher={publisher}
               />
-              {!maximized && side.enabled && isMessagePage && !settingsOpen && (
+              {!maximized && !focusing && (side.enabled || comparison) && isMessagePage && !settingsOpen && (
                 <SideDetail
                   panel={side}
                   archive={messagePage === "archive"}
+                  analysis={comparison && {
+                    request: comparison,
+                    title: tr("对比"),
+                    background: comparison.background,
+                    onBackgroundChange: (background) =>
+                      setComparisons((prev) =>
+                        prev[c.id]
+                          ? { ...prev, [c.id]: { ...prev[c.id], background } }
+                          : prev,
+                      ),
+                    close: () => compare(undefined),
+                    content: <PreviousMessage key={comparison.message.id}
+                      current={comparison} manual={manual} profileId={c.id} real={c.real}
+                      archiveRevision={archiveRevision} clearBaseline={() => setBaseline(undefined)}
+                      cached={manual
+                        ? c.real && manual.archive ? undefined : c.logs.find(row => row.id === cachedMessageId(manual))
+                        : comparison.previous} />,
+                  }}
                   logs={c.logs}
                   visible={visible}
                   matcher={matcher}
                   receiveView={receiveView}
                   tolerant={tolerant}
                   fill={fillFromMessage}
-                  favorite={messagePage === "archive" ? undefined : favoriteFromMessage}
+                  favorite={favoriteFromMessage}
                   tell={tell}
                 />
               )}
-            </>
+            </MessageActions>
           )}
         </main>
         {isDesktop && (
@@ -1736,11 +1961,26 @@ function App() {
             pins={pins}
             currentId={c.id}
             commands={c.quickCommands}
+            workspaceCommands={
+              connections.length > 0 && !settingsOpen
+                ? [
+                    {
+                      id: "toggle-focus",
+                      name: tr("切换专注模式"),
+                      hint: tr("隐藏侧栏、发布区、详情和底部状态栏"),
+                      shortcut: shortcutHint("focusMode", macPlatform),
+                      run: () => toggleFocusMode(paletteReturnFocusRef.current),
+                    },
+                  ]
+                : []
+            }
             onSelectConnection={(id) => switchTo(id)}
             onApplyCommand={(cmd) => applyFavorite(cmd)}
-            close={() => {
+            close={(restoreFocus = true) => {
               setPaletteOpen(false);
-              window.requestAnimationFrame(() => paletteReturnFocusRef.current?.focus());
+              if (restoreFocus) {
+                window.requestAnimationFrame(() => paletteReturnFocusRef.current?.focus());
+              }
             }}
           />
         )}

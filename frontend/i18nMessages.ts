@@ -1,6 +1,136 @@
 // English translations generated from the Chinese UI source strings.
 // Keys match textKey(source) from i18n.ts.
 export const enMessages: Record<string, string> = {
+  // 切换专注模式
+  "z_g7b_jmq_ff7_lig_kyp_irz": "Toggle focus mode",
+  // 进入专注模式
+  "z_sez_g2t_ff7_lig_kyp_irz": "Enter focus mode",
+  // 退出专注
+  "z_sg0_g6y_ff7_lig": "Exit focus",
+  // 专注模式
+  "z_ff7_lig_kyp_irz": "Focus mode",
+  // 隐藏侧栏、发布区、详情和底部状态栏
+  "z_tqo_qfj_fqf_kjz_9hd_gk1_ikj_gfu_9hd_rmu_j45_gp8_iol_smg_mnq_iyp_kjz": "Hide sidebar, publisher, details, and status bar",
+  // 有活动连接且无阻塞弹窗时
+  "z_kcp_lkr_gbs_sf2_jol_ff8_k4g_tob_hge_it5_o7r_k52": "When a connection is active and no modal is open",
+  // 优先关闭菜单/弹窗，再退出专注/搜索/详情/展开行
+  "z_fmg_g20_g37_tm5_q1o_ggl_1b_it5_o7r_1edo_g3x_sg0_g6y_ff7_lig_1b_jrw_opu_1b_rmu_j45_1b_i8l_irk_qx8": "Closes menus/dialogs first, then exits focus/search/details/expanded rows",
+  // 命令
+  "z_got_fl0": "Commands",
+  // 搜索连接、快捷指令，或输入 > 查找命令
+  "z_jrw_opu_sf2_jol_9hd_iy3_jnb_jk7_fl0_1edo_jdi_scz_g2t_w_1q_w_kit_jge_got_fl0": "Search connections, quick commands, or type > for commands",
+  // 没有匹配的命令
+  "z_lgh_kcp_gft_sp9_nes_got_fl0": "No matching commands",
+  // 输入 > 查找命令
+  "z_scz_g2t_w_1q_w_kit_jge_got_fl0": "Type > for commands",
+  // ↑ / ↓ 选择 · Enter 执行 · Esc 关闭 · > 命令
+  "z_6mp_w_1b_w_6mr_w_sg9_jjd_w_53_w_1x_32_38_2t_36_w_jfr_qx8_w_53_w_1x_37_2r_w_g37_tm5_w_53_w_1q_w_got_fl0": "↑ / ↓ Select · Enter Run · Esc Close · > Commands",
+  // 正文
+  "z_l7n_k1z": "Payload",
+  // 属性
+  "z_i8u_izr": "Properties",
+  // 对比
+  "z_i61_las": "Compare",
+  // 关闭对比
+  "z_g37_tm5_i61_las": "Close comparison",
+  // 设为对比基准
+  "z_rlq_fga_i61_las_hdm_g5i": "Set as comparison baseline",
+  // 已设为对比基准
+  "z_ik2_rlq_fga_i61_las_hdm_g5i": "Comparison baseline set",
+  // 与基准对比
+  "z_ff2_hdm_g5i_i61_las": "Compare with baseline",
+  // 取消基准
+  "z_gk6_lmw_hdm_g5i": "Clear baseline",
+  // 手动基准
+  "z_jez_gbs_hdm_g5i": "Manual baseline",
+  // 请选择另一条消息与基准对比。
+  "z_rnb_sg9_jjd_gkm_feo_kf5_lmw_j1r_ff2_hdm_g5i_i61_las_9he": "Choose another message to compare with the baseline.",
+  // 基准已从缓存或归档清理。请取消或重新设置基准。
+  "z_hdm_g5i_ik2_fke_p3n_i1k_jdi_itu_kmb_lqd_mx2_9he_rnb_gk6_lmw_jdi_sst_k34_rlq_p66_hdm_g5i_9he": "The baseline was removed from the cache or archive. Clear it or select a new one.",
+  // 在同一连接的消息菜单中选择「设为对比基准」，再对比另一条消息。
+  "z_h7s_glo_feo_sf2_jol_nes_lmw_j1r_q1o_ggl_ffx_sg9_jjd_9ho_rlq_fga_i61_las_hdm_g5i_9hp_1edo_g3x_i61_las_gkm_feo_kf5_lmw_j1r_9he": "Open a message menu on this connection and choose Set as comparison baseline, then compare another message.",
+  // 正文超出对比处理上限，请在消息详情的「正文」标签中查看原文。
+  "z_l7n_k1z_ryd_g6y_i61_las_hl0_mx2_fey_tow_1edo_rnb_h7s_lmw_j1r_rmu_j45_nes_9ho_l7n_k1z_9hp_kjr_oe6_ffx_kit_nij_gin_k1z_9he": "The payload exceeds the comparison limit. Open the message’s Payload tab to view it.",
+  // 仅看变化
+  "z_fk5_nij_gk8_geu": "Changes only",
+  // 忽略 JSON 路径
+  "z_iyl_n6t_w_22_2b_27_26_w_s1b_iv8": "JSON path to ignore",
+  // 忽略路径
+  "z_iyl_n6t_s1b_iv8": "Ignore path",
+  // 取消忽略 {{path}}
+  "z_gk6_lmw_iyl_n6t_w_3f_3f_34_2p_38_2w_3h_3h": "Stop ignoring {{path}}",
+  // 旧值
+  "z_k4n_fuk": "Old value",
+  // 新值
+  "z_k34_fuk": "New value",
+  // 缺失
+  "z_p4q_hm9": "Missing",
+  // 未变化
+  "z_kdm_gk8_geu": "Unchanged",
+  // 没有可显示的 JSON 差异
+  "z_lgh_kcp_gkv_k72_ny2_nes_w_22_2b_27_26_w_ijy_irm": "No JSON differences to display",
+  // 新增
+  "z_k34_hi6": "Added",
+  // 修改
+  "z_fse_jzt": "Modified",
+  // 时间
+  "z_k52_tmc": "Time",
+  // 大小
+  "z_hlz_i6n": "Size",
+  // 载荷格式指示
+  "z_scd_pyv_kl8_irz_jk7_ny2": "Payload Format Indicator",
+  // 消息过期时间（秒）
+  "z_lmw_j1r_sef_kdb_k52_tmc_1edk_o2a_1edl": "Message Expiry Interval (s)",
+  // 内容类型
+  "z_g3p_i49_ol7_haj": "Content Type",
+  // 响应 Topic
+  "z_gr1_iok_w_2c_33_34_2x_2r": "Response Topic",
+  // 关联数据（Base64）
+  "z_g37_pck_k1c_jn2_1edk_1u_2p_37_2t_1i_1g_1edl": "Correlation Data (Base64)",
+  // Topic 别名
+  "z_2c_33_34_2x_2r_w_g8b_glp": "Topic Alias",
+  // 订阅标识符
+  "z_rky_tmt_kjr_rly_obq": "Subscription Identifier",
+  // 用户属性
+  "z_n54_jef_i8u_izr": "User Properties",
+  // 移除筛选
+  "z_o3f_tpg_od7_sg9": "Remove filter",
+  // 仅看
+  "z_fk5_nij": "Only",
+  // 排除
+  "z_jo2_tpg": "Exclude",
+  // 移除字段筛选
+  "z_o3f_tpg_i1j_l9x_od7_sg9": "Remove field filter",
+  // 编辑字段筛选
+  "z_p3q_scx_i1j_l9x_od7_sg9": "Edit field filter",
+  // JSON 路径无效
+  "z_22_2b_27_26_w_s1b_iv8_k4g_k08": "Invalid JSON path",
+  // 请输入有效的 JSON 值，字符串需加双引号
+  "z_rnb_scz_g2t_kcp_k08_nes_w_22_2b_27_26_w_fuk_1edo_i1j_obq_fg2_tts_gbk_gjw_is5_gl3": "Enter valid JSON. Use double quotes for strings.",
+  // JSON 路径
+  "z_22_2b_27_26_w_s1b_iv8": "JSON path",
+  // JSON 值
+  "z_22_2b_27_26_w_fuk": "JSON value",
+  // 应用
+  "z_iok_n54": "Apply",
+  // 未找到同一 Topic、同方向的上一条消息
+  "z_kdm_jge_g8g_glo_feo_w_2c_33_34_2x_2r_9hd_glo_k3d_glt_nes_fey_feo_kf5_lmw_j1r": "No previous message with this topic and direction",
+  // 当前消息
+  "z_itv_g99_lmw_j1r": "Current message",
+  // 上一条消息
+  "z_fey_feo_kf5_lmw_j1r": "Previous message",
+  // 复制消息
+  "z_hl9_g8m_lmw_j1r": "Copy message",
+  // 仅看此 Topic
+  "z_fk5_nij_l7o_w_2c_33_34_2x_2r": "Show only this topic",
+  // 排除此 Topic
+  "z_jo2_tpg_l7o_w_2c_33_34_2x_2r": "Exclude this topic",
+  // 与上一条对比
+  "z_ff2_fey_feo_kf5_i61_las": "Compare with previous",
+  // 创建快捷指令
+  "z_g7v_ire_iy3_jnb_jk7_fl0": "Create quick command",
+  // 按此字段筛选
+  "z_jk9_l7o_i1j_l9x_od7_sg9": "Filter by this field",
   // 已收藏
   "z_ik2_jzq_qfj": "Saved to favorites",
   // 收到或发送的消息将在这里显示
@@ -437,6 +567,40 @@ export const enMessages: Record<string, string> = {
   "z_jvo_tfk": "Undo",
   // 原始消息内容缺失或损坏，已保留草稿
   "z_gin_hqj_lmw_j1r_g3p_i49_p4q_hm9_jdi_jmn_h8v_1edo_ik2_frx_n6h_pxl_o5b": "Original payload missing or damaged. Draft unchanged.",
+  // 正在定位 JSON 字段…
+  "z_l7n_h7s_i3e_fnx_w_22_2b_27_26_w_i1j_l9x_6cm": "Locating JSON field…",
+  // JSON 字段定位超时，请重试
+  "z_22_2b_27_26_w_i1j_l9x_i3e_fnx_ryd_k52_1edo_rnb_sst_rmd": "JSON field lookup timed out. Try again.",
+  // 路径包含重复键，无法唯一定位字段
+  "z_s1b_iv8_ged_gmj_sst_hl9_tgu_1edo_k4g_lhx_gtr_feo_i3e_fnx_i1j_l9x": "Duplicate keys make this path ambiguous. Path was not copied.",
+  // 内容过长或嵌套过深，已保留原文
+  "z_g3p_i49_sef_tj3_jdi_ifg_hnb_sef_lpt_1edo_ik2_frx_n6h_gin_k1z": "Payload too large or deeply nested to format. Original text retained.",
+  // 内容含 NUL 字符，无法无损复制，剪贴板未更改
+  "z_g3p_i49_gmj_w_26_2d_24_w_i1j_obq_1edo_k4g_lhx_k4g_jmn_hl9_g8m_1edo_ga2_rw4_kfz_kdm_kc4_jzt": "Cannot copy NUL characters without data loss. Clipboard unchanged.",
+  // 复制 JSON 路径
+  "z_hl9_g8m_w_22_2b_27_26_w_s1b_iv8": "Copy JSON path",
+  // 复制 JSON 片段
+  "z_hl9_g8m_w_22_2b_27_26_w_mkn_l9x": "Copy JSON fragment",
+  // 已识别 {{count}} 个 JSON 片段
+  "z_ik2_rly_g8b_w_3f_3f_2r_33_39_32_38_3h_3h_w_ffu_w_22_2b_27_26_w_mkn_l9x": "JSON fragments detected: {{count}}",
+  // 前缀 {{size}} B
+  "z_g99_p34_w_3f_3f_37_2x_3e_2t_3h_3h_w_1u": "Prefix {{size}} B",
+  // 后缀 {{size}} B
+  "z_glq_p34_w_3f_3f_37_2x_3e_2t_3h_3h_w_1u": "Suffix {{size}} B",
+  // 复制字段值
+  "z_hl9_g8m_i1j_l9x_fuk": "Copy field value",
+  // 复制所选文本
+  "z_hl9_g8m_jeo_sg9_k1z_kdo": "Copy selection",
+  // 可能是时间戳
+  "z_gkv_ph9_k6n_k52_tmc_jeb": "Possible timestamp",
+  // 时间戳预览
+  "z_k52_tmc_jeb_u4k_r7s": "Timestamp preview",
+  // 复制本地时间
+  "z_hl9_g8m_kdo_h80_k52_tmc": "Copy local time",
+  // 复制 UTC 时间
+  "z_hl9_g8m_w_2d_2c_1v_w_k52_tmc": "Copy UTC time",
+  // 本地
+  "z_kdo_h80": "Local",
   // 复制全部
   "z_hl9_g8m_g2w_smg": "Copy all",
   // 复制内容
@@ -631,6 +795,8 @@ export const enMessages: Record<string, string> = {
   "z_ik2_qzv_od7_sg9_tqo_qfj_1edo_k72_ny2_iy3_mef": "Hidden by filters. Showing a snapshot.",
   // 已从实时缓存淘汰，显示快照
   "z_ik2_fke_i3i_k52_p3n_i1k_lp4_lf4_1edo_k72_ny2_iy3_mef": "No longer in the live cache. Showing a snapshot.",
+  // 原定位消息已淘汰，已定位到最近可用消息
+  "z_gin_i3e_fnx_lmw_j1r_ik2_lp4_lf4_1edo_ik2_i3e_fnx_g8g_kcg_sep_gkv_n54_lmw_j1r": "The anchored message was evicted. Jumped to the nearest available message.",
   // 调整详情宽度
   "z_rnn_k1g_rmu_j45_i4d_ip2": "Resize message details",
   // 关闭详情
