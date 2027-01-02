@@ -26,11 +26,12 @@ import type { Connection } from "./workspace";
 import "./messageActions.css";
 
 export type MessageAction =
-  | { kind: "only" | "exclude" | "compare"; message: Log }
+  | { kind: "only" | "exclude" | "compare" | "baseline" | "clearBaseline"; message: Log }
   | { kind: "field"; message: Log; fieldFilter: FieldFilter };
 
 type Props = {
   profile: Connection;
+  hasBaseline: boolean;
   saveCommands: (items: QuickCommand[]) => Promise<void>;
   tell: (text: string) => void;
   onAction: (action: MessageAction, archive: boolean) => void;
@@ -116,6 +117,7 @@ export function ArchiveSummary({
 
 export function MessageActions({
   profile,
+  hasBaseline,
   saveCommands,
   tell,
   onAction,
@@ -132,8 +134,10 @@ export function MessageActions({
   }
   function menu(position: Target) {
     const { message, archive, fill } = position;
-    const act = (kind: "only" | "exclude" | "compare") =>
+    const act = (kind: Exclude<MessageAction["kind"], "field">) =>
       onAction({ kind, message }, archive);
+    const clear: [ReactNode, string, () => void][] = hasBaseline
+      ? [[<Ban />, tr("取消基准"), () => act("clearBaseline")]] : [];
     return (
       <div className="message-actions">
         <ContextMenu
@@ -145,7 +149,7 @@ export function MessageActions({
             [<Copy />, tr("复制 Topic"), () => copy(message.topic)],
             [<Filter />, tr("仅看此 Topic"), () => act("only")],
             [<Ban />, tr("排除此 Topic"), () => act("exclude")],
-            [<GitCompare />, tr("与上一条对比"), () => act("compare")],
+            [<GitCompare />, hasBaseline ? tr("与基准对比") : tr("与上一条对比"), () => act("compare")],
             [<ClipboardPaste />, tr("填入发布区"), () => fill(message)],
             [
               <Plus />,
@@ -162,6 +166,8 @@ export function MessageActions({
                   }),
                 ),
             ],
+            [<GitCompare />, tr("设为对比基准"), () => act("baseline")],
+            ...clear,
           ]}
         />
       </div>

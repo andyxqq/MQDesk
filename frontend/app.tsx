@@ -34,6 +34,7 @@ import { ConnectionSidebar } from "./ConnectionSidebar";
 import { MessageActions, type MessageAction } from "./MessageActions";
 import { changeTopic } from "./messageFilter";
 import { PreviousMessage } from "./PreviousMessage";
+import { cachedMessageId, previousCachedMessage, type ComparisonSource } from "./messageComparison";
 import { MessagePanel } from "./MessagePanel";
 import { PublishPanel } from "./PublishPanel";
 import { useConnectionGroups } from "./useConnectionGroups";
@@ -181,12 +182,17 @@ function App() {
   const c = connections.find((item) => item.id === selectedId) ?? connections[0] ?? blankConnection,
     timer = useRef<number>(0);
   const side = useSideDetail(c.id);
+  const [comparisonRequest, compare] = useState<(ComparisonSource & { profileId: string; previous?: Message })>();
+  const [baseline, setBaseline] = useState<(ComparisonSource & { profileId: string })>();
+  const [archiveRevision, setArchiveRevision] = useState(0);
+  const comparison = comparisonRequest?.profileId === c.id ? comparisonRequest : undefined;
+  const manual = baseline?.profileId === c.id ? baseline : undefined;
   const isMessagePage = messagePage === "live" || messagePage === "archive";
   const layout = usePublishLayout();
   const publishFolded = layout.mode === "folded";
   const maximized = layout.mode === "maximized";
   const split =
-    !maximized && side.enabled && !side.overlay && isMessagePage && connections.length > 0;
+    !maximized && (side.enabled || !!comparison) && !side.overlay && isMessagePage && connections.length > 0;
   const subscriptionWrites = useRef(new Set<string>());
   const profileWrite = useRef(false);
   const favoriteWrite = useRef(false);
@@ -355,9 +361,18 @@ function App() {
       format: c.format,
     });
   }
-  const [comparison, compare] = useState<{ current: Message; archive: boolean }>();
   function messageAction(action: MessageAction, archive: boolean) {
-    if (action.kind === "compare") return compare({ current: action.message, archive });
+    const source = { message: action.message, archive, profileId: c.id };
+    if (action.kind === "compare") {
+      const previous = archive && c.real ? undefined
+        : previousCachedMessage(archive ? c.logs : stream.listLogs, source);
+      return compare({ ...source, previous });
+    }
+    if (action.kind === "baseline") {
+      setBaseline(source);
+      return tell(tr("已设为对比基准"));
+    }
+    if (action.kind === "clearBaseline") return setBaseline(undefined);
     if (archive) return stream.archiveAction.current?.(action);
     stream.setConditions(filters => action.kind === "field"
       ? { ...filters, fieldFilter: action.fieldFilter }
@@ -370,7 +385,10 @@ function App() {
     notice(null);
     if (publishFolded) layout.change("normal");
     patch(draft);
-    if (side.overlay) side.select(undefined);
+    if (side.overlay) {
+      side.select(undefined);
+      compare(undefined);
+    }
     setUndoFill(snapshotDraft(c));
     setMessagePage("live");
     setEditorVersion((version) => version + 1);
@@ -485,6 +503,7 @@ function App() {
       item.id === id ? { ...item, unread: 0, lastViewed } : item,
     ));
     compare(undefined);
+    setBaseline(undefined);
     setSubscriptionMenu(null);
     setSettingsOpen(false);
     setScheduledOpen(false);
@@ -722,6 +741,7 @@ function App() {
     visible,
     expanded,
     side,
+    comparison,
     format,
     favoriteFromComposer,
     favoriteFromMessage,
@@ -741,6 +761,7 @@ function App() {
     visible,
     expanded,
     side,
+    comparison,
     format,
     favoriteFromComposer,
     favoriteFromMessage,
@@ -845,12 +866,14 @@ function App() {
           st.favoriteFromComposer();
           return;
         }
-        if (st.messagePage !== "live") return;
-        if (target?.closest(".side-detail") && st.side.selected) {
+        const detail = st.comparison?.message ?? st.side.selected;
+        const archived = st.comparison?.archive ?? st.messagePage === "archive";
+        if (target?.closest(".side-detail") && detail && !archived) {
           event.preventDefault();
-          st.favoriteFromMessage(st.side.selected);
+          st.favoriteFromMessage(detail);
           return;
         }
+        if (st.messagePage !== "live") return;
         const rowId = target?.closest("article[data-message-id]")?.getAttribute("data-message-id");
         if (rowId) {
           const found = st.visible.find((m) => m.id === rowId);
@@ -1072,7 +1095,7 @@ function App() {
               )}
             </section>
           ) : (
-            <MessageActions profile={c} saveCommands={saveCommands} tell={tell} onAction={messageAction}>
+            <MessageActions profile={c} hasBaseline={!!manual} saveCommands={saveCommands} tell={tell} onAction={messageAction}>
               <header className="connection">
                 <button
                   className="mobile"
@@ -1201,11 +1224,10 @@ function App() {
                         : tr("连接")}
                 </button>
               </header>
-              {comparison && <PreviousMessage {...comparison} profileId={c.id} real={c.real}
-                logs={comparison.archive ? c.logs : stream.listLogs} close={() => compare(undefined)} />}
               <MessagePanel
                 messagePage={messagePage}
                 side={side}
+                onArchiveClear={() => setArchiveRevision(value => value + 1)}
                 setMessagePage={setMessagePage}
                 isMessagePage={isMessagePage}
                 c={c}
@@ -1251,17 +1273,28 @@ function App() {
                 drafts={drafts}
                 publisher={publisher}
               />
-              {!maximized && side.enabled && isMessagePage && !settingsOpen && (
+              {!maximized && (side.enabled || comparison) && isMessagePage && !settingsOpen && (
                 <SideDetail
                   panel={side}
                   archive={messagePage === "archive"}
+                  analysis={comparison && {
+                    request: comparison,
+                    title: tr("对比"),
+                    close: () => compare(undefined),
+                    content: <PreviousMessage key={comparison.message.id}
+                      current={comparison} manual={manual} profileId={c.id} real={c.real}
+                      archiveRevision={archiveRevision} clearBaseline={() => setBaseline(undefined)}
+                      cached={manual
+                        ? c.real && manual.archive ? undefined : c.logs.find(row => row.id === cachedMessageId(manual))
+                        : comparison.previous} />,
+                  }}
                   logs={c.logs}
                   visible={visible}
                   matcher={matcher}
                   receiveView={receiveView}
                   tolerant={tolerant}
                   fill={fillFromMessage}
-                  favorite={messagePage === "archive" ? undefined : favoriteFromMessage}
+                  favorite={favoriteFromMessage}
                   tell={tell}
                 />
               )}

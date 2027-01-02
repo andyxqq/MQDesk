@@ -36,7 +36,7 @@ import {
   type ArchiveRange,
   clearMessages,
   exportMessages,
-  formatStamp,
+  toArchiveDetail,
   readMessages,
   type ArchiveMessage,
   type MessageQuery,
@@ -58,6 +58,7 @@ export function MessageArchive({
   maximize,
   selectedId,
   select,
+  onClear,
   profileId,
   name,
   real,
@@ -72,6 +73,7 @@ export function MessageArchive({
   maximize?: () => void;
   selectedId?: string;
   select?: (message: Message) => void;
+  onClear: () => void;
   profileId: string;
   name: string;
   real: boolean;
@@ -610,19 +612,8 @@ export function MessageArchive({
           </div>
         ) : (
           rows.slice(0, pageSize).map((m) => {
-            const stamp = formatStamp(new Date(m.timestamp));
-            const msg: Message = {
-              id: `archive-${m.id}`,
-              stamp,
-              sent: m.sent,
-              topic: m.topic,
-              qos: m.qos,
-              retain: m.retain,
-              text: m.text,
-              binary: m.binary,
-              format: m.format,
-              size: m.size,
-            };
+            const msg = toArchiveDetail(m);
+            const { stamp } = msg;
             const initialView = m.sent ? (m.binary ? "Hex" : "Text") : view;
             const active = !sideMode && openIds.has(m.id);
             const selected = !!sideMode && selectedId === msg.id;
@@ -816,6 +807,7 @@ export function MessageArchive({
                 run(async () => {
                   setConfirming(false);
                   await clearMessages(profileId);
+                  onClear();
                   setPages([0]);
                   return tr("归档已清空");
                 })

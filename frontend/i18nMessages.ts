@@ -1,6 +1,74 @@
 // English translations generated from the Chinese UI source strings.
 // Keys match textKey(source) from i18n.ts.
 export const enMessages: Record<string, string> = {
+  // 正文
+  "z_l7n_k1z": "Payload",
+  // 属性
+  "z_i8u_izr": "Properties",
+  // 对比
+  "z_i61_las": "Compare",
+  // 关闭对比
+  "z_g37_tm5_i61_las": "Close comparison",
+  // 设为对比基准
+  "z_rlq_fga_i61_las_hdm_g5i": "Set as comparison baseline",
+  // 已设为对比基准
+  "z_ik2_rlq_fga_i61_las_hdm_g5i": "Comparison baseline set",
+  // 与基准对比
+  "z_ff2_hdm_g5i_i61_las": "Compare with baseline",
+  // 取消基准
+  "z_gk6_lmw_hdm_g5i": "Clear baseline",
+  // 手动基准
+  "z_jez_gbs_hdm_g5i": "Manual baseline",
+  // 请选择另一条消息与基准对比。
+  "z_rnb_sg9_jjd_gkm_feo_kf5_lmw_j1r_ff2_hdm_g5i_i61_las_9he": "Choose another message to compare with the baseline.",
+  // 基准已从缓存或归档清理。请取消或重新设置基准。
+  "z_hdm_g5i_ik2_fke_p3n_i1k_jdi_itu_kmb_lqd_mx2_9he_rnb_gk6_lmw_jdi_sst_k34_rlq_p66_hdm_g5i_9he": "The baseline was removed from the cache or archive. Clear it or select a new one.",
+  // 在同一连接的消息菜单中选择「设为对比基准」，再对比另一条消息。
+  "z_h7s_glo_feo_sf2_jol_nes_lmw_j1r_q1o_ggl_ffx_sg9_jjd_9ho_rlq_fga_i61_las_hdm_g5i_9hp_1edo_g3x_i61_las_gkm_feo_kf5_lmw_j1r_9he": "Open a message menu on this connection and choose Set as comparison baseline, then compare another message.",
+  // 正文超出对比处理上限，请在消息详情的「正文」标签中查看原文。
+  "z_l7n_k1z_ryd_g6y_i61_las_hl0_mx2_fey_tow_1edo_rnb_h7s_lmw_j1r_rmu_j45_nes_9ho_l7n_k1z_9hp_kjr_oe6_ffx_kit_nij_gin_k1z_9he": "The payload exceeds the comparison limit. Open the message’s Payload tab to view it.",
+  // 仅看变化
+  "z_fk5_nij_gk8_geu": "Changes only",
+  // 忽略 JSON 路径
+  "z_iyl_n6t_w_22_2b_27_26_w_s1b_iv8": "JSON path to ignore",
+  // 忽略路径
+  "z_iyl_n6t_s1b_iv8": "Ignore path",
+  // 取消忽略 {{path}}
+  "z_gk6_lmw_iyl_n6t_w_3f_3f_34_2p_38_2w_3h_3h": "Stop ignoring {{path}}",
+  // 旧值
+  "z_k4n_fuk": "Old value",
+  // 新值
+  "z_k34_fuk": "New value",
+  // 缺失
+  "z_p4q_hm9": "Missing",
+  // 未变化
+  "z_kdm_gk8_geu": "Unchanged",
+  // 没有可显示的 JSON 差异
+  "z_lgh_kcp_gkv_k72_ny2_nes_w_22_2b_27_26_w_ijy_irm": "No JSON differences to display",
+  // 新增
+  "z_k34_hi6": "Added",
+  // 修改
+  "z_fse_jzt": "Modified",
+  // 时间
+  "z_k52_tmc": "Time",
+  // 大小
+  "z_hlz_i6n": "Size",
+  // 载荷格式指示
+  "z_scd_pyv_kl8_irz_jk7_ny2": "Payload Format Indicator",
+  // 消息过期时间（秒）
+  "z_lmw_j1r_sef_kdb_k52_tmc_1edk_o2a_1edl": "Message Expiry Interval (s)",
+  // 内容类型
+  "z_g3p_i49_ol7_haj": "Content Type",
+  // 响应 Topic
+  "z_gr1_iok_w_2c_33_34_2x_2r": "Response Topic",
+  // 关联数据（Base64）
+  "z_g37_pck_k1c_jn2_1edk_1u_2p_37_2t_1i_1g_1edl": "Correlation Data (Base64)",
+  // Topic 别名
+  "z_2c_33_34_2x_2r_w_g8b_glp": "Topic Alias",
+  // 订阅标识符
+  "z_rky_tmt_kjr_rly_obq": "Subscription Identifier",
+  // 用户属性
+  "z_n54_jef_i8u_izr": "User Properties",
   // 移除筛选
   "z_o3f_tpg_od7_sg9": "Remove filter",
   // 仅看

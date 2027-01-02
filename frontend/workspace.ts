@@ -42,13 +42,15 @@ export function matches(pattern: string, topic: string) {
 }
 function sample(i: number) {
   const kind = [0, 1, 3, 0, 2, 0, 1, 3][i % 8];
+  const timestamp = Date.now() - i * 3571;
   return {
     id: crypto.randomUUID(),
     sent: kind === 3,
     topic: topics[kind],
     qos: 0,
     retain: false,
-    stamp: time(new Date(Date.now() - i * 3571)),
+    timestamp,
+    stamp: time(new Date(timestamp)),
     text: JSON.stringify(
       [
         {
@@ -214,6 +216,7 @@ export const initial: Connection[] = !showDemos
               ...seed[i % seed.length],
               id: `history-${i}`,
               topic: topics[0],
+              timestamp: historyEnd - (logLimit - i) * 100,
               stamp: time(new Date(historyEnd - (logLimit - i) * 100)),
               text: JSON.stringify({
                 sequence: i,

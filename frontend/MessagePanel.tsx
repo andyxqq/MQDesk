@@ -44,6 +44,7 @@ import type { useSubscriptions } from "./useSubscriptions";
 type Props = {
   messagePage: "live" | "archive" | "events";
   side: ReturnType<typeof useSideDetail>;
+  onArchiveClear: () => void;
   setMessagePage: (page: "live" | "archive" | "events") => void;
   isMessagePage: boolean;
   c: Connection;
@@ -69,6 +70,7 @@ type Props = {
 export function MessagePanel({
   messagePage,
   side,
+  onArchiveClear,
   setMessagePage,
   isMessagePage,
   c,
@@ -191,6 +193,7 @@ export function MessagePanel({
           sideMode={side.enabled}
           selectedId={side.selected?.id}
           select={side.select}
+          onClear={onArchiveClear}
           fill={fillFromMessage}
           real={c.real}
           logs={c.logs}

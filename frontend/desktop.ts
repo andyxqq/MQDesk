@@ -2,7 +2,19 @@ import { formats, type PayloadFormat } from "./payload";
 import { tr } from "./i18n";
 import type { SubscriptionFailure } from "./connectionFailure";
 
+export type PublishProperties = {
+  payloadFormat?: number;
+  messageExpiry?: number;
+  contentType?: string;
+  responseTopic?: string;
+  correlationData?: string;
+  topicAlias?: number;
+  subscriptionIdentifier?: number;
+  user?: [string, string][];
+};
+
 export type Message = {
+  properties?: PublishProperties;
   binary?: string;
   format?: PayloadFormat;
   size?: number;
@@ -652,6 +664,7 @@ export function streamMessages(
           sent: false,
           qos: 0,
           retain: false,
+          timestamp: now.getTime(),
           stamp:
             now.toTimeString().slice(0, 8) +
             "." +

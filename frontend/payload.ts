@@ -109,6 +109,7 @@ function liveBytes(message: Message) {
   let bytes = cachedBytes.get(message);
   if (bytes === undefined) {
     bytes = encoder.encode(message.topic).length + messageSize(message);
+    if (message.properties) bytes += encoder.encode(JSON.stringify(message.properties)).length;
     cachedBytes.set(message, bytes);
   }
   return bytes;

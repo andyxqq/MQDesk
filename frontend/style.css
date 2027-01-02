@@ -657,10 +657,6 @@ em {
 .field-editor { gap: 18px; }
 .field-editor textarea { resize: vertical; }
 .field-editor .btn { justify-self: end; }
-dialog.previous-dialog { width: min(960px, 94vw); overflow-wrap: anywhere; }
-.previous-pair { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(300px, 100%), 1fr)); gap: 16px; }
-.previous-pair pre { white-space: pre-wrap; user-select: text; }
-.previous-pair section { min-width: 0; }
 .match-count { color: var(--mute); font: 12px var(--mono); white-space: nowrap; }
 @container messages (max-width: 1000px) {
   .message-panel .log > header { gap: 5px; padding-inline: 10px; }

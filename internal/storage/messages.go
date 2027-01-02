@@ -3,6 +3,7 @@ package storage
 import (
 	"context"
 	"database/sql"
+	"encoding/json"
 	"errors"
 	"log"
 	"regexp"
@@ -28,6 +29,7 @@ type MessageQuery struct {
 	ExcludedTopics []string     `json:"excludedTopics"`
 	FieldFilter    *FieldFilter `json:"fieldFilter,omitempty"`
 	PreviousTo     int64        `json:"previousTo,omitempty"`
+	ExactID        int64        `json:"exactId,omitempty"`
 	Exclude        string       `json:"exclude"`
 	MatchCase      bool         `json:"matchCase"`
 	Regex          bool         `json:"regex"`
@@ -39,15 +41,16 @@ type MessageQuery struct {
 }
 
 type Message struct {
-	ID        int64  `json:"id"`
-	Timestamp int64  `json:"timestamp"`
-	Sent      bool   `json:"sent"`
-	Topic     string `json:"topic"`
-	QoS       byte   `json:"qos"`
-	Retain    bool   `json:"retain"`
-	Text      string `json:"text"`
-	Binary    []byte `json:"binary,omitempty"`
-	Size      int    `json:"size"`
+	Properties json.RawMessage `json:"properties,omitempty"`
+	ID         int64           `json:"id"`
+	Timestamp  int64           `json:"timestamp"`
+	Sent       bool            `json:"sent"`
+	Topic      string          `json:"topic"`
+	QoS        byte            `json:"qos"`
+	Retain     bool            `json:"retain"`
+	Text       string          `json:"text"`
+	Binary     []byte          `json:"binary,omitempty"`
+	Size       int             `json:"size"`
 }
 
 type pendingMessage struct {
@@ -65,11 +68,21 @@ func (s *Store) openMessages() error {
  CREATE TABLE IF NOT EXISTS live_message_clear (profile_id TEXT PRIMARY KEY, last_id INTEGER NOT NULL);
  CREATE TABLE IF NOT EXISTS messages (
  id INTEGER PRIMARY KEY AUTOINCREMENT, profile_id TEXT NOT NULL, timestamp INTEGER NOT NULL,
- sent BOOLEAN NOT NULL, topic TEXT NOT NULL, qos INTEGER NOT NULL, retain BOOLEAN NOT NULL, payload BLOB NOT NULL);
+ sent BOOLEAN NOT NULL, topic TEXT NOT NULL, qos INTEGER NOT NULL, retain BOOLEAN NOT NULL, payload BLOB NOT NULL, properties BLOB);
  CREATE INDEX IF NOT EXISTS messages_profile ON messages(profile_id,id);
- CREATE INDEX IF NOT EXISTS messages_time ON messages(timestamp);`)
+ CREATE INDEX IF NOT EXISTS messages_time ON messages(timestamp);
+ CREATE INDEX IF NOT EXISTS messages_compare ON messages(profile_id,topic,sent,timestamp,id);`)
 	if err != nil {
 		return err
+	}
+	var hasProperties bool
+	if err := s.db.QueryRow(`SELECT EXISTS (SELECT 1 FROM pragma_table_info('messages') WHERE name='properties')`).Scan(&hasProperties); err != nil {
+		return err
+	}
+	if !hasProperties {
+		if _, err := s.db.Exec(`ALTER TABLE messages ADD COLUMN properties BLOB`); err != nil {
+			return err
+		}
 	}
 	p := &s.policy
 	if err = s.db.QueryRow(`SELECT enabled,max_rows,days FROM message_policy WHERE id=1`).Scan(&p.Enabled, &p.Limit, &p.Days); err != nil {
@@ -268,8 +281,8 @@ func (s *Store) commitMessages(batch []pendingMessage, now time.Time) error {
 		return err
 	}
 	defer tx.Rollback()
-	stmt, err := tx.Prepare(`INSERT INTO messages(profile_id,timestamp,sent,topic,qos,retain,payload)
- SELECT id,?,?,?,?,?,? FROM profiles WHERE id=?`)
+	stmt, err := tx.Prepare(`INSERT INTO messages(profile_id,timestamp,sent,topic,qos,retain,payload,properties)
+ SELECT id,?,?,?,?,?,?,? FROM profiles WHERE id=?`)
 	if err != nil {
 		return err
 	}
@@ -282,7 +295,14 @@ func (s *Store) commitMessages(batch []pendingMessage, now time.Time) error {
 		if m.Binary != nil {
 			payload = m.Binary
 		}
-		result, err := stmt.Exec(entry.timestamp, m.Sent, m.Topic, m.QoS, m.Retain, payload, entry.profile)
+		var properties []byte
+		if m.Properties != nil {
+			properties, err = json.Marshal(m.Properties)
+			if err != nil {
+				return err
+			}
+		}
+		result, err := stmt.Exec(entry.timestamp, m.Sent, m.Topic, m.QoS, m.Retain, payload, properties, entry.profile)
 		if err != nil {
 			return err
 		}
@@ -362,15 +382,15 @@ func (s *Store) MessagesContext(ctx context.Context, profileID string, q Message
 	if err := ctx.Err(); err != nil {
 		return nil, err
 	}
-	if q.PreviousTo < 0 || q.PreviousTo > 1<<53-1 {
+	if q.PreviousTo < 0 || q.PreviousTo > 1<<53-1 || q.ExactID < 0 || q.ExactID > 1<<53-1 || (q.PreviousTo != 0 && q.ExactID != 0) {
 		return nil, errors.New("归档消息 ID 无效")
 	}
-	if q.PreviousTo > 0 {
+	if q.PreviousTo > 0 || q.ExactID > 0 {
 		// Compare across search pages, independent of the visible filters.
 		if q.export && q.Before != 0 {
 			return []Message{}, nil
 		}
-		q = MessageQuery{PreviousTo: q.PreviousTo, Limit: 1}
+		q = MessageQuery{PreviousTo: q.PreviousTo, ExactID: q.ExactID, Limit: 1}
 	}
 	if q.Limit < 1 || q.Limit > 501 || q.Before < 0 {
 		return nil, errors.New("消息分页参数无效")
@@ -436,7 +456,7 @@ func (s *Store) MessagesContext(ctx context.Context, profileID string, q Message
 			return nil, err
 		}
 	}
-	query := `SELECT id,timestamp,sent,topic,qos,retain,payload FROM messages WHERE profile_id=?`
+	query := `SELECT id,timestamp,sent,topic,qos,retain,payload,properties FROM messages WHERE profile_id=?`
 	args := []any{profileID}
 	if q.Live {
 		// Later commits arrive through the live event stream, even on first selection.
@@ -447,9 +467,14 @@ func (s *Store) MessagesContext(ctx context.Context, profileID string, q Message
 		query += ` AND id>COALESCE((SELECT last_id FROM live_message_clear WHERE profile_id=?),0)`
 		args = append(args, profileID)
 	}
+	if q.ExactID > 0 {
+		query += ` AND id=?`
+		args = append(args, q.ExactID)
+	}
 	if q.PreviousTo > 0 {
-		query += ` AND id<? AND (topic,sent)=(SELECT topic,sent FROM messages WHERE profile_id=? AND id=?)`
-		args = append(args, q.PreviousTo, profileID, q.PreviousTo)
+		query += ` AND (topic,sent)=(SELECT topic,sent FROM messages WHERE profile_id=? AND id=?)
+ AND (timestamp,id)<(SELECT timestamp,id FROM messages WHERE profile_id=? AND id=?)`
+		args = append(args, profileID, q.PreviousTo, profileID, q.PreviousTo)
 	}
 	if q.ExactTopic != "" {
 		query += " AND topic=?"
@@ -495,6 +520,9 @@ func (s *Store) MessagesContext(ctx context.Context, profileID string, q Message
 	}
 	defer cancel()
 	sqlQuery := query + ` ORDER BY id DESC`
+	if q.PreviousTo > 0 {
+		sqlQuery = query + ` ORDER BY timestamp DESC,id DESC`
+	}
 	if !goFilter {
 		sqlQuery += ` LIMIT ?`
 		args = append(args, q.Limit)
@@ -521,9 +549,11 @@ func (s *Store) MessagesContext(ctx context.Context, profileID string, q Message
 		}
 		var m Message
 		var payload any
-		if err := rows.Scan(&m.ID, &m.Timestamp, &m.Sent, &m.Topic, &m.QoS, &m.Retain, &payload); err != nil {
+		var properties []byte
+		if err := rows.Scan(&m.ID, &m.Timestamp, &m.Sent, &m.Topic, &m.QoS, &m.Retain, &payload, &properties); err != nil {
 			return nil, searchError(err)
 		}
+		m.Properties = properties
 		switch v := payload.(type) {
 		case string:
 			m.Text = v
@@ -540,16 +570,17 @@ func (s *Store) MessagesContext(ctx context.Context, profileID string, q Message
 			}
 		}
 		m.Size = len(m.Text) + len(m.Binary)
-		if q.export && len(result) > 0 && m.Size+len(m.Topic) > remaining {
+		cost := m.Size + len(m.Topic) + len(properties)
+		if q.export && len(result) > 0 && cost > remaining {
 			break
 		}
-		if q.Live && m.Size+len(m.Topic) > remaining {
-			if m.Size+len(m.Topic) > 16<<20 {
+		if q.Live && cost > remaining {
+			if cost > 16<<20 {
 				continue
 			}
 			break
 		}
-		remaining -= m.Size + len(m.Topic)
+		remaining -= cost
 		result = append(result, m)
 		if goFilter && len(result) >= q.Limit {
 			break

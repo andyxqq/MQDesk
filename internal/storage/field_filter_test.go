@@ -80,6 +80,50 @@ func TestFieldFilterFallback(t *testing.T) {
 	}
 }
 
+func TestArchiveComparisonTracksTimeAndDeletedBaseline(t *testing.T) {
+	s := archiveStore(t)
+	now := time.Now().UnixMilli()
+	format := byte(0)
+	correlation := []byte{0xff}
+	for _, m := range []mqtt.Message{
+		{Topic: "A", Timestamp: now - 1, Text: "first"},
+		{Topic: "A", Timestamp: now, Text: "tie", Properties: &mqtt.PublishProperties{
+			PayloadFormat: &format, CorrelationData: &correlation, User: [][2]string{{"a", "1"}, {"a", "2"}},
+		}},
+		{Topic: "A", Timestamp: now, Text: "current"},
+		{Topic: "A", Timestamp: now - 1, Text: "late write"},
+	} {
+		s.RecordMessage("a", m)
+	}
+	rows, err := s.Messages("a", MessageQuery{Limit: 4})
+	if err != nil || len(rows) != 4 || rows[1].Text != "current" {
+		t.Fatal(rows, err)
+	}
+	current := rows[1].ID
+	rows, err = s.Messages("a", MessageQuery{PreviousTo: current, Limit: 1})
+	if err != nil || len(rows) != 1 || rows[0].Text != "tie" {
+		t.Fatal(rows, err)
+	}
+	baseline := MessageQuery{ExactID: rows[0].ID}
+	rows, err = s.Messages("a", baseline)
+	if err != nil || len(rows) != 1 || string(rows[0].Properties) != `{"payloadFormat":0,"correlationData":"/w==","user":[["a","1"],["a","2"]]}` {
+		t.Fatal(rows, err)
+	}
+	rows, err = s.Messages("a", MessageQuery{PreviousTo: baseline.ExactID})
+	if err != nil || len(rows) != 1 || rows[0].Text != "late write" {
+		t.Fatal(rows, err)
+	}
+	if rows, err = s.Messages("b", baseline); err != nil || len(rows) != 0 {
+		t.Fatal(rows, err)
+	}
+	if err := s.ClearMessages("a"); err != nil {
+		t.Fatal(err)
+	}
+	if rows, err = s.Messages("a", baseline); err != nil || len(rows) != 0 {
+		t.Fatal(rows, err)
+	}
+}
+
 func TestArchiveFieldAndPrevious(t *testing.T) {
 	s := archiveStore(t)
 	now := time.Now().UnixMilli()

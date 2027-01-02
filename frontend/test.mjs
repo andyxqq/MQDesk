@@ -428,6 +428,14 @@ try {
   await side.locator('.side-detail.overlay').waitFor();
   await side.keyboard.press('Escape');
   await side.locator('.entry:focus').waitFor();
+  const inlineEntry = entries.nth(4);
+  const inlineTopic = await inlineEntry.locator('strong').getAttribute('title');
+  await inlineEntry.press('Shift+F10');
+  await side.getByRole('menuitem', {name:'与上一条对比'}).click();
+  await panel.getByRole('tab', {name:'正文', exact:true}).click();
+  assert.equal(await panel.locator('.inspect-topic > strong').textContent(), inlineTopic);
+  await side.keyboard.press('Escape');
+  await panel.waitFor({state:'detached'});
   await side.setViewportSize({width:1540,height:900});
   await sideAction('右侧详情').click();
   if (await side.getByTitle('暂停滚动').count()) await side.getByTitle('暂停滚动').click();
@@ -558,6 +566,35 @@ try {
   assert(await panel.locator('.payload-code .cm-scroller').evaluate(el => { el.scrollTop = 300; return el.scrollTop > 0; }));
   assert.equal(await side.locator('.messages').evaluate(el => el.scrollTop), beforeScroll);
   await side.locator('.messages').evaluate(el => { el.scrollTop = 0; });
+  await side.locator('.messages article[data-index="3"] .entry').press('Shift+F10');
+  await side.getByRole('menuitem', {name:'设为对比基准'}).click();
+  const compareEntry = side.locator('.messages article[data-index="4"] .entry');
+  const compareTopic = await compareEntry.locator('strong').getAttribute('title');
+  await compareEntry.press('Shift+F10');
+  await side.getByRole('menuitem', {name:'与基准对比'}).click();
+  const compareTab = panel.getByRole('tab', {name:'对比', exact:true});
+  assert.equal(await compareTab.getAttribute('aria-selected'), 'true');
+  await panel.getByText('手动基准', {exact:true}).waitFor();
+  const temperature = panel.locator('.compare-table tbody tr').filter({hasText:'$.temperature'});
+  await temperature.waitFor();
+  await panel.getByRole('textbox', {name:'忽略 JSON 路径'}).fill('$.temperature');
+  await panel.getByRole('button', {name:'忽略路径', exact:true}).click();
+  await temperature.waitFor({state:'detached'});
+  const payloadTab = panel.getByRole('tab', {name:'正文', exact:true});
+  const propertiesTab = panel.getByRole('tab', {name:'属性', exact:true});
+  await payloadTab.click();
+  assert.equal(await panel.locator('.inspect-topic > strong').textContent(), compareTopic);
+  await panel.getByRole('tabpanel', {name:'正文'}).locator('.cm-content').getByText('"temperature"', {exact:true}).waitFor();
+  await propertiesTab.click();
+  await panel.getByRole('tabpanel', {name:'属性'}).getByText(compareTopic, {exact:true}).waitFor();
+  await payloadTab.click();
+  await panel.getByRole('button', {name:'关闭对比'}).click();
+  await compareTab.waitFor({state:'detached'});
+  assert.equal(await panel.locator('.inspect-topic > strong').textContent(), 'test/long-body');
+  assert.equal(await panel.locator('.payload-code .cm-scroller').evaluate(el => el.scrollTop), 300);
+  await panel.getByRole('tab', {name:'属性', exact:true}).click();
+  await panel.getByRole('tabpanel', {name:'属性'}).getByText('QoS', {exact:true}).waitFor();
+  await panel.getByRole('tab', {name:'正文', exact:true}).click();
   await side.locator('.messages article[data-index="3"] .entry').click();
   assert.equal(await panel.locator('.payload-code .cm-scroller').evaluate(el => el.scrollTop), 0);
   await panel.getByText('填入发布区').click();
@@ -565,6 +602,9 @@ try {
   await side.locator('.nav').filter({hasText:'本地调试'}).click();
   await panel.getByText('选择一条消息查看详情').waitFor();
   await entries.last().click();
+  await entries.last().press('Shift+F10');
+  await side.getByRole('menuitem', {name:'与上一条对比'}).waitFor();
+  await side.keyboard.press('Escape');
   await sideAction('更多消息操作').click();
   await sideAction('清空记录').click();
   await sideAction('确认清空').click();
@@ -1969,6 +2009,27 @@ try {
   await page.evaluate(() => window.reads[4].resolve([window.row]));
   await btn('第二连接').click();
   await page.locator('.messages[data-message-count="2"]').waitFor();
+  await btn('暂停滚动').click();
+  const pausedRow = page.locator('article[data-message-id="live"] .entry');
+  async function comparePausedRow() {
+    await pausedRow.press('Shift+F10');
+    await page.getByRole('menuitem', {name:'与上一条对比'}).click();
+    await page.locator('.compare-pair pre').first().waitFor();
+    assert.equal(await page.locator('.compare-pair pre').first().textContent(), 'same');
+  }
+  await comparePausedRow();
+  await page.evaluate(() => {
+    for (let i = 0; i < 500; i++) {
+      window.emitMQTT({message:{...window.row, id:`new-${i}`, timestamp:window.row.timestamp + i + 1}});
+    }
+  });
+  await page.locator('.new-messages').filter({hasText:'500'}).waitFor();
+  assert.equal(await page.locator('.compare-pair pre').first().textContent(), 'same');
+  await page.getByRole('tab', {name:'正文', exact:true}).click();
+  await page.getByText('已从实时缓存淘汰，显示快照').waitFor();
+  await btn('关闭对比').click();
+  await comparePausedRow();
+  await btn('关闭对比').click();
   await btn('延迟测试').click();
   assert.equal(await page.locator('.messages').getAttribute('data-message-count'), '0');
   assert.deepEqual(await readIds(), ['second','test','second','second','test']);

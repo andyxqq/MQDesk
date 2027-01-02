@@ -26,8 +26,19 @@ func TestHoldBounds(t *testing.T) {
 	if s.hold(m) || len(s.takeHeld()) != 256 {
 		t.Error("count limit")
 	}
-	if s.hold(Message{Size: 16 << 20, Topic: "x"}) || !s.hold(m) {
+	if s.hold(Message{Size: 16 << 20, Topic: "x"}) {
 		t.Error("byte limit")
+	}
+	withProperties := Message{
+		Size: (16 << 20) - 1024, Topic: "x",
+		Properties: &PublishProperties{User: [][2]string{{"label", strings.Repeat("v", 1024)}}},
+	}
+	if s.hold(withProperties) {
+		t.Error("byte limit ignored MQTT properties")
+		s.takeHeld()
+	}
+	if !s.hold(m) {
+		t.Error("small message did not fit after overflow")
 	}
 	s.orderMu.Unlock()
 	select {

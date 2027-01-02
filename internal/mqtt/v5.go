@@ -78,7 +78,25 @@ func connectV5(ctx context.Context, cfg Config, receive func(Message), lost func
 		},
 		OnPublishReceived: []func(paho.PublishReceived) (bool, error){func(r paho.PublishReceived) (bool, error) {
 			p := r.Packet
-			receive(message(p.Topic, p.QoS, p.Retain, string(p.Payload), false))
+			m := message(p.Topic, p.QoS, p.Retain, string(p.Payload), false)
+			if props := p.Properties; props != nil {
+				metadata := PublishProperties{
+					PayloadFormat: props.PayloadFormat, MessageExpiry: props.MessageExpiry,
+					ContentType: props.ContentType, ResponseTopic: props.ResponseTopic,
+					TopicAlias: props.TopicAlias, SubscriptionIdentifier: props.SubscriptionIdentifier,
+				}
+				if data := props.CorrelationData; data != nil {
+					metadata.CorrelationData = &data
+				}
+				if len(props.User) > 0 {
+					metadata.User = make([][2]string, len(props.User))
+					for i, user := range props.User {
+						metadata.User[i] = [2]string{user.Key, user.Value}
+					}
+				}
+				m.Properties = &metadata
+			}
+			receive(m)
 			return true, nil
 		}},
 	})
