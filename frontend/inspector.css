@@ -61,6 +61,10 @@ main .side-detail.enlarged {
   color: var(--warning-ink);
   font-size: 12px;
 }
+.payload-extra, .payload-extra span, .inspect-fragments {
+  color: var(--mute) !important;
+}
+.inspect-fragments,
 .inspect-warning {
   padding: 5px 12px;
 }
@@ -133,6 +137,40 @@ main .side-detail.enlarged {
   min-height: 0;
   overflow: hidden;
   background: var(--field, #f9fbfe);
+  display: flex;
+  flex-direction: column;
+}
+.payload-editor {
+  flex: 1;
+  min-height: 0;
+}
+.timestamp-preview {
+  border-top: 1px solid var(--line);
+  padding: 6px 10px;
+  font-size: 12px;
+  max-height: 50%;
+  overflow: auto;
+}
+.timestamp-preview > div {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.timestamp-preview code {
+  flex: 1;
+  overflow-wrap: anywhere;
+}
+.timestamp-preview .copy-action span {
+  display: none;
+}
+.inline-json .cm-scroller {
+  max-height: 230px;
+  font: 13px/1.45 var(--mono);
+}
+.inline-json .cm-content,
+.inline-json .cm-line {
+  padding: 0;
+  overflow-wrap: anywhere;
 }
 .payload-code .cm-editor {
   height: 100%;
@@ -155,7 +193,7 @@ main .side-detail.enlarged {
   overflow-wrap: anywhere;
   padding-inline: 9px;
 }
-.payload-code .payload-hit {
+.payload-hit {
   background: #ffe28a;
   color: #392900;
 }

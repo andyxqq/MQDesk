@@ -437,6 +437,40 @@ export const enMessages: Record<string, string> = {
   "z_jvo_tfk": "Undo",
   // 原始消息内容缺失或损坏，已保留草稿
   "z_gin_hqj_lmw_j1r_g3p_i49_p4q_hm9_jdi_jmn_h8v_1edo_ik2_frx_n6h_pxl_o5b": "Original payload missing or damaged. Draft unchanged.",
+  // 正在定位 JSON 字段…
+  "z_l7n_h7s_i3e_fnx_w_22_2b_27_26_w_i1j_l9x_6cm": "Locating JSON field…",
+  // JSON 字段定位超时，请重试
+  "z_22_2b_27_26_w_i1j_l9x_i3e_fnx_ryd_k52_1edo_rnb_sst_rmd": "JSON field lookup timed out. Try again.",
+  // 路径包含重复键，无法唯一定位字段
+  "z_s1b_iv8_ged_gmj_sst_hl9_tgu_1edo_k4g_lhx_gtr_feo_i3e_fnx_i1j_l9x": "Duplicate keys make this path ambiguous. Path was not copied.",
+  // 内容过长或嵌套过深，已保留原文
+  "z_g3p_i49_sef_tj3_jdi_ifg_hnb_sef_lpt_1edo_ik2_frx_n6h_gin_k1z": "Payload too large or deeply nested to format. Original text retained.",
+  // 内容含 NUL 字符，无法无损复制，剪贴板未更改
+  "z_g3p_i49_gmj_w_26_2d_24_w_i1j_obq_1edo_k4g_lhx_k4g_jmn_hl9_g8m_1edo_ga2_rw4_kfz_kdm_kc4_jzt": "Cannot copy NUL characters without data loss. Clipboard unchanged.",
+  // 复制 JSON 路径
+  "z_hl9_g8m_w_22_2b_27_26_w_s1b_iv8": "Copy JSON path",
+  // 复制 JSON 片段
+  "z_hl9_g8m_w_22_2b_27_26_w_mkn_l9x": "Copy JSON fragment",
+  // 已识别 {{count}} 个 JSON 片段
+  "z_ik2_rly_g8b_w_3f_3f_2r_33_39_32_38_3h_3h_w_ffu_w_22_2b_27_26_w_mkn_l9x": "JSON fragments detected: {{count}}",
+  // 前缀 {{size}} B
+  "z_g99_p34_w_3f_3f_37_2x_3e_2t_3h_3h_w_1u": "Prefix {{size}} B",
+  // 后缀 {{size}} B
+  "z_glq_p34_w_3f_3f_37_2x_3e_2t_3h_3h_w_1u": "Suffix {{size}} B",
+  // 复制字段值
+  "z_hl9_g8m_i1j_l9x_fuk": "Copy field value",
+  // 复制所选文本
+  "z_hl9_g8m_jeo_sg9_k1z_kdo": "Copy selection",
+  // 可能是时间戳
+  "z_gkv_ph9_k6n_k52_tmc_jeb": "Possible timestamp",
+  // 时间戳预览
+  "z_k52_tmc_jeb_u4k_r7s": "Timestamp preview",
+  // 复制本地时间
+  "z_hl9_g8m_kdo_h80_k52_tmc": "Copy local time",
+  // 复制 UTC 时间
+  "z_hl9_g8m_w_2d_2c_1v_w_k52_tmc": "Copy UTC time",
+  // 本地
+  "z_kdo_h80": "Local",
   // 复制全部
   "z_hl9_g8m_g2w_smg": "Copy all",
   // 复制内容

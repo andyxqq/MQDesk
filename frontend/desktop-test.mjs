@@ -343,7 +343,7 @@ try {
         });
         const middle = page.locator('article[data-index="50000"]');
         await middle.locator("button.entry").click();
-        await middle.locator("pre").waitFor();
+        await middle.locator(".inline-json .cm-content").waitFor();
         const anchor = await middle.getAttribute("data-message-id");
         const anchoredRow = page.locator(
           `article[data-message-id="${anchor}"]`,

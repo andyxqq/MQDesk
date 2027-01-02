@@ -4,6 +4,7 @@ import {
   useCallback,
   useEffect,
   useLayoutEffect,
+  useMemo,
   useRef,
   useState,
 } from "react";
@@ -12,16 +13,18 @@ import {
   Search,
   ArrowDownLeft,
   ArrowUpRight,
-  Check,
   ChevronRight,
-  Copy, CopyPlus,
   ClipboardPaste,
   Star,
 } from "lucide-react";
+import { CopyButton } from "./CopyButton";
+import { PayloadCode } from "./PayloadInspector";
 import { formatStamp } from "./archive";
-import { formatPayload } from "./formatPayload";
+import type { JsonFragment } from "./jsonFragments";
+import { inspectPayload } from "./formatPayload";
 import type { Message } from "./desktop";
 import {
+  detailPayload,
   displayPayload,
   messageSize,
   views,
@@ -31,60 +34,6 @@ import {
 import type { MessageSearch } from "./useMessageSearch";
 import type { Range } from "./searchRanges";
 import { tr } from "./i18n";
-
-export function CopyButton({
-  label,
-  text,
-  tell,
-}: {
-  label: string;
-  text: string;
-  tell: (text: string) => void;
-}) {
-  const { t } = useTranslation();
-  const [copied, setCopied] = useState(0);
-  useEffect(() => {
-    if (!copied) return;
-    const timer = window.setTimeout(() => setCopied(0), 1200);
-    return () => clearTimeout(timer);
-  }, [copied]);
-  async function copy() {
-    // Strip NUL bytes because Windows CF_UNICODETEXT truncates silently at \0.
-    const value = text.replace(/\0/g, "");
-    try {
-      await navigator.clipboard.writeText(value);
-      setCopied((n) => n + 1);
-      return;
-    } catch {
-      // Fallback for WebView environments where Clipboard API rejects.
-      try {
-        const area = document.createElement("textarea");
-        area.value = value;
-        area.setAttribute("readonly", "");
-        area.style.position = "fixed";
-        area.style.opacity = "0";
-        document.body.appendChild(area);
-        area.select();
-        const ok = document.execCommand("copy");
-        area.remove();
-        if (ok) {
-          setCopied((n) => n + 1);
-          return;
-        }
-      } catch {
-        /* Report manual-copy hint below. */
-      }
-      setCopied(0);
-      tell(tr("请选中文本手动复制"));
-    }
-  }
-  return (
-    <button onClick={copy} title={label} aria-label={label} className="copy-action">
-      {copied ? <Check /> : label === tr("复制全部") ? <CopyPlus /> : <Copy />}
-      <span aria-live="polite">{copied ? tr("已复制") : label}</span>
-    </button>
-  );
-}
 
 export function MessageList({
   sideMode,
@@ -359,17 +308,7 @@ export function MessageList({
   );
 }
 
-export function Marked({
-  text,
-  matcher,
-  preview,
-  json,
-}: {
-  text: string;
-  matcher?: MessageSearch;
-  preview?: boolean;
-  json?: boolean;
-}) {
+function useMarkedRanges(text: string, matcher?: MessageSearch) {
   const [result, setResult] = useState<{
     matcher: MessageSearch;
     text: string;
@@ -385,11 +324,25 @@ export function Marked({
       current = false;
     };
   }, [matcher, text]);
-  const hits = matcher?.asyncSearch
+  return matcher?.asyncSearch
     ? result?.matcher === matcher && result.text === text
       ? result.hits
       : []
     : (matcher?.literalHits(text) ?? []);
+}
+
+export function Marked({
+  text,
+  matcher,
+  preview,
+  json,
+}: {
+  text: string;
+  matcher?: MessageSearch;
+  preview?: boolean;
+  json?: boolean;
+}) {
+  const hits = useMarkedRanges(text, matcher);
   const start = preview && hits.length && hits[0][0] > 24 ? hits[0][0] - 12 : 0;
   let offset = start;
   let index = 0;
@@ -513,6 +466,26 @@ export function DetailCollapse({
   );
 }
 
+function InlineJson({ body, fragments, matcher, tell }: {
+  fragments?: JsonFragment[];
+  body: string;
+  matcher?: MessageSearch;
+  tell: (text: string) => void;
+}) {
+  const hits = useMarkedRanges(body, matcher);
+  const [preview] = useState(() => localStorage.getItem("mqdesk.timestampPreview") !== "off");
+  return (
+    <PayloadCode
+      inline structured fields fragments={fragments}
+      body={body}
+      hits={hits}
+      current={-1}
+      preview={preview}
+      tell={tell}
+    />
+  );
+}
+
 export function MessageDetail({
   matcher,
   initialView,
@@ -532,11 +505,11 @@ export function MessageDetail({
 }) {
   const { t } = useTranslation();
   const [view, setView] = useState<View>(initialView);
-  const text = displayPayload(m, view);
-  const formatted =
-    view === "Text" || view === "GBK"
-      ? formatPayload(text, tolerant)
-      : undefined;
+  const { text, binary } = useMemo(() => detailPayload(m, view), [m, view]);
+  const formatted = useMemo(
+    () => view === "Text" || view === "GBK" ? inspectPayload(text, tolerant, true, binary) : undefined,
+    [view, text, tolerant, binary],
+  );
   return (
     <div className="detail">
       <div className="detail-actions" role="group" aria-label={tr("消息操作")}>
@@ -567,16 +540,20 @@ export function MessageDetail({
           </button>
         )}
       </div>
-      {formatted?.warning && /[\[{]/.test(text) && (
+      {formatted?.warning && (formatted.limited || /[\[{]/.test(text)) && (
         <small>{formatted.warning}</small>
       )}
-      <pre>
-        <Marked
-          text={formatted?.body ?? text}
-          json={!!formatted}
-          matcher={matcher}
-        />
-      </pre>
+      {formatted?.valid && (!m.binary || view === "Text") ? (
+        <InlineJson body={formatted.body} fragments={formatted.fragments} matcher={matcher} tell={tell} />
+      ) : (
+        <pre>
+          <Marked
+            text={formatted?.body ?? text}
+            json={!!formatted && !formatted.limited}
+            matcher={matcher}
+          />
+        </pre>
+      )}
     </div>
   );
 }

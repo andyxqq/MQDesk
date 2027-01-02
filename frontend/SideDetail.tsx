@@ -12,7 +12,7 @@ import {
 import { tr } from "./i18n";
 import type { Message } from "./desktop";
 import { messageSize, type View } from "./payload";
-import { CopyButton } from "./MessageList";
+import { CopyButton } from "./CopyButton";
 import { PayloadInspector } from "./PayloadInspector";
 import { EmptyState } from "./EmptyState";
 import type { MessageSearch } from "./useMessageSearch";
