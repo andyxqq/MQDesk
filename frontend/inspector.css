@@ -110,7 +110,7 @@ main .side-detail.enlarged {
   overflow-wrap: anywhere;
 }
 .compare-pair :is(strong, code, time) { display: block; }
-.compare-pair pre { background: var(--field); }
+.compare-pair pre { background: var(--field, #f9fbfe); }
 .compare-check, .compare-path { display: flex; align-items: center; gap: 6px; }
 .compare-path input { min-width: 0; flex: 1; padding: 5px; }
 .compare-path button { flex: none; }

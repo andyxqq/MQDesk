@@ -1,10 +1,14 @@
 :root {
+  --good-ink: #146c43;
+  --danger-ink: #b02a37;
   --warning-ink: #92450a;
   --warning-surface: #fff2d8;
   --warning-fill: #b65509;
   --control-radius: 6px;
 }
 :root[data-theme="dark"] {
+  --good-ink: #7be0a7;
+  --danger-ink: #ff9aa2;
   --warning-ink: #ffcb80;
   --warning-surface: #49331c;
   --warning-fill: #c3701c;

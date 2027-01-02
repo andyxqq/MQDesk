@@ -580,6 +580,8 @@ try {
   await panel.getByRole('textbox', {name:'忽略 JSON 路径'}).fill('$.temperature');
   await panel.getByRole('button', {name:'忽略路径', exact:true}).click();
   await temperature.waitFor({state:'detached'});
+  await panel.locator('.compare-ignored button').filter({hasText:'$.temperature'}).click();
+  await temperature.waitFor();
   const payloadTab = panel.getByRole('tab', {name:'正文', exact:true});
   const propertiesTab = panel.getByRole('tab', {name:'属性', exact:true});
   await payloadTab.click();
@@ -594,7 +596,15 @@ try {
   assert.equal(await panel.locator('.payload-code .cm-scroller').evaluate(el => el.scrollTop), 300);
   await panel.getByRole('tab', {name:'属性', exact:true}).click();
   await panel.getByRole('tabpanel', {name:'属性'}).getByText('QoS', {exact:true}).waitFor();
+  await compareEntry.press('Shift+F10');
+  await side.getByRole('menuitem', {name:'与基准对比'}).click();
+  await compareTab.waitFor();
+  await panel.getByRole('button', {name:'关闭对比'}).click();
+  await compareTab.waitFor({state:'detached'});
+  assert.equal(await panel.getByRole('tab', {name:'属性', exact:true}).getAttribute('aria-selected'), 'true');
+  assert.equal(await panel.locator('.inspect-topic > strong').textContent(), 'test/long-body');
   await panel.getByRole('tab', {name:'正文', exact:true}).click();
+  assert.equal(await panel.locator('.payload-code .cm-scroller').evaluate(el => el.scrollTop), 300);
   await side.locator('.messages article[data-index="3"] .entry').click();
   assert.equal(await panel.locator('.payload-code .cm-scroller').evaluate(el => el.scrollTop), 0);
   await panel.getByText('填入发布区').click();
@@ -622,6 +632,9 @@ try {
   await content.getByText('"temperature"',{exact:true}).click({button:'right'});
   await side.getByRole('menuitem',{name:'Copy JSON path'}).press('Escape');
   await panel.locator('.cm-content:focus').waitFor();
+  await panel.getByRole('tab', {name:'Properties', exact:true}).click();
+  await panel.getByRole('tabpanel', {name:'Properties'}).getByText('QoS', {exact:true}).waitFor();
+  await panel.getByRole('tab', {name:'Payload', exact:true}).click();
   await side.close();
   }
 
